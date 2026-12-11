@@ -1,5 +1,12 @@
 {
   "name": "jonaxi-api",
   "main": "worker.js",
-  "compatibility_date": "2026-12-01"
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "jonaxi-auth",
+      "database_id": "3612f034-5498-404c-9108-585fd4b0cc5a"
+    }
+  ]
 }
