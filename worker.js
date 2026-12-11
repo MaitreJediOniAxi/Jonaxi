@@ -1,3 +1,4 @@
+import {passkey} from "./passkey-service.js";
 const origin = "https://maitrejedioniaxi.github.io";
 export default {
   async fetch(request, env) {
@@ -10,6 +11,17 @@ export default {
     }
     const reply = (data,status=200) => Response.json(data,{status,headers});
     if (url.pathname === "/auth" && request.method === "OPTIONS" && request.headers.get("Origin") === origin) return new Response(null,{status:204,headers});
+    if (url.pathname.startsWith("/passkeys/")) {
+      let authorized=false;
+      const supplied=request.headers.get("Authorization")||"";
+      if (typeof env.JONAXI_AUTH_KEY==="string" && env.JONAXI_AUTH_KEY.length>=32 && supplied.startsWith("Bearer ") && supplied.length<=1024) {
+        const enc=new TextEncoder();
+        const a=await crypto.subtle.digest("SHA-256",enc.encode(supplied.slice(7)));
+        const b=await crypto.subtle.digest("SHA-256",enc.encode(env.JONAXI_AUTH_KEY));
+        authorized=crypto.subtle.timingSafeEqual(a,b);
+      }
+      return passkey(request,env,authorized);
+    }
     if (request.method !== "GET") return reply({error:"Not found"},404);
     if (url.pathname === "/health/db") {
       try {
