@@ -11,6 +11,12 @@ export default {
     const reply = (data,status=200) => Response.json(data,{status,headers});
     if (url.pathname === "/auth" && request.method === "OPTIONS" && request.headers.get("Origin") === origin) return new Response(null,{status:204,headers});
     if (request.method !== "GET") return reply({error:"Not found"},404);
+    if (url.pathname === "/health/db") {
+      try {
+        const result = await env.AUTH_DB.prepare("SELECT 1 AS ok").first();
+        return reply({database: result?.ok === 1 ? "online" : "unavailable"}, result?.ok === 1 ? 200 : 503);
+      } catch { return reply({database:"unavailable"},503); }
+    }
     if (url.pathname === "/") return reply({service:"JONAXI",status:"online",version:"1.2",notion:"pending"});
     if (url.pathname !== "/auth") return reply({error:"Not found"},404);
     if (typeof env.JONAXI_AUTH_KEY !== "string" || env.JONAXI_AUTH_KEY.length < 32) return reply({error:"Authentication unavailable"},503);
