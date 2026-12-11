@@ -4,6 +4,6 @@ export default {
     if (request.method !== "GET" || url.pathname !== "/") {
       return new Response("Not found", {status:404});
     }
-    return Response.json({service:"JONAXI",status:"online",version:"1.0",notion:"pending"},{headers:{"Cache-Control":"no-store"}});
+    return Response.json({service:"JONAXI",status:"online",version:"1.1",notion:"pending"},{headers:{"Cache-Control":"no-store"}});
   }
 };
