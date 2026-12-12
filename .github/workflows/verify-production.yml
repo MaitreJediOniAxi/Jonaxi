@@ -3,15 +3,20 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+concurrency:
+  group: verify-production
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - name: Compare live build with source
+        env:
+          DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_PROD_DEPLOY_HOOK }}
         run: |
           set -eu
           expected=$(sed -n 's/.*return reply({version:"\([^"]*\)",build:"\([^"]*\)"});.*/\1 \2/p' worker.js)
@@ -21,5 +26,16 @@ jobs:
             if [ "$actual" = "$expected" ]; then echo "Verified $actual"; exit 0; fi
             sleep 10
           done
-          echo "Deployment mismatch: expected $expected, got $actual"
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::error::Deployment mismatch; recovery hook not configured"
+            exit 1
+          fi
+          case "$DEPLOY_HOOK" in https://api.cloudflare.com/*) ;; *) echo "::error::Invalid hook host"; exit 1;; esac
+          curl -fsS --max-time 20 -X POST "$DEPLOY_HOOK" -o /dev/null
+          for i in $(seq 1 24); do
+            actual=$(curl -fsS --max-time 8 https://jonaxi-api.damiendethoor.workers.dev/health/version | jq -r '.version+" "+.build' || true)
+            if [ "$actual" = "$expected" ]; then echo "Recovery verified $actual"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::Deployment mismatch after one recovery attempt"
           exit 1
