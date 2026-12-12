@@ -11,7 +11,7 @@ export default {
       headers["Access-Control-Allow-Methods"] = "GET, OPTIONS";
     }
     const reply = (data,status=200) => Response.json(data,{status,headers});
-    if(url.pathname==="/health/version"&&request.method==="GET")return reply({version:"V1.492",build:"cockpit-center-01"});
+    if(url.pathname==="/health/version"&&request.method==="GET")return reply({version:"V1.493",build:"cockpit-fit-01"});
     if (url.pathname === "/auth" && request.method === "OPTIONS" && request.headers.get("Origin") === origin) return new Response(null,{status:204,headers});
     const token=(request.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-jonaxi=([a-f0-9]{64})(?:;|$)/)?.[1];
     if (url.pathname === "/api/jarvis/chat") {
