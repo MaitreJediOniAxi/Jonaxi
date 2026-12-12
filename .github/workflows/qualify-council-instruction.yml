@@ -19,7 +19,8 @@ jobs:
           import assert from 'node:assert/strict';
           import worker from './worker.js';
           const base='https://jonaxi-test.damiendethoor.workers.dev',token='a'.repeat(64);
-          const env={AUTH_DB:{prepare(){return {bind(){return {first:async()=>({ok:1})}}}}},JONAXI_TEST_MODE:'true',NOTION_TOKEN:'fixture'};
+          const locks=new Set();
+          const env={AUTH_DB:{prepare(sql){return {run:async()=>({meta:{changes:0}}),bind(id){return {first:async()=>({ok:1}),run:async()=>{assert.match(sql,/INSERT OR IGNORE/);if(locks.has(id))return {meta:{changes:0}};locks.add(id);return {meta:{changes:1}}}}}}}},JONAXI_TEST_MODE:'true',NOTION_TOKEN:'fixture'};
           let writes=0,fail=false;
           globalThis.fetch=async(url,opts)=>{assert.match(String(url),/api\.notion\.com\/v1\/blocks\/433c3da5-045b-814a-a705-e7ecd2851999\/children/);assert.equal(opts.method,'PATCH');const t=JSON.parse(opts.body).children[0].paragraph.rich_text[0].text.content;assert.match(t,/^Maître Jedi → Axicron \| .* \| À traiter \| MAIL-ACTION fixture/);writes++;return new Response('{}',{status:fail?503:200})};
           const post=(body,origin=base,auth=true)=>worker.fetch(new Request(base+'/api/council',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(auth?{Cookie:'__Host-jonaxi='+token}:{})},body:JSON.stringify(body)}),env);
@@ -50,4 +51,10 @@ jobs:
           assert.equal(saved.length,1);
           assert.equal((await post({...retry,requestId:'bad'})).status,400);
           console.log('Sequential retry deduplication passed');
+          const concurrent={...body,requestId:'22345678-1234-4234-8234-123456789abc'};
+          const results=await Promise.all([post(concurrent),post(concurrent)]);
+          assert.ok(results.some(r=>r.status===200));
+          assert.ok(results.every(r=>[200,409].includes(r.status)));
+          assert.equal(saved.length,2);
+          console.log('Concurrent request protection passed');
           JS
