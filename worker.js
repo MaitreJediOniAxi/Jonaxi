@@ -91,7 +91,7 @@ const message=typeof x.message==="string"?x.message.trim():"";
     }
     if (url.pathname==="/session" || url.pathname==="/cockpit" || url.pathname==="/logout") {
       if(url.pathname==="/logout"){
-        if(request.method!=="POST" || request.headers.get("Origin")!=="https://jonaxi-api.damiendethoor.workers.dev") return reply({error:"Forbidden"},403);
+        if(request.method!=="POST" || request.headers.get("Origin")!==(env.JONAXI_TEST_MODE==="true"?"https://jonaxi-test.damiendethoor.workers.dev":"https://jonaxi-api.damiendethoor.workers.dev")) return reply({error:"Forbidden"},403);
         await revokeSession(env.AUTH_DB,token);
         return new Response(null,{status:204,headers:{"Set-Cookie":"__Host-jonaxi=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0","Cache-Control":"no-store"}});
       }
