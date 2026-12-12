@@ -1,0 +1,38 @@
+name: Sync production into preproduction
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sync-preproduction
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: feature/integration-modules
+      - name: Merge without overwriting integration work
+        run: |
+          set -eu
+          git config user.name "JONAXI sync"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          if ! git merge --no-edit origin/main; then
+            conflicts=$(git diff --name-only --diff-filter=U)
+            if [ "$conflicts" != "worker.js" ] || [ "$(git rev-parse HEAD:worker.js)" != "8b12b689baed00586e0429f09b2ee5439aa007c4" ] || [ "$(git rev-parse origin/main:worker.js)" != "80315a539bca487d9c22981ac64dc2a721086a62" ]; then
+              git merge --abort
+              echo "::error::Unreviewed conflict; synchronization stopped"
+              exit 1
+            fi
+            git checkout --ours worker.js
+            git add worker.js
+            git commit --no-edit
+          fi
+          git diff --exit-code origin/feature/integration-modules HEAD -- wrangler.test.jsonc schema-test.sql
+          git push origin HEAD:feature/integration-modules

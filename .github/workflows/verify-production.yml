@@ -1,0 +1,25 @@
+name: Verify production deployment
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare live build with source
+        run: |
+          set -eu
+          expected=$(sed -n 's/.*return reply({version:"\([^"]*\)",build:"\([^"]*\)"});.*/\1 \2/p' worker.js)
+          test -n "$expected"
+          for i in $(seq 1 18); do
+            actual=$(curl -fsS --max-time 8 https://jonaxi-api.damiendethoor.workers.dev/health/version | jq -r '.version+" "+.build' || true)
+            if [ "$actual" = "$expected" ]; then echo "Verified $actual"; exit 0; fi
+            sleep 10
+          done
+          echo "Deployment mismatch: expected $expected, got $actual"
+          exit 1

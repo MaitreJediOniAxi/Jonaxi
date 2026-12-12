@@ -1,0 +1,44 @@
+name: Qualify cockpit refresh
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gesture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          cp worker.js /tmp/worker.mjs
+          node --check /tmp/worker.mjs
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import vm from 'node:vm';
+          import assert from 'node:assert/strict';
+          const s=fs.readFileSync('worker.js','utf8');
+          const a=s.indexOf('function refreshCockpit()');
+          const b=s.indexOf("document.getElementById('logout').onclick",a);
+          assert(a>=0&&b>a);
+          const handlers={};let count=0;
+          const d={hidden:true},window={scrollY:0};
+          vm.runInNewContext(s.slice(a,b),{d,window,location:{replace:p=>{assert.equal(p,'/face');count++}},document:{addEventListener:(n,f)=>handlers[n]=f}});
+          function swipe(x,y,opts={}){
+            handlers.touchstart({touches:[{clientX:0,clientY:0}],target:{closest:()=>opts.control||null}});
+            handlers.touchend({changedTouches:[{clientX:x,clientY:y}]});
+          }
+          swipe(5,120);assert.equal(count,1);
+          swipe(5,50);swipe(100,130);swipe(0,-120);swipe(0,120,{control:true});assert.equal(count,1);
+          d.hidden=false;swipe(0,130);d.hidden=true;
+          window.scrollY=10;swipe(0,130);window.scrollY=0;assert.equal(count,1);
+          handlers.touchstart({touches:[{clientX:0,clientY:0}],target:{closest:()=>null}});
+          handlers.touchcancel();handlers.touchend({changedTouches:[{clientX:0,clientY:150}]});assert.equal(count,1);
+          assert(s.includes("document.visibilityState==='hidden')lock()"));
+          assert(s.includes("fetch('/logout',{method:'POST',keepalive:true})"));
+          assert(!s.includes("getElementById('refresh')"));
+          console.log('Gesture simulation passed; physical iPhone not tested');
+          JS
