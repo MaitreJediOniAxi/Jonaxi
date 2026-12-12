@@ -34,4 +34,20 @@ jobs:
           fail=true;assert.equal((await post(body)).status,502);
           assert.equal(writes,2);
           console.log('Council instruction validation, persistence payload and failure handling passed');
+          let saved=[];
+          globalThis.fetch=async(url,opts)=>{
+            if(opts.method==='PATCH'){
+              saved.push({paragraph:{rich_text:[{plain_text:JSON.parse(opts.body).children[0].paragraph.rich_text[0].text.content}]}});
+              return Response.json({});
+            }
+            return Response.json({results:saved,has_more:false});
+          };
+          const retry={...body,requestId:'12345678-1234-4234-8234-123456789abc'};
+          assert.equal((await post(retry)).status,200);
+          const again=await post(retry);
+          assert.equal(again.status,200);
+          assert.equal((await again.json()).duplicate,true);
+          assert.equal(saved.length,1);
+          assert.equal((await post({...retry,requestId:'bad'})).status,400);
+          console.log('Sequential retry deduplication passed');
           JS
