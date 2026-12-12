@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {createTask,acknowledge,openCount} from './task-contract.mjs';
+const now='2026-12-12T20:00:00Z';
+const task=createTask({id:'synthetic-1',original:'  Original exact  ',interpretation:'Reformulation',responsible:'Axicron',now});
+assert.equal(task.original,'  Original exact  ');
+assert.equal(task.acknowledgedAt,null);
+assert.throws(()=>acknowledge(task,{actor:'Onicron',now,evidence:'test'}));
+assert.throws(()=>acknowledge(task,{actor:'Axicron',now,evidence:''}));
+const received=acknowledge(task,{actor:'Axicron',now,evidence:'synthetic receipt'});
+assert.equal(received.status,'reception');
+assert.equal(acknowledge(received,{actor:'Axicron',now,evidence:'repeat'}),received);
+assert.equal(openCount([task,task]),1);
+assert.equal(openCount([{...task,status:'termine'}]),0);
