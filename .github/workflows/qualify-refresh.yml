@@ -22,7 +22,7 @@ jobs:
           import assert from 'node:assert/strict';
           const s=fs.readFileSync('worker.js','utf8');
           const a=s.indexOf('function refreshCockpit()');
-          const b=s.indexOf("document.getElementById('logout').onclick",a);
+          const b=s.indexOf("async function session()",a);
           assert(a>=0&&b>a);
           const handlers={};let count=0;
           const d={hidden:true},window={scrollY:0};
@@ -40,5 +40,8 @@ jobs:
           assert(s.includes("document.visibilityState==='hidden')lock()"));
           assert(s.includes("fetch('/logout',{method:'POST',keepalive:true})"));
           assert(!s.includes("getElementById('refresh')"));
+          assert(!s.includes("getElementById('logout').onclick"));
+          assert(s.includes("refreshActionCount()"));
+          assert(s.includes(".board #jarvis,.board #voice"));
           console.log('Gesture simulation passed; physical iPhone not tested');
           JS
