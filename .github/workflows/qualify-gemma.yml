@@ -1,0 +1,30 @@
+name: Qualify Gemma parser
+on: [push, workflow_dispatch]
+jobs:
+  parser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const source=fs.readFileSync('worker.js','utf8');
+          const parser=source.match(/const asText=.*?const answer=.*?;/)?.[0];
+          assert.ok(parser);
+          const parse=new Function('result',parser+'return answer;');
+          for(const [input,expected] of [
+            [{response:' Bonjour '},'Bonjour'],
+            [{response:' ',choices:[{message:{content:'Salut'}}]},'Salut'],
+            [{choices:[{message:{content:[{type:'text',text:'OK'}]}}]},'OK'],
+            [{output_text:'Oui'},'Oui'],
+            [{output:[{content:[{type:'output_text',text:'Test'}]}]},'Test'],
+            [{choices:[{message:{reasoning_content:'secret'}}]},''],
+            [{output:{}},''],
+            [null,'']
+          ]) assert.equal(parse(input),expected);
+          console.log('8 parser cases passed');
+          JS
