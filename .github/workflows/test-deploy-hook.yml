@@ -1,0 +1,26 @@
+name: Deploy hook smoke test
+on:
+  push:
+    paths:
+      - '.github/workflows/test-deploy-hook.yml'
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Trigger production hook once
+        env:
+          HOOK: ${{ secrets.CLOUDFLARE_PROD_DEPLOY_HOOK }}
+        run: |
+          set -eu
+          case "$HOOK" in https://api.cloudflare.com/*) ;; *) echo "::error::Missing or invalid hook"; exit 1;; esac
+          curl -fsS --max-time 20 -X POST "$HOOK" -o /dev/null
+          echo "Hook accepted"
+          for i in $(seq 1 24); do
+            if curl -fsS --max-time 8 https://jonaxi-api.damiendethoor.workers.dev/health/version | jq -e '.version=="V1.480" and .build=="actions-01"' >/dev/null; then exit 0; fi
+            sleep 10
+          done
+          exit 1
