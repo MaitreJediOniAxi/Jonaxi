@@ -37,12 +37,12 @@ export default {
       if(request.method!=="GET") return reply({error:"Méthode interdite"},405);
       if(!env.NOTION_TOKEN) return reply({error:"Connexion Notion absente"},503);
       try {
-        const items=[];let cursor="";
+        const items=[];let cursor="";let pages=0;
         do {
           const u=await fetch("https://api.notion.com/v1/blocks/433c3da5-045b-8104-99a5-cec249b32ddd/children?page_size=100"+(cursor?"&start_cursor="+encodeURIComponent(cursor):""),{headers:{Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"}});
           if(!u.ok)return reply({error:"Notion HTTP "+u.status},502);
           const x=await u.json();for(const b of x.results||[]){const t=(b[b.type]?.rich_text||[]).map(v=>v.plain_text||"").join("");if(t)items.push({type:b.type,text:t});}cursor=x.has_more?x.next_cursor:"";
-        }while(cursor&&items.length<500);
+        pages++;}while(cursor&&pages<5);
         return reply({items,partial:!!cursor,source:"Notion — synthèse, pas iCloud en direct"});
       }catch{return reply({error:"Lecture indisponible"},502);}
     }
