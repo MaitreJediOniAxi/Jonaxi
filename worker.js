@@ -95,7 +95,7 @@ if (url.pathname === "/health/integration-notion" && env.JONAXI_TEST_MODE === "t
         return reply({ok:checks.every(Boolean)},checks.every(Boolean)?200:503);
       }catch{return reply({ok:false},503);}
     }
-    if (url.pathname === "/health/integration" && env.JONAXI_TEST_MODE === "true") return reply({build:"integration-modules-01"});
+    if (url.pathname === "/health/integration" && env.JONAXI_TEST_MODE === "true") return reply({build:"integration-modules-01",mailReader:"snapshot-reader-662c678"});
     if (url.pathname === "/api/council") {
       if(!await validSession(env.AUTH_DB,token)) return reply({error:"Session non autorisée"},401);
       if(!["GET","POST"].includes(request.method)) return reply({error:"Méthode interdite"},405);
