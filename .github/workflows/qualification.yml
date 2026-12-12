@@ -1,0 +1,32 @@
+name: Qualification JONAXI
+on:
+  push:
+    branches: ['fix/**', 'feature/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntaxe Worker et scripts cockpit
+        run: |
+          cp worker.js /tmp/worker.mjs
+          node --check /tmp/worker.mjs
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import vm from 'node:vm';
+          const s=fs.readFileSync('worker.js','utf8');
+          const scripts=[...s.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+          if(!scripts.length) throw Error('Scripts cockpit introuvables');
+          for(const [,body] of scripts) new vm.Script(body.replace(/\\"/g,'"'));
+          for(const route of ['/api/council','/api/jarvis/chat']) {
+            const i=s.indexOf('if (url.pathname === "'+route+'")');
+            if(i<0 || !s.slice(i,i+300).includes('validSession')) throw Error('Protection absente: '+route);
+          }
+          console.log('Contrôles statiques réussis; aucun test Cloudflare réel.');
+          JS
