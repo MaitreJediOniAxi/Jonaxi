@@ -1,0 +1,37 @@
+name: Qualify council instruction
+on:
+  push:
+    branches: [feature/integration-modules]
+permissions:
+  contents: read
+jobs:
+  council:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Test instruction with simulated Notion
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import worker from './worker.js';
+          const base='https://jonaxi-test.damiendethoor.workers.dev',token='a'.repeat(64);
+          const env={AUTH_DB:{prepare(){return {bind(){return {first:async()=>({ok:1})}}}}},JONAXI_TEST_MODE:'true',NOTION_TOKEN:'fixture'};
+          let writes=0,fail=false;
+          globalThis.fetch=async(url,opts)=>{assert.match(String(url),/api\.notion\.com\/v1\/blocks\/433c3da5-045b-814a-a705-e7ecd2851999\/children/);assert.equal(opts.method,'PATCH');const t=JSON.parse(opts.body).children[0].paragraph.rich_text[0].text.content;assert.match(t,/^Maître Jedi → Axicron \| .* \| À traiter \| MAIL-ACTION fixture/);writes++;return new Response('{}',{status:fail?503:200})};
+          const post=(body,origin=base,auth=true)=>worker.fetch(new Request(base+'/api/council',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(auth?{Cookie:'__Host-jonaxi='+token}:{})},body:JSON.stringify(body)}),env);
+          const body={to:'Axicron',message:'MAIL-ACTION fixture'};
+          assert.equal((await post(body,base,false)).status,401);
+          assert.equal((await post(body,'https://example.invalid')).status,403);
+          assert.equal((await post({...body,to:'invalid'})).status,400);
+          assert.equal((await post({...body,message:''})).status,400);
+          assert.equal(writes,0);
+          assert.equal((await post(body)).status,200);
+          assert.equal(writes,1);
+          fail=true;assert.equal((await post(body)).status,502);
+          assert.equal(writes,2);
+          console.log('Council instruction validation, persistence payload and failure handling passed');
+          JS
