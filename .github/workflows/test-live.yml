@@ -22,3 +22,14 @@ jobs:
           code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $base" -H 'Content-Type: application/json' -d '{}' "$base/passkeys/login/options")
           test "$code" = 200
           echo "D1, anonymous access rejection and WebAuthn challenge verified"
+      - name: Verify origin isolation and registration protection
+        run: |
+          set -eu
+          base=https://jonaxi-test.damiendethoor.workers.dev
+          for origin in https://jonaxi-api.damiendethoor.workers.dev https://example.invalid; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' "$base/passkeys/login/options")
+            test "$code" = 403
+          done
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $base" -H 'Content-Type: application/json' -d '{}' "$base/passkeys/register/options")
+          test "$code" = 401
+          curl -fsS "$base/face" | grep -q 'Face ID'
