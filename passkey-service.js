@@ -1,10 +1,10 @@
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from "@simplewebauthn/server";
 import {initialize,saveChallenge,consumeChallenge,createSession} from "./passkey-storage.js";
-const rpID="jonaxi-api.damiendethoor.workers.dev";
-const origin="https://"+rpID;
 const encode=bytes=>btoa(String.fromCharCode(...bytes));
 const decode=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
 export async function passkey(request,env,authorized) {
+ const rpID=env.JONAXI_TEST_MODE==="true"?"jonaxi-test.damiendethoor.workers.dev":"jonaxi-api.damiendethoor.workers.dev";
+ const origin="https://"+rpID;
  const reply=(data,status=200,extra={})=>Response.json(data,{status,headers:{"Cache-Control":"no-store",...extra}});
  if(request.method!=="POST" || request.headers.get("Origin")!==origin) return reply({error:"Forbidden"},403);
  const path=new URL(request.url).pathname;
