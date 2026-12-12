@@ -42,5 +42,37 @@ jobs:
             assert.equal((await call(path,'DELETE')).status,405,path);
           }
           assert.equal((await call('/api/jarvis/chat','POST')).status,403);
-          console.log('Authenticated simulated module tests:',routes);
+          const id='12345678-1234-1234-1234-123456789abc';
+          const page='433c3da5-045b-8141-9889-cc9b4aa87084';
+          const original='ACT-TEST | Axicron | Fixture | À valider | Destination';
+          let current=original,parent=page,writes=0,fail=false;
+          globalThis.fetch=async (url,opts)=>{
+            assert.equal(String(url),'https://api.notion.com/v1/blocks/'+id);
+            if(opts.method==='PATCH'){
+              if(fail)return new Response(null,{status:403});
+              current=JSON.parse(opts.body).paragraph.rich_text[0].text.content;writes++;
+              return Response.json({});
+            }
+            return Response.json({parent:{page_id:parent},type:'paragraph',paragraph:{rich_text:[{plain_text:current}]}});
+          };
+          const post=(body,origin=base,auth=true)=>worker.fetch(new Request(base+'/api/modules/actions',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(auth?{Cookie:'__Host-jonaxi='+token}:{})},body:JSON.stringify({id,expected:original,...body})}),env);
+          assert.equal((await post({status:'Approuvé'},base,false)).status,401);
+          assert.equal((await post({status:'Approuvé'},'https://example.invalid')).status,403);
+          assert.equal((await post({status:'Exécuté'})).status,400);
+          assert.equal((await post({status:'À revoir',proposal:''})).status,400);
+          assert.equal((await post({status:'À revoir',proposal:'x'.repeat(501)})).status,400);
+          assert.equal((await post({status:'Approuvé',expected:'stale'})).status,409);
+          parent='other';assert.equal((await post({status:'Approuvé'})).status,403);parent=page;
+          assert.equal(writes,0);
+          fail=true;assert.equal((await post({status:'Approuvé'})).status,502);fail=false;
+          for(const status of ['Approuvé','Refusé','À revoir']){
+            current=original;
+            assert.equal((await post({status,proposal:'Autre dossier'})).status,200);
+            assert.equal(current.split(' | ')[3],status);
+            assert.match(current,/Décision Maître Jedi /);
+            if(status==='À revoir')assert.match(current,/Contre-proposition : Autre dossier/);
+            assert.equal((await post({status})).status,409);
+          }
+          assert.equal(writes,3);
+          console.log('Authenticated simulated module and action decision tests passed:',routes);
           JS
