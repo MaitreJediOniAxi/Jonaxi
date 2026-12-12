@@ -55,6 +55,7 @@ jobs:
             }
             return Response.json({parent:{page_id:parent},type:'paragraph',paragraph:{rich_text:[{plain_text:current}]}});
           };
+          env.JONAXI_TEST_MODE='false'; // isolated mocked writes only
           const post=(body,origin=base,auth=true)=>worker.fetch(new Request(base+'/api/modules/actions',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(auth?{Cookie:'__Host-jonaxi='+token}:{})},body:JSON.stringify({id,expected:original,...body})}),env);
           assert.equal((await post({status:'Approuvé'},base,false)).status,401);
           assert.equal((await post({status:'Approuvé'},'https://example.invalid')).status,403);
