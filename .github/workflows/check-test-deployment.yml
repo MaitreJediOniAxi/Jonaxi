@@ -1,0 +1,21 @@
+name: Verify test deployment
+on:
+  push:
+    branches: ['feature/integration-modules']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm live integration build
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS --max-time 10 https://jonaxi-test.damiendethoor.workers.dev/health/integration | jq -e '.build == "integration-modules-01"'; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
