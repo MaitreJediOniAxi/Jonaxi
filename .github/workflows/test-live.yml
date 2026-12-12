@@ -33,3 +33,12 @@ jobs:
           code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $base" -H 'Content-Type: application/json' -d '{}' "$base/passkeys/register/options")
           test "$code" = 401
           curl -fsS "$base/face" | grep -q 'Face ID'
+      - name: Verify invalid sessions cannot access protected modules
+        run: |
+          set -eu
+          base=https://jonaxi-test.damiendethoor.workers.dev
+          token=$(printf '%064d' 0)
+          for path in /session /api/jarvis/status /api/council /api/jarvis/chat /api/notion/status; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Cookie: __Host-jonaxi=$token" "$base$path")
+            test "$code" = 401
+          done
