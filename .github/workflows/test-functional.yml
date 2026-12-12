@@ -1,0 +1,46 @@
+name: Authenticated module qualification
+on:
+  push:
+    branches: ['fix/**','feature/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  functional:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Exercise Worker with simulated D1 and Notion
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import worker from './worker.js';
+          import fs from 'node:fs';
+          const token='a'.repeat(64);
+          const base='https://jonaxi-test.damiendethoor.workers.dev';
+          const env={AUTH_DB:{prepare(sql){assert.match(sql,/SELECT 1 FROM auth_sessions/);return {bind(){return {first:async()=>({ok:1})}}}}},JONAXI_TEST_MODE:'true',NOTION_TOKEN:'fixture'};
+          globalThis.fetch=async (url,opts)=>{
+            assert.match(String(url),/^https:\/\/api\.notion\.com\/v1\/blocks\//);
+            assert.equal(opts.headers.Authorization,'Bearer fixture');
+            return Response.json({results:[{id:'fixture',type:'paragraph',paragraph:{rich_text:[{plain_text:'Test fixture'}]}}],has_more:false});
+          };
+          const call=(path,method='GET',auth=true)=>worker.fetch(new Request(base+path,{method,headers:auth?{Cookie:'__Host-jonaxi='+token}:{}}),env);
+          assert.equal((await call('/session')).status,200);
+          assert.equal((await call('/session','GET',false)).status,401);
+          const src=fs.readFileSync('worker.js','utf8');
+          const routes=['/api/council',...new Set(src.match(/\/api\/modules\/[a-z-]+/g)||[])];
+          for(const path of routes){
+            const r=await call(path);
+            assert.equal(r.status,200,path);
+            assert.equal((await r.json()).items[0].text,'Test fixture',path);
+            assert.equal((await call(path,'GET',false)).status,401,path);
+            assert.equal((await call(path,'DELETE')).status,405,path);
+          }
+          assert.equal((await call('/api/jarvis/chat','POST')).status,403);
+          console.log('Authenticated simulated module tests:',routes);
+          JS
