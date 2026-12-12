@@ -25,7 +25,7 @@ jobs:
           git fetch origin main
           if ! git merge --no-edit origin/main; then
             conflicts=$(git diff --name-only --diff-filter=U)
-            if [ "$conflicts" != "worker.js" ] || [ "$(git rev-parse HEAD:worker.js)" != "7975888835c957d92f19731c886fbfe090d3cb3e" ] || [ "$(git rev-parse origin/main:worker.js)" != "09fc49e7aa7ea2f5524d774a6017061e01ebf0aa" ]; then
+            if [ "$conflicts" != "worker.js" ] || [ "$(git rev-parse HEAD:worker.js)" != "c1c77b7c028a9c40ccee388fb74d722b8afab60e" ] || [ "$(git rev-parse origin/main:worker.js)" != "ce2b9d0cc042b5c8722b7676713ba6490dd08c88" ]; then
               git merge --abort
               echo "::error::Unreviewed conflict; synchronization stopped"
               exit 1
