@@ -1,0 +1,17 @@
+name: Verify live mail reader
+on:
+  push:
+    branches: [feature/integration-modules]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm exact deployed reader
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS --max-time 10 'https://jonaxi-test.damiendethoor.workers.dev/health/integration?reader=662c678' | jq -e '.mailReader == "snapshot-reader-662c678"'; then exit 0; fi
+            sleep 10
+          done
+          exit 1
