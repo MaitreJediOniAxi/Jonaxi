@@ -3,7 +3,8 @@
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "vars": {
-    "JARVIS_FREE_ENABLED": "false"
+    "JARVIS_FREE_ENABLED": "false",
+    "JONAXI_TEST_MODE": "true"
   },
   "workers_dev": true,
   "d1_databases": [
@@ -12,5 +13,6 @@
       "database_name": "jonaxi-auth-test",
       "database_id": "5188a6fe-5cbe-4a9b-ba2a-af297545d528"
     }
-  ]
+  ],
+  "keep_vars": true
 }
