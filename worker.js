@@ -52,6 +52,7 @@ if(!await validSession(env.AUTH_DB,token))return reply({error:"Session non autor
 if(request.method!=="GET"&&!(url.pathname==="/api/modules/actions"&&request.method==="POST"))return reply({error:"Méthode interdite"},405);
 if(!env.NOTION_TOKEN)return reply({error:"Connexion Notion absente"},503);
 try{if(request.method==="POST"){
+if(env.JONAXI_TEST_MODE==="true")return reply({error:"Écriture réelle désactivée en préproduction"},403);
 if(request.headers.get("Origin")!==url.origin||!request.headers.get("Content-Type")?.startsWith("application/json"))return reply({error:"Requête interdite"},403);
 const raw=await request.text();if(raw.length>4096)return reply({error:"Requête trop longue"},413);
 let x;try{x=JSON.parse(raw)}catch{return reply({error:"JSON invalide"},400)}
