@@ -42,6 +42,9 @@ globalThis.fetch=async(url,init)=>{
 let realUrl='/api/action-drafts?id='+actId;
 parent=actPage;assert.equal((await call(realUrl,{settings:real})).status,404);parent=mailPage;
 const proof=await (await call(realUrl,{settings:real})).json();
+const previewUrl=realUrl+'&view=preview';
+assert.equal((await call(previewUrl,{settings:real,auth:false})).status,401);
+assert.deepEqual(await (await call(previewUrl,{settings:real})).json(),{preview:{subject:'Objet test',to:['t@example.test']}});
 assert.equal(proof.draft.body,'Texte de référence.');
 const req={id:actId,expected:row,status:'Approuvé',draftRevision:proof.draft.revision};
 body='Modification après lecture.';
@@ -53,5 +56,6 @@ assert.equal(calls.filter(x=>x==='PATCH').length,1);
 assert.equal((await decide(req,{settings:real})).status,409);
 const html=await (await call('/cockpit?fresh=1')).text();
 for(const [,body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(body);
-for(const label of ['Relire le brouillon fictif','Valider le texte','Demander une modification','Aucun mail envoyé.'])assert.ok(html.includes(label));
+for(const label of ['Filtrer par responsable','Demander une modification','L’envoi depuis JONAXI n’est pas encore disponible.','Aucun mail envoyé.'])assert.ok(html.includes(label));
+assert.ok(!html.includes('Relire le brouillon fictif'));assert.ok(!html.includes('Simuler l’envoi'));assert.ok(!html.includes('Valider le texte'));
 console.log('Actions brouillon : lecture protégée, simulation sans écriture ni envoi, révision exacte et décision séparée validées.');
