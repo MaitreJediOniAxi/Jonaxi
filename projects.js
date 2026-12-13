@@ -3,7 +3,7 @@ const API = "https://api.notion.com/v1/blocks/" + PROJECT_PAGE + "/children";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CATEGORIES = new Set(["JONAXI","Maison et plans","NSG","Autre"]);
 const STATES = new Set(["À prendre en charge","En cours","À vérifier","Terminé","En pause"]);
-const STEP_STATES = new Set(["À faire","En cours","À vérifier","Vérifié","Bloqué"]);
+const STEP_STATES = new Set(["À faire","En cours","En test","À vérifier","Vérifié","Bloqué"]);
 const OWNERS = new Set(["Axicron","Onicron","Damien","À attribuer"]);
 const pending = new Map();
 const PRIORITIES = new Set(["P1","P2","P3"]);
@@ -14,7 +14,7 @@ const MODULES=[
 ];
 const MODULE_IDS=new Set(MODULES.map(x=>x[0]));
 const SOURCES=new Set(["JONAXI","Axicron","Onicron"]);
-const INTAKE_STATES=new Set(["À évaluer","Planifiée","En cours","En attente","À valider","Vérifiée","Clôturée"]);
+const INTAKE_STATES=new Set(["À évaluer","Planifiée","En cours","En test","En attente","À valider","Vérifiée","Clôturée"]);
 const REQ_KEY=/^[a-z0-9][a-z0-9-]{0,69}$/;
 
 
