@@ -211,6 +211,47 @@ async function newProject(input,headers){
   if(!created)return [{error:"Écriture non confirmée. Réessaie sans modifier la demande."},502];
   return [{project:created},201];
 }
+const normalize=s=>s.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+export function dialogueDestination(message,projects){
+  const words=" "+normalize(message)+" ";
+  const named=projects.filter(p=>p.category!=="JONAXI"&&p.status!=="Terminé"&&normalize(p.title).length>=4&&words.includes(" "+normalize(p.title)+" "));
+  if(named.length===1)return {projectId:named[0].id,label:named[0].title,reason:"Projet nommé dans ta demande."};
+  const known={architecture:/\b(architecture|version|fusion)\b/,actions:/\b(actions|brouillon|piece jointe)\b/,projets:/\b(projets|bouton projet)\b/,dialogue:/\bdialogue\b/,veilles:/\b(veille|veilles|surveille|surveiller)\b/,messagerie:/\b(messagerie|icloud mail)\b/,agenda:/\b(agenda|rendez vous|calendrier|planifie|programme un rendez vous)\b/,resume:/\b(resume|briefing)\b/,conseil:/\bconseil jedi\b/};
+  const hits=Object.entries(known).filter(([,re])=>re.test(words)).map(([m])=>m), jonaxi=/\bjonaxi\b/.test(words);
+  const clearly=hits.filter(m=>["veilles","agenda","messagerie","resume"].includes(m));
+  let module="dialogue";
+  if(!named.length&&jonaxi)module=hits.length>1?"architecture":hits[0]||"dialogue";
+  else if(!named.length&&clearly.length===1&&hits.length===1)module=clearly[0];
+  const value=MODULES.find(m=>m[0]===module)[1];
+  return {module,label:module==="dialogue"?"JONAXI → Dialogue (à trier)":"JONAXI → "+value,reason:module==="dialogue"?"Le dossier reste à confirmer ; le texte sera conservé.":hits.length>1?"Demande touchant plusieurs modules JONAXI.":"Repère explicite dans ton texte."};
+}
+async function ingestDialogue(x,headers,test){
+  if(!x||typeof x.message!=="string"||!x.message.trim()||x.message.length>1500)return [{error:"Écris une demande de 1 à 1 500 caractères."},400];
+  const message=x.message;
+  const bytes=new TextEncoder().encode((test?"test-v1:":"live-v1:")+message.trim());
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  const id="dlg-"+Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("").slice(0,40);
+  if(pending.has(id)||pending.size>=20)return [{error:"Enregistrement déjà en cours. Réessaie avec le même texte."},409];
+  pending.set(id,true);
+  try{
+    const c=await scan(headers);
+    if(c.partial)return [{error:"Liste incomplète. Rien n’a été enregistré."},503];
+    const projects=projectRecords(c.blocks,test),dest=dialogueDestination(message,projects);
+    const old=c.blocks.map(b=>parse(blockText(b),"PROJECT-REQUEST-V1 | ")).filter(y=>y?.id===id&&(test?y.stage==="test":!y.stage)).at(-1);
+    const {label,reason,...target}=dest;
+    if(old){
+      const name=old.projectId?projects.find(x=>x.id===old.projectId)?.title:MODULES.find(m=>m[0]===old.module)?.[1];
+      return [{id,label:name||label,module:old.module||null,projectId:old.projectId||null,replayed:true},200];
+    }
+    const record={id,...target,title:message.trim().split(/\s+/).slice(0,12).join(" ").slice(0,100),message,status:"À évaluer",
+        owner:"À attribuer",next:"Demande reçue ; prise en charge non confirmée.",sources:[{channel:"JONAXI",ref:id}],...(test?{stage:"test"}:{})};
+    const r=await fetch(API,{method:"PATCH",headers,body:JSON.stringify({children:[{object:"block",type:"paragraph",paragraph:{rich_text:notionText("PROJECT-REQUEST-V1 | "+JSON.stringify(record))}}]})});
+    if(!r.ok)return [{error:"Enregistrement non confirmé. Tu peux réessayer avec le même texte."},502];
+    const out=await r.json();
+    if(!out.results?.some(b=>parse(blockText(b),"PROJECT-REQUEST-V1 | ")?.id===id))return [{error:"Enregistrement non confirmé. Réessaie avec le même texte."},502];
+    return [{id,label,module:record.module||null,projectId:record.projectId||null,replayed:false},201];
+  }finally{pending.delete(id);}
+}
 export async function projectsRoute(request,env,reply){
   const method=request.method;
   if(method!=="GET"&&method!=="POST")return reply({error:"Méthode interdite"},405);
@@ -234,6 +275,16 @@ export async function projectsRoute(request,env,reply){
     for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>16000){await reader.cancel();return reply({error:"Demande trop longue"},413)}raw+=decoder.decode(value,{stream:true});}
     raw+=decoder.decode();
     let x;try{x=JSON.parse(raw)}catch{return reply({error:"Demande invalide"},400)}
+    const dialogueView=new URL(request.url).searchParams.get("view");
+    if(dialogueView==="dialogue-route"){
+      if(!x||typeof x.message!=="string"||!x.message.trim()||x.message.length>1500)return reply({error:"Écris une demande de 1 à 1 500 caractères."},400);
+      const data=await scan(headers);if(data.partial)return reply({error:"Liste incomplète. Aucun enregistrement effectué."},503);
+      return reply({destination:dialogueDestination(x.message,projectRecords(data.blocks,env.JONAXI_TEST_MODE==='true')),saved:false});
+    }
+    if(dialogueView==="dialogue"){
+      const [data,code]=await ingestDialogue(x,headers,env.JONAXI_TEST_MODE==='true');
+      return reply(data,code);
+    }
     if(!x||!UUID.test(x.id)||!CATEGORIES.has(x.category)||!field(x.title,110)||!field(x.need,3000)||x.title.trim().length>110||x.need.trim().length>3000)return reply({error:"Renseigne un titre, un type et un besoin (3 000 caractères maximum)."},400);
     const input={id:x.id.toLowerCase(),title:x.title.trim(),category:x.category,need:x.need.trim()};
     if(pending.has(input.id))return reply({error:"Enregistrement en cours. Tu peux réessayer dans un instant."},409);
