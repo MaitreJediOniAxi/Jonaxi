@@ -118,7 +118,10 @@ export async function projectsRoute(request,env,reply){
   try{
     if(method==="GET"){
       const x=await scan(headers);
-      return reply({projects:projectRecords(x.blocks),partial:x.partial});
+      const projects=projectRecords(x.blocks);
+      if(new URL(request.url).searchParams.get("view")==="count")
+        return reply({active:projects.filter(project=>project.status!=="Terminé").length,partial:x.partial});
+      return reply({projects,partial:x.partial});
     }
     if(new URL(request.url).origin!==request.headers.get("Origin")||request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")return reply({error:"Requête interdite"},403);
     const reader=request.body?.getReader();
