@@ -56,3 +56,13 @@ assert.ok(d.children[1].children.some(el=>el.textContent===project.title));
 d.children[1].children[0].onclick();
 assert.ok(d.children[1].children.some(el=>el.children[0]?.textContent==='Sous-dossiers'));
 console.log('Une carte JONAXI ; modules, dossiers rattachés et retours au bon niveau.');
+
+current={...current,status:'En cours',activity:{...project.activity,until:new Date(Date.now()-1000).toISOString()}};
+moduleFixture[0].requests=[{status:'En cours'}];
+await vm.runInContext('loadProjects()',context);
+const idleRoot=d.children[1].children.find(el=>el.children[0]?.textContent==='En cours (1)').children[1];
+assert.equal(idleRoot.children[0]['data-state'],'queued');
+idleRoot.onclick();
+const inactive=d.children[1].children.find(el=>el.children[0]?.textContent==='Sous-dossiers').children[1];
+assert.equal(inactive.children[0]['data-state'],'queued');
+console.log('Pastille verte seulement avec signal actif, bleu pour activité expirée.');
