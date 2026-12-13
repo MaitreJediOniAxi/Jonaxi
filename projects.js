@@ -129,6 +129,40 @@ export function projectRecords(blocks,test=false){
   for(const f of docs){const p=projects.get(f.projectId.toLowerCase());if(p&&!p.documents.some(d=>d.url===f.url&&d.version===f.version)){const {projectId,...doc}=f;p.documents.push(doc);}}
   return [...projects.values()].sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||"")||a.id.localeCompare(b.id));
 }
+// Compute the displayed state without rewriting the owner's decisions.
+function requestDisplay(d){
+  const steps=d.steps||[];
+  const underway=steps.filter(s=>s.status==="En cours");
+  const saved=d.status, activity=d.activity;
+  d.recordedStatus=saved;
+  if(["Clôturée","Vérifiée","En attente","À valider"].includes(saved)){
+    d.activity=null;
+    return;
+  }
+  const eligible=underway.filter(s=>s.activity?.state==="active"&&s.activity.owner===s.owner)
+    .sort((a,b)=>(b.at||"").localeCompare(a.at||""));
+  // Older signals without a step ID remain usable only where the owning step is unambiguous.
+  const legacy=activity?.state==="active"&&(!steps.length&&activity.owner===d.owner||
+    (activity.stepId?underway.some(s=>s.stepId===activity.stepId&&s.owner===activity.owner):
+     underway.filter(s=>s.owner===activity.owner).length===1))?activity:null;
+  d.activity=eligible[0]?.activity||legacy||null;
+  if(d.activity||underway.length)d.status="En cours";
+  else if(steps.some(s=>s.status==="En test"))d.status="En test";
+  else if(steps.some(s=>s.status==="À vérifier"))d.status="À vérifier";
+}
+function projectDisplay(p){
+  if(["Terminé","En pause","À vérifier"].includes(p.status)){
+    p.activity=null;
+    return;
+  }
+  const steps=p.steps||[], requests=p.requests||[];
+  const stepActivity=steps.filter(s=>s.status==="En cours"&&s.activity?.state==="active"&&s.owner===s.activity.owner)
+    .sort((a,b)=>(b.at||"").localeCompare(a.at||""))[0]?.activity;
+  const requestActivity=requests.find(r=>r.status==="En cours"&&r.activity?.state==="active")?.activity;
+  const legacy=p.activity?.state==="active"&&!steps.length&&!requests.length?p.activity:null;
+  p.activity=stepActivity||requestActivity||legacy||null;
+  if(p.activity||steps.some(s=>s.status==="En cours")||requests.some(r=>r.status==="En cours"))p.status="En cours";
+}
 export function requestRegister(blocks,projects,test=false){
   const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[], requestSteps=[];
   for(const block of blocks){
@@ -136,7 +170,7 @@ export function requestRegister(blocks,projects,test=false){
     const line=blockText(block);
     const step=parse(line,"PROJECT-REQUEST-STEP-V1 | ");
     if(step&&REQ_KEY.test(step.requestId)&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
-      requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:step.status,owner:step.owner,detail:field(step.detail,450),proof:projectLink(step.proof),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
+      requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:step.status,owner:step.owner,activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
       continue;
     }
     const x=parse(line,"PROJECT-REQUEST-V1 | ");
@@ -151,7 +185,7 @@ export function requestRegister(blocks,projects,test=false){
     if(!sources.length)continue;
     revisions.push({id:x.id,title:field(x.title,160),module,projectId,
       status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",level:PRIORITIES.has(x.level)?x.level:null,
-      message:typeof x.message==="string"?x.message.slice(0,1500):null,goal:field(x.goal,500),deliverable:field(x.deliverable,500),reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:activeWork(x.activity,iso(block.created_time)),next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
+      message:typeof x.message==="string"?x.message.slice(0,1500):null,goal:field(x.goal,500),deliverable:field(x.deliverable,500),reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:x.activity?{...activeWork(x.activity,iso(block.created_time)),stepId:typeof x.activity.stepId==="string"?x.activity.stepId:null}:null,next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
   }
   for(const x of revisions.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
     const keys=x.sources.map(source=>source.channel+":"+source.ref);
@@ -170,11 +204,11 @@ export function requestRegister(blocks,projects,test=false){
     if(!stepsByRequest.has(s.requestId))stepsByRequest.set(s.requestId,new Map());
     stepsByRequest.get(s.requestId).set(s.stepId,s);
   }
-  for(const [id,d] of demands)d.steps=[...stepsByRequest.get(id)?.values()||[]].sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));
+  for(const [id,d] of demands){d.steps=[...stepsByRequest.get(id)?.values()||[]].sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));requestDisplay(d);}
   const byPriority={P1:0,P2:1,P3:3};
   const all=[...demands.values()].sort((a,b)=>(byPriority[a.level]??2)-(byPriority[b.level]??2)||(a.at||"").localeCompare(b.at||"")||a.id.localeCompare(b.id));
   const moduleProjects=MODULES.map(([id,title])=>({id,title,requests:all.filter(d=>d.module===id)}));
-  for(const p of projects)p.requests=all.filter(d=>d.projectId===p.id);
+  for(const p of projects){p.requests=all.filter(d=>d.projectId===p.id);projectDisplay(p);}
   const parents=[];
   for(const block of blocks){
     if(block.type!=="paragraph")continue;
