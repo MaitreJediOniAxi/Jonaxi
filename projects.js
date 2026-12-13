@@ -163,13 +163,31 @@ function projectDisplay(p){
   p.activity=stepActivity||requestActivity||legacy||null;
   if(p.activity||steps.some(s=>s.status==="En cours")||requests.some(r=>r.status==="En cours"))p.status="En cours";
 }
+// A Dialogue receipt is not evidence that an agent picked up the request.
+function dialogueReceiptRef(record,sources){
+  if(!/^dlg-[0-9a-f]{40}$/.test(record.id))return null;
+  let ref=record.id;
+  if(record.splitRoot){
+    if(!/^dlg-[0-9a-f]{40}$/.test(record.splitRoot)||!Number.isInteger(record.splitIndex)||record.splitIndex<1||record.splitIndex>6)return null;
+    ref=record.splitRoot+':'+record.splitIndex;
+  }
+  return sources.some(s=>s.channel==='JONAXI'&&s.ref===ref)?ref:null;
+}
+function dialoguePickupProof(proof){
+  const valid=projectLink(proof);
+  if(!valid)return null;
+  const u=new URL(valid);
+  const council=u.pathname.replace(/^\/p\//,'/').replace(/\/$/,'');
+  return ['app.notion.com','www.notion.so','notion.so'].includes(u.hostname)&&council==='/433c3da5045b814aa705e7ecd2851999'&&/^#[0-9a-f]{32}$/i.test(u.hash)?valid:null;
+}
 export function requestRegister(blocks,projects,test=false){
-  const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[], requestSteps=[];
+  const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[], requestSteps=[], pickupNotes=[];
   for(const block of blocks){
     if(block.type!=="paragraph")continue;
     const line=blockText(block);
     const step=parse(line,"PROJECT-REQUEST-STEP-V1 | ");
     if(step&&REQ_KEY.test(step.requestId)&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
+      if(step.stepId==='PRISE-EN-CHARGE'){pickupNotes.push({id:step.requestId,owner:step.owner,status:step.status,stage:step.stage||null,at:iso(block.created_time),proof:dialoguePickupProof(step.proof)});continue;}
       requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:step.status,owner:step.owner,activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
       continue;
     }
@@ -183,7 +201,9 @@ export function requestRegister(blocks,projects,test=false){
       return [{channel:source.channel,ref:field(source.ref,180),url:projectLink(source.url)}];
     });
     if(!sources.length)continue;
+    const receipt=dialogueReceiptRef(x,sources);
     revisions.push({id:x.id,title:field(x.title,160),module,projectId,
+      ...(receipt?{dialogueReceipt:receipt,dialogueStage:x.stage||null}:{}),
       status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",level:PRIORITIES.has(x.level)?x.level:null,
       sourceText:test&&x.stage==="test"&&typeof x.sourceText==="string"?x.sourceText.slice(0,1500):null,message:typeof x.message==="string"?x.message.slice(0,1500):null,goal:field(x.goal,500),deliverable:field(x.deliverable,500),reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:x.activity?{...activeWork(x.activity,iso(block.created_time)),stepId:typeof x.activity.stepId==="string"?x.activity.stepId:null}:null,next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
   }
@@ -204,7 +224,17 @@ export function requestRegister(blocks,projects,test=false){
     if(!stepsByRequest.has(s.requestId))stepsByRequest.set(s.requestId,new Map());
     stepsByRequest.get(s.requestId).set(s.stepId,s);
   }
-  for(const [id,d] of demands){d.steps=[...stepsByRequest.get(id)?.values()||[]].sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));requestDisplay(d);}
+  const pickups=new Map();
+  for(const n of pickupNotes.sort((a,b)=>(a.at||"").localeCompare(b.at||"")))pickups.set(n.id+":"+String(n.stage),n);
+  for(const [id,d] of demands){
+    d.steps=[...stepsByRequest.get(id)?.values()||[]].sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));requestDisplay(d);
+    if(d.dialogueReceipt){
+      const n=pickups.get(id+":"+String(d.dialogueStage));
+      d.dialoguePickup=n?.status==="Vérifié"&&n.owner===d.owner&&["Axicron","Onicron"].includes(n.owner)&&n.at&&n.proof
+        ?{state:"recorded",owner:n.owner,at:n.at,proof:n.proof}:{state:"received"};
+      delete d.dialogueReceipt;delete d.dialogueStage;
+    }
+  }
   const byPriority={P1:0,P2:1,P3:3};
   const all=[...demands.values()].sort((a,b)=>(byPriority[a.level]??2)-(byPriority[b.level]??2)||(a.at||"").localeCompare(b.at||"")||a.id.localeCompare(b.id));
   const moduleProjects=MODULES.map(([id,title])=>({id,title,requests:all.filter(d=>d.module===id)}));
