@@ -264,7 +264,11 @@ export function dialogueDestination(message,projects){
 // A preview is advisory. Keep the submitted wording and never act on it here.
 export function dialogueSubjectPreview(message,projects){
   const destination=dialogueDestination(message,projects);
-  const lines=message.split(/\r\n|\n|\r/).filter(line=>line.trim());
+  let lines=message.split(/\r\n|[\n\r\u0085\u2028\u2029]/u).map(line=>line.trim()).filter(Boolean);
+  if(lines.length===1&&/^1[.)]\s+\S/u.test(lines[0])){
+    const inline=lines[0].split(/\s+(?=[2-6][.)]\s+\S)/u);
+    if(inline.length>=2&&inline.every((line,index)=>Number(/^(\d+)[.)]/u.exec(line)?.[1])===index+1))lines=inline;
+  }
   const listItem=/^(?:[-*•]|\d{1,2}[.)])\s+(\S.*)$/u;
   const items=lines.map(line=>listItem.exec(line)?.[1]);
   // One goal across modules, ordinary prose, or a list of substeps must not be split.
