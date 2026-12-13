@@ -17,6 +17,10 @@ assert.equal((await call(route,{body:payload,auth:false})).status,401);
 assert.equal((await call(route,{body:payload,from:'https://example.test'})).status,403);
 assert.equal((await call(route,{body:{...payload,confirm:'just-review'}})).status,400);
 assert.equal((await call(route,{body:{...payload,folder:'Dossier différent'}})).status,409);
+const altFixture={...payload,folder:'Documents (simulation)',destination:'sim-documents'};
+assert.equal((await call(route,{body:altFixture})).status,200);
+assert.equal((await call(route,{body:{...altFixture,destination:'sim-appartement'}})).status,409);
+
 assert.equal((await call(route,{body:{...payload,revision:'a'.repeat(64)}})).status,409);
 assert.equal((await call(route,{body:{...payload,markRead:false}})).status,400);
 const sim=await call(route,{body:payload});assert.equal(sim.status,200);assert.deepEqual(await sim.json(),{ok:true,simulation:true,sent:false,filed:false,markedRead:false});
@@ -40,7 +44,7 @@ assert.equal(await verify(Buffer.from(JSON.stringify({...receipt,markRead:false}
 const live={...prod,JONAXI_MAIL_RELAY_ENABLED:'true',JONAXI_MAIL_APPROVAL_PKCS8:privateKey,JONAXI_MAIL_APPROVAL_SPKI:publicKey};
 const action='12345678-1234-1234-1234-123456789abc',draftId='12345678-1234-1234-1234-123456789abd';
 const actPage='433c3da5-045b-8141-9889-cc9b4aa87084',mailPage='433c3da5-045b-8104-99a5-cec249b32ddd';
-const row=p.join(' | ')+' | Brouillon privé : '+draftId;let saved=null,writes=0;
+const altId='z'.repeat(30);const row=p.join(' | ')+' | Brouillon privé : '+draftId+' | Classements possibles : '+JSON.stringify([{id:altId,label:'Appartement'}]);let saved=null,writes=0;
 const block=(parent,text)=>({parent:{page_id:parent},type:'paragraph',paragraph:{rich_text:[{plain_text:text}]}});
 globalThis.fetch=async (target,init)=>{
   const u=new URL(target),id=u.pathname.split('/').at(-1);
@@ -56,14 +60,14 @@ globalThis.fetch=async (target,init)=>{
 };
 const realRead=await (await call('/api/action-drafts?id='+action,{settings:live})).json();
 assert.equal(realRead.sendPlan.folder,'Immobilier');
-const direct={...payload,id:action,revision:realRead.draft.revision,expected:row,folder:'Immobilier'};
+const direct={...payload,id:action,revision:realRead.draft.revision,expected:row,folder:'Appartement',destination:altId};
 assert.equal((await call(route,{settings:live,body:{...direct,folder:'Autre'}})).status,409);
 const staged=await call(route,{settings:live,body:direct});
 assert.equal(staged.status,200);assert.deepEqual(await staged.json(),{ok:true,queued:true,sent:false});
 const savedTicket=JSON.parse(saved.slice(saved.lastIndexOf(' | ')+3));
 assert.equal(await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},kp.publicKey,Buffer.from(savedTicket.signature,'base64url'),Buffer.from(savedTicket.payload,'base64url')),true);
 const receiptData=JSON.parse(Buffer.from(savedTicket.payload,'base64url').toString('utf8'));
-assert.deepEqual(receiptData.to,['t@example.test']);assert.equal(receiptData.folder,'Immobilier');assert.equal(receiptData.markRead,true);assert.match(receiptData.cardHash,/^[a-f0-9]{64}$/);
+assert.deepEqual(receiptData.to,['t@example.test']);assert.equal(receiptData.folder,'Appartement');assert.equal(receiptData.destination,altId);assert.equal(receiptData.markRead,true);assert.match(receiptData.cardHash,/^[a-f0-9]{64}$/);
 assert.equal((await (await call(route,{settings:live,body:direct})).json()).replayed,true);
 assert.equal(writes,1);
 const html=await (await call('/cockpit?fresh=1')).text();
@@ -86,12 +90,12 @@ class Elem {
   querySelector(){return null}
   async click(){if(!this.disabled&&this.onclick)return this.onclick()}
 }
-async function uiCase({sim,decision,fail=false}){
+async function uiCase({sim,decision,fail=false,changeFolder=false}){
   const before=sim?draftFixtureAction:'ACT-DRAFT-X | Axicron | Relire | À valider | Brouillon privé';
   const after=before.replace('À valider','Approuvé')+' | Révision signée';
   const reads=[];
   const opts={document:{createElement:t=>new Elem(t),createTextNode:t=>Object.assign(new Elem('#text'),{textContent:t})},actionWho:()=>new Elem('p'),refreshActionCount:()=>{},encodeURIComponent,fetch:async(url,request)=>{
-    if(url.startsWith('/api/action-drafts'))return Response.json({draft,sendPlan:{available:true,simulation:sim,folder:'Immobilier',markRead:true}});
+    if(url.startsWith('/api/action-drafts'))return Response.json({draft,sendPlan:{available:true,simulation:sim,folder:'Immobilier',destination:'initial',options:[{label:'Immobilier',id:'initial'},{label:'Appartement',id:'alternative'}],markRead:true}});
     reads.push([url,JSON.parse(request.body)]);
     if(url==='/api/modules/actions')return fail?Response.json({error:'Erreur simulée'},{status:502}):Response.json({ok:true,...(sim?{}:{actionText:after})});
     if(url==='/api/action-send')return Response.json({ok:true,simulation:sim,sent:false});
@@ -107,13 +111,16 @@ async function uiCase({sim,decision,fail=false}){
   if(decision==='refuse'&&!fail){assert.equal(button(label),undefined);return;}
   assert.equal(button(label).disabled,false,'L’envoi reste accessible après validation ou échec');
   if(fail)return;
+  if(changeFolder){const picker=card.querySelectorAll('select')[0];assert.ok(picker);picker.value='alternative';picker.onchange();}
   await button(label).click();
   await button(sim?'Confirmer la simulation':'Confirmer l’envoi et le classement').click();
   assert.equal(reads[1][0],'/api/action-send');
   assert.equal(reads[1][1].expected,sim?before:after);
   assert.equal(reads[1][1].markRead,true);
+  assert.equal(reads[1][1].folder,changeFolder?'Appartement':'Immobilier');
+  assert.equal(reads[1][1].destination,changeFolder?'alternative':'initial');
 }
-await uiCase({sim:true,decision:'approve'});
+await uiCase({sim:true,decision:'approve',changeFolder:true});
 await uiCase({sim:false,decision:'approve'});
 await uiCase({sim:true,decision:'refuse'});
 await uiCase({sim:true,decision:'approve',fail:true});
