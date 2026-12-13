@@ -17,11 +17,11 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
   root.replaceChildren();
   const shell=attach(root,'section');shell.className='pilotage-dashboard';
   attach(shell,'h2','Avancement JONAXI');
-  if(opts.test===true)attach(shell,'p','TEST · Données de démonstration');
+  if(opts.test===true)attach(shell,'p',opts.referenceOnly?'TEST · Référence estimative':'TEST · Données de démonstration');
   if(!view||!Array.isArray(view.domains)||!view.domains.length){attach(shell,'p','Aucun périmètre à afficher.');return;}
   const cov=view.coverage;
-  attach(shell,'p','Avancement vérifié : '+ratio(view.verifiedPercent));
-  bar(shell,'Avancement vérifié',view.verifiedPercent);
+  if(opts.referenceOnly)attach(shell,'p','Avancement vérifié : non calculé. Les preuves ne sont pas encore raccordées.');
+  else{attach(shell,'p','Avancement vérifié : '+ratio(view.verifiedPercent));bar(shell,'Avancement vérifié',view.verifiedPercent);}
   attach(shell,'p',cov.definedDomains+' domaines avec étapes définies sur '+cov.plannedDomains+' ; '+cov.validatedDomains+' entièrement validés.');
   if(view.baseline){
     const baseline=attach(shell,'p','Estimation de départ : '+ratio(view.baseline.equalWeightAverage)+' à poids égaux. Ce n’est pas le résultat vérifié.');
@@ -30,10 +30,10 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
   const estimate=new Map((view.baseline?.domains??[]).map(x=>[x.id,x.estimate]));
   for(const d of view.domains){
     const section=attach(shell,'details');
-    attach(section,'summary',d.title+' · '+ratio(d.percent)+' vérifié');
+    attach(section,'summary',d.title+' · '+(opts.referenceOnly?'estimation '+ratio(estimate.get(d.id)??0):ratio(d.percent)+' vérifié'));
     attach(section,'p','Responsable : '+d.owner);
     if(estimate.has(d.id))attach(section,'p','Estimation de départ : '+ratio(estimate.get(d.id)));
-    bar(section,d.title,d.percent);
+    if(!opts.referenceOnly)bar(section,d.title,d.percent);
     if(!d.defined){attach(section,'p','Étapes pas encore définies.');continue;}
     const list=attach(section,'ul');
     for(const t of d.tasks){
@@ -60,4 +60,11 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
       }
     }
   }
+}
+
+export function dashboardBrowserScript(){
+  return "const numberFr=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});\n"+
+    "const ratio="+ratio.toString()+";\n"+anchor.toString()+"\n"+renderProgressDashboard.toString()+"\n"+
+    "const root=document.querySelector('#pilotage');\n"+
+    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(data=>renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly})).catch(()=>{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';});";
 }
