@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+const w=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8');
+const start=w.indexOf('function isSingleRecipeTest('),end=w.indexOf('function visibleActionItems(',start);
+const src=JSON.parse('"'+w.slice(start,end)+'"'),ctx=vm.createContext({location:{hostname:'jonaxi-test.damiendethoor.workers.dev'},simulatedActionStatus:new Map()});
+vm.runInContext(src,ctx);
+const id='ACT-RECETTE-JONAXI-20261213-PROJETS',item={text:id+' | Axicron | Essai | À valider | note'};
+assert.equal(ctx.isSingleRecipeTest('ACT-MAIL-X'),false);assert.equal(ctx.applyRecipeTestLocally(id,'À revoir'),false);
+assert.equal(ctx.applyRecipeTestLocally(id,'Approuvé'),true);assert.ok(ctx.recipeTestSimulation([item])[0].text.includes('Approuvé'));
+ctx.location.hostname='jonaxi-api.damiendethoor.workers.dev';
+assert.equal(ctx.applyRecipeTestLocally(id,'Approuvé'),false);assert.ok(ctx.recipeTestSimulation([item])[0].text.includes('À valider'));
+assert.ok(w.includes("if(!simpleApproval&&!confirm("));
+console.log('Recette : appui unique pour les décisions de test seulement, simulation isolée.');
