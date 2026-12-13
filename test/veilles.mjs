@@ -34,7 +34,7 @@ globalThis.fetch=async (target,init)=>{
 const call=(path='/api/modules/veilles',withSession=true,method='GET',settings=env)=>
   worker.fetch(new Request(host+path,{method,headers:withSession?{cookie:session}:{}}),settings);
 const old=documentPlaceholder();
-assert.equal((await (await call('/health/version')).json()).build,'cockpit-work-status-01');
+assert.equal((await (await call('/health/version')).json()).build,'mail-reply-enrollment-01');
 assert.equal((await call(undefined,false)).status,401);
 assert.equal((await call(undefined,true,'POST')).status,405);
 assert.equal((await call(undefined,true,'GET',{...env,NOTION_TOKEN:''})).status,503);
@@ -101,3 +101,6 @@ response=Response.json({error:'Session non autorisée'},{status:401});
 await vm.runInContext('loadVeilles()',sandbox);
 assert.match(old.status().textContent,/Session expirée/);
 console.log('Veilles: lecture protégée, deux pages, tri, dédoublonnage, liens, état vide, erreurs et rendu testés.');
+
+const {execFileSync}=await import("node:child_process");
+for(const file of ["photo-picker.mjs","mail-enrollment.mjs","sav-photo.mjs"])execFileSync(process.execPath,[new URL(file,import.meta.url).pathname],{stdio:"inherit"});
