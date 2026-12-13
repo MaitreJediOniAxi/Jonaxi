@@ -4,6 +4,7 @@ const ACTIONS="433c3da5-045b-8141-9889-cc9b4aa87084";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, HEX=/^[0-9a-f]{64}$/;
 const OPAQUE=/^[a-zA-Z0-9_-]{18,500}$/;
 const TB="CREATE TABLE IF NOT EXISTS jonaxi_mail_relay_v1 (id TEXT PRIMARY KEY, source_hash TEXT UNIQUE NOT NULL, private_plan TEXT, state TEXT NOT NULL, queued_at INTEGER NOT NULL)";
+const ENROLL_TABLE="CREATE TABLE IF NOT EXISTS jonaxi_mail_enrollment_v1 (action_id TEXT PRIMARY KEY, revision TEXT NOT NULL, card_hash TEXT NOT NULL, active_until INTEGER NOT NULL)";
 const enc=new TextEncoder();
 const hashBytes=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
 const hash=s=>hashBytes(enc.encode(s));
@@ -47,7 +48,7 @@ export function relayPlan(parts){
 export function attachmentSatisfiesPlan(plan,attachment){
   return !plan.requiresPhoto||!!attachment&&["image/jpeg","image/png"].includes(attachment.mime);
 }
-async function load(id,env){
+async function readRelayCard(id,env){
   const headers={Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"};
   const r=await fetch("https://api.notion.com/v1/blocks/"+id,{headers});
   if(!r.ok)return null;
@@ -56,9 +57,19 @@ async function load(id,env){
   if(!["À valider","Approuvé"].includes(parts[3]))return null;
   const plan=relayPlan(parts),draft=plan?await draftFromCard(parts,headers):null;
   if(!draft||draft.to.length!==1)return null;
-  if(!await relayScopeAllows(parts[0],env))return null;
+
   if(parts[3]==="Approuvé"&&!parts.includes("Révision de brouillon relue : "+draft.revision))return null;
   return {card,plan,draft};
+}
+async function load(id,env){
+  const item=await readRelayCard(id,env);
+  if(!item)return null;
+  if(await relayScopeAllows(item.draft.actionKey,env))return item;
+  if(env.JONAXI_RELAY_ENROLLMENT!=="true")return null;
+  const db=env.AUTH_DB;
+  await db.prepare(ENROLL_TABLE).run();
+  const ticket=await db.prepare("SELECT revision,card_hash,active_until FROM jonaxi_mail_enrollment_v1 WHERE action_id=?").bind(id).first();
+  return ticket&&ticket.active_until>Date.now()&&ticket.revision===item.draft.revision&&ticket.card_hash===await hash(item.card)?item:null;
 }
 async function requestJson(r,max=8000){
   if(Number(r.headers.get("Content-Length")||0)>max||!r.body)return null;
@@ -78,17 +89,32 @@ const safePhases=["verified","sent-unfiled","uncertain","rejected","stale"];
 export async function prodRelayRoute(r,env,reply,session){
   const u=new URL(r.url),op=u.pathname.split("/").at(-1);
   if(u.origin!==PROD||!relayReady(env))return reply({error:"Relais iCloud non activé."},404);
-  const agent=["claim","finish"].includes(op);
+  const agent=["claim","finish","enroll"].includes(op);
   if(agent?!(await agentAuth(r,env)):!session)return reply({error:"Accès non autorisé"},401);
-  if((["plan","status"].includes(op)&&r.method!=="GET")||(["confirm","claim","finish"].includes(op)&&r.method!=="POST"))return reply({error:"Méthode interdite"},405);
+  if((["plan","status"].includes(op)&&r.method!=="GET")||(["confirm","claim","finish","enroll"].includes(op)&&r.method!=="POST"))return reply({error:"Méthode interdite"},405);
   if(op==="confirm"&&(r.headers.get("Origin")!==PROD||!r.headers.get("Content-Type")?.startsWith("application/json")))return reply({error:"Confirmation interdite"},403);
-  const get=u.searchParams.get("id"),input=["confirm","finish"].includes(op)?await requestJson(r,op==="confirm"?MAX_REQUEST:8000):null;
+  const get=u.searchParams.get("id"),input=["confirm","finish","enroll"].includes(op)?await requestJson(r,op==="confirm"?MAX_REQUEST:8000):null;
   try{
-    const db=env.AUTH_DB;await db.prepare(TB).run();const now=Date.now();
+    const db=env.AUTH_DB;const now=Date.now();
+    if(op==="enroll"){
+      if(env.JONAXI_RELAY_ENROLLMENT!=="true")return reply({error:"Préparation non activée."},404);
+      if(!input||Object.keys(input).sort().join(",")!=="actionKey,expectedHash,id,revision"||!UUID.test(input.id||"")||
+          !/^ACT-DRAFT-[A-Z0-9-]{1,90}$/.test(input.actionKey||"")||!HEX.test(input.expectedHash||"")||!HEX.test(input.revision||""))
+        return reply({error:"Brouillon exact requis."},400);
+      const item=await readRelayCard(input.id,env);
+      if(!item||item.draft.actionKey!==input.actionKey||item.draft.revision!==input.revision||!timedEqual(await hash(item.card),input.expectedHash))
+        return reply({error:"Brouillon modifié ou indisponible."},409);
+      const expiry=now+7*24*60*60*1000;
+      await db.prepare(ENROLL_TABLE).run();
+      await db.prepare("INSERT INTO jonaxi_mail_enrollment_v1 (action_id,revision,card_hash,active_until) VALUES (?,?,?,?) ON CONFLICT(action_id) DO UPDATE SET revision=excluded.revision,card_hash=excluded.card_hash,active_until=excluded.active_until")
+        .bind(input.id,input.revision,input.expectedHash,expiry).run();
+      return reply({enrolled:true});
+    }
+    await db.prepare(TB).run();
     const stale=now-20*60*1000;
     await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='uncertain',private_plan=NULL WHERE state='claimed' AND queued_at < ?").bind(now-3600000).run();
     await db.prepare("DELETE FROM jonaxi_mail_relay_v1 WHERE state='editing' AND queued_at < ?").bind(stale).run();
-    await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='stale', private_plan=NULL WHERE state='queued' AND queued_at < ?").bind(stale).run();
+    await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='stale', private_plan=NULL WHERE state='queued' AND queued_at < ?").bind(env.JONAXI_RELAY_ENROLLMENT==='true'?now-45*60*1000:stale).run();
     const state=async id=>await db.prepare("SELECT state FROM jonaxi_mail_relay_v1 WHERE id=?").bind(id).first();
     if(op==="status"){if(!HEX.test(get||""))return reply({error:"Identifiant invalide"},400);return reply({state:(await state(get))?.state||"ready"});}
     if(op==="plan"){
@@ -112,7 +138,11 @@ export async function prodRelayRoute(r,env,reply,session){
       return reply({job:id,state:saved.state});
     }
     if(op==="claim"){
-      const row=await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='claimed' WHERE id=(SELECT id FROM jonaxi_mail_relay_v1 WHERE state='queued' ORDER BY queued_at LIMIT 1) AND state='queued' RETURNING id, private_plan, queued_at").first();
+      const filter=u.searchParams.get("action");
+      if(filter!==null&&!UUID.test(filter)||env.JONAXI_RELAY_ENROLLMENT==="true"&&!filter)
+        return reply({error:"Identifiant d’action requis pour la prise en charge."},400);
+      const row=filter?await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='claimed' WHERE id=(SELECT id FROM jonaxi_mail_relay_v1 WHERE state='queued' AND json_extract(private_plan,'$.action')=? ORDER BY queued_at LIMIT 1) AND state='queued' RETURNING id, private_plan, queued_at").bind(filter).first():
+        await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='claimed' WHERE id=(SELECT id FROM jonaxi_mail_relay_v1 WHERE state='queued' ORDER BY queued_at LIMIT 1) AND state='queued' RETURNING id, private_plan, queued_at").first();
       if(!row)return reply({state:"empty"},409);
       const plan=JSON.parse(row.private_plan),data=await load(plan.action,env);
       if(!data||await hash(data.card)!==plan.cardHash||data.draft.revision!==plan.revision||!attachmentSatisfiesPlan(data.plan,plan.attachment)||!data.plan.options.some(x=>x.id===plan.destination&&x.label===plan.label)){
