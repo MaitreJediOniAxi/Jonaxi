@@ -12,7 +12,7 @@ const paragraph=(...rich_text)=>({type:'paragraph',paragraph:{rich_text}});
 const text=(plain_text,href)=>({plain_text,href});
 const harley=paragraph(
   text('VEILLE-HARLEY-2026-12-13 | Axi'),
-  text('cron | Veille | Compte rendu '),
+  text('cron | Veille | Deux annonces repérées. Compte rendu '),
   text('annonce','https://example.com/annonce'),
   text(' non cliquable','javascript:alert(1)')
 );
@@ -26,7 +26,7 @@ globalThis.fetch=async (target,init)=>{
   if(mode==='blocked')return new Response(null,{status:404});
   if(mode==='empty')return Response.json({results:[paragraph(text('Autre contenu'))],has_more:false});
   if(url.searchParams.has('start_cursor'))return Response.json({
-    results:[harley,paragraph(text('VEILLE-IONIQ5-2026-12-14 | Onicron | Veille | Bilan véhicule'))],
+    results:[harley,paragraph(text('VEILLE-HARLEY-2026-12-10 | Axicron | Veille | Rapport antérieur')),paragraph(text('VEILLE-SUIVI | HARLEY | Active | Harley NSG | Chaque jour')),paragraph(text('VEILLE-SUIVI | IONIQ | Active | IONIQ 5 HTRAC | Chaque lundi')),paragraph(text('VEILLE-SUIVI | XPENG | Pause | XPENG | Chaque semaine'))],
     has_more:false
   });
   return Response.json({results:[paragraph(text('Note interne')),harley],has_more:true,next_cursor:'page-2'});
@@ -34,7 +34,7 @@ globalThis.fetch=async (target,init)=>{
 const call=(path='/api/modules/veilles',withSession=true,method='GET',settings=env)=>
   worker.fetch(new Request(host+path,{method,headers:withSession?{cookie:session}:{}}),settings);
 const old=documentPlaceholder();
-assert.equal((await (await call('/health/version')).json()).veilles,'reports-01');
+assert.equal((await (await call('/health/version')).json()).veillesLayout,'cards-01');
 assert.equal((await call(undefined,false)).status,401);
 assert.equal((await call(undefined,true,'POST')).status,405);
 assert.equal((await call(undefined,true,'GET',{...env,NOTION_TOKEN:''})).status,503);
@@ -44,8 +44,8 @@ assert.equal(route.status,200);
 assert.equal(route.headers.get('Cache-Control'),'no-store');
 const data=await route.json();
 assert.equal(calls.length,2);
-assert.deepEqual(data.items.map(x=>x.id),['VEILLE-IONIQ5-2026-12-14','VEILLE-HARLEY-2026-12-13']);
-assert.deepEqual(data.items[1].parts,[{text:'Compte rendu '},{text:'annonce',href:'https://example.com/annonce'},{text:' non cliquable'}]);
+assert.deepEqual(data.items.map(x=>x.id),['VEILLE-HARLEY-2026-12-13','VEILLE-HARLEY-2026-12-10']);
+assert.deepEqual(data.items[0].parts,[{text:'Deux annonces repérées. Compte rendu '},{text:'annonce',href:'https://example.com/annonce'},{text:' non cliquable'}]);
 mode='empty';
 assert.deepEqual((await (await call()).json()).items,[]);
 mode='blocked';
@@ -77,10 +77,21 @@ const sandbox={
 vm.createContext(sandbox);
 await vm.runInContext(functionBody+'\nloadVeilles()',sandbox);
 const [list,refresh]=old.panel.children;
+assert.equal(old.status().textContent,'2 veilles actives');
 assert.equal(list.children.length,2);
-assert.equal(list.children[1].children[0].textContent,'HARLEY · 13/12/2026');
-assert.equal(list.children[1].children[1].children.filter(x=>x.tag==='a').length,1);
-assert.equal(list.children[1].children[1].children.find(x=>x.tag==='a').rel,'noopener noreferrer');
+const [harleyCard,ioniqCard]=list.children;
+assert.equal(harleyCard.tag,'details');
+assert.equal(Boolean(harleyCard.open),false);
+const [harleySummary,harleyBody,history]=harleyCard.children;
+assert.equal(harleySummary.children[0].textContent,'Harley NSG');
+assert.match(harleySummary.children[1].textContent,/13\/12\/2026/);
+assert.equal(harleySummary.children[2].textContent,'Deux annonces repérées.');
+assert.equal(harleyBody.children[0].children[0].dateTime,'2026-12-13');
+assert.equal(harleyBody.children[1].children.find(x=>x.tag==='a').rel,'noopener noreferrer');
+assert.equal(history.children[0].children[0].textContent,'10/12/2026');
+assert.equal(history.children[1].children[0].text,'Rapport antérieur');
+assert.equal(ioniqCard.children[0].children[0].textContent,'IONIQ 5 HTRAC');
+assert.match(ioniqCard.children[0].children[1].textContent,/Aucun rapport/);
 assert.equal(refresh.hidden,false);
 response=new Response('not json',{status:404});
 await vm.runInContext('loadVeilles()',sandbox);
