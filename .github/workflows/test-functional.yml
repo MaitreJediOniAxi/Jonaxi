@@ -85,3 +85,5 @@ jobs:
         run: node test/projets.mjs
       - name: Exercise draft review without sending
         run: node test/actions-draft.mjs
+      - name: Exercise send confirmation, without iCloud side effects
+        run: node test/actions-envoi.mjs

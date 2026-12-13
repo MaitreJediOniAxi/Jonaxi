@@ -35,12 +35,12 @@ export async function draftFromCard(parts,headers) {
   return draft?stamped(draft):null;
 }
 export async function fixtureDraft(){return stamped(fixture);}
-export async function actionDraftRoute(request,env,reply){
+export async function actionDraftRoute(request,env,reply,showSend=()=>({available:false})){
   if(request.method!=="GET")return reply({error:"Méthode interdite"},405);
   const id=new URL(request.url).searchParams.get("id")||"";
   if(env.JONAXI_TEST_MODE==="true"){
     if(id!=="simulation-draft")return reply({error:"Seul le brouillon fictif est accessible en TEST"},403);
-    return reply({draft:await fixtureDraft(),simulation:true});
+    return reply({draft:await fixtureDraft(),simulation:true,sendPlan:showSend([],env)});
   }
   if(!uuid.test(id))return reply({error:"Action invalide"},400);
   const key=typeof env.NOTION_TOKEN==="string"?env.NOTION_TOKEN.trim():"";
@@ -54,6 +54,6 @@ export async function actionDraftRoute(request,env,reply){
     const parts=textOf(act).split(" | ");
     const draft=await draftFromCard(parts,headers);
     if(!draft)return reply({error:"Brouillon non disponible ou non rattaché à cette action"},404);
-    return reply({draft,status:parts[3]});
+    return reply({draft,status:parts[3],sendPlan:showSend(parts,env)});
   }catch{return reply({error:"Lecture du brouillon indisponible"},502);}
 }
