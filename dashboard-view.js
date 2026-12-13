@@ -1,0 +1,63 @@
+const numberFr=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
+const ratio=n=>numberFr.format(n)+' %';
+function anchor(doc,raw){
+  try{
+    const u=new URL(raw);
+    if(u.protocol!=='https:'||u.port||u.username||u.password||u.search)return null;
+    if(!((u.hostname==='github.com'&&/^\/MaitreJediOniAxi\/Jonaxi\/(?:commit\/[a-f0-9]{40}|actions\/runs\/\d+|pull\/\d+)$/.test(u.pathname)&&!u.hash)
+      ||(u.hostname==='app.notion.com'&&/^\/p\/[a-f0-9]{32}$/.test(u.pathname)&&/^#[a-f0-9]{32}$/.test(u.hash))))return null;
+    const a=doc.createElement('a');a.textContent='Voir la preuve';a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';return a;
+  }catch{return null;}
+}
+export function renderProgressDashboard(root,view,history=[],opts={}){
+  const doc=root.ownerDocument;
+  const make=(tag,label)=>{const a=doc.createElement(tag);if(label!==undefined)a.textContent=label;return a;};
+  const attach=(parent,tag,label)=>{const e=make(tag,label);parent.append(e);return e;};
+  const bar=(parent,name,percent)=>{const el=attach(parent,'progress');el.max=100;el.value=percent;el.setAttribute('aria-label',name+' : '+ratio(percent));return el;};
+  root.replaceChildren();
+  const shell=attach(root,'section');shell.className='pilotage-dashboard';
+  attach(shell,'h2','Avancement JONAXI');
+  if(opts.test===true)attach(shell,'p','TEST · Données de démonstration');
+  if(!view||!Array.isArray(view.domains)||!view.domains.length){attach(shell,'p','Aucun périmètre à afficher.');return;}
+  const cov=view.coverage;
+  attach(shell,'p','Avancement vérifié : '+ratio(view.verifiedPercent));
+  bar(shell,'Avancement vérifié',view.verifiedPercent);
+  attach(shell,'p',cov.definedDomains+' domaines avec étapes définies sur '+cov.plannedDomains+' ; '+cov.validatedDomains+' entièrement validés.');
+  if(view.baseline){
+    const baseline=attach(shell,'p','Estimation de départ : '+ratio(view.baseline.equalWeightAverage)+' à poids égaux. Ce n’est pas le résultat vérifié.');
+    baseline.className='pilotage-baseline';
+  }
+  const estimate=new Map((view.baseline?.domains??[]).map(x=>[x.id,x.estimate]));
+  for(const d of view.domains){
+    const section=attach(shell,'details');
+    attach(section,'summary',d.title+' · '+ratio(d.percent)+' vérifié');
+    attach(section,'p','Responsable : '+d.owner);
+    if(estimate.has(d.id))attach(section,'p','Estimation de départ : '+ratio(estimate.get(d.id)));
+    bar(section,d.title,d.percent);
+    if(!d.defined){attach(section,'p','Étapes pas encore définies.');continue;}
+    const list=attach(section,'ul');
+    for(const t of d.tasks){
+      const item=attach(list,'li');
+      attach(item,'strong',t.title+' · '+ratio(t.percent));
+      attach(item,'p',t.next?'Prochain jalon : '+t.next:'Recette validée');
+      if(!t.passed.length)continue;
+      const stages=attach(item,'ul');
+      for(const s of t.passed){
+        const row=attach(stages,'li',s.label+' vérifié. ');
+        const a=anchor(doc,s.proof);if(a)row.append(a);
+      }
+    }
+  }
+  const trail=attach(shell,'details');attach(trail,'summary','Historique');
+  if(!history.length){attach(trail,'p','Aucun relevé enregistré.');return;}
+  for(const series of history){
+    const group=attach(trail,'section');attach(group,'h3','Périmètre '+series.scopeRevision);
+    for(const [label,rows,key] of [['Quotidien',series.daily,'day'],['Hebdomadaire',series.weekly,'weekOf']]){
+      attach(group,'h4',label);
+      const points=attach(group,'ul');
+      for(const row of rows.slice(-8).reverse()){
+        const point=attach(points,'li',row[key]+' · '+ratio(row.percent));bar(point,label+' '+row[key],row.percent);
+      }
+    }
+  }
+}

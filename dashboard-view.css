@@ -1,0 +1,9 @@
+.pilotage-dashboard{min-width:0;display:grid;gap:.45rem;color:inherit;overflow-wrap:anywhere}
+.pilotage-dashboard h2,.pilotage-dashboard h3,.pilotage-dashboard h4,.pilotage-dashboard p{margin:.25rem 0}
+.pilotage-dashboard progress{width:100%;height:.65rem;accent-color:#5ac8ff}
+.pilotage-dashboard details{min-width:0;border-bottom:1px solid #2e617d;padding:0 .25rem .25rem}
+.pilotage-dashboard summary{cursor:pointer;min-height:44px;align-content:center;font-weight:650}
+.pilotage-dashboard summary:focus-visible,.pilotage-dashboard a:focus-visible{outline:2px solid #99e9ff;outline-offset:3px}
+.pilotage-dashboard ul{padding-inline-start:1.2rem;margin:.5rem 0}
+.pilotage-dashboard a{color:#92e8ff}
+.pilotage-baseline{color:#add0de;font-size:.92em}
