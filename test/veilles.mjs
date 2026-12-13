@@ -34,7 +34,7 @@ globalThis.fetch=async (target,init)=>{
 const call=(path='/api/modules/veilles',withSession=true,method='GET',settings=env)=>
   worker.fetch(new Request(host+path,{method,headers:withSession?{cookie:session}:{}}),settings);
 const old=documentPlaceholder();
-assert.equal((await (await call('/health/version')).json()).build,'actions-relay-01');
+assert.equal((await (await call('/health/version')).json()).build,'actions-parity-01');
 assert.equal((await call(undefined,false)).status,401);
 assert.equal((await call(undefined,true,'POST')).status,405);
 assert.equal((await call(undefined,true,'GET',{...env,NOTION_TOKEN:''})).status,503);
@@ -54,7 +54,7 @@ assert.equal((await call()).status,502);
 const cockpit=await call('/cockpit?fresh=1');
 assert.equal(cockpit.status,200);
 const html=await cockpit.text();
-assert.match(html,/>V1\.49\.12<small/);
+assert.match(html,/>V1\.49\.13<small/);
 const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
 assert.ok(scripts.length);
 for(const script of scripts)new vm.Script(script);

@@ -5,7 +5,21 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, HE
 const OPAQUE=/^[a-zA-Z0-9_-]{18,500}$/;
 const TB="CREATE TABLE IF NOT EXISTS jonaxi_mail_relay_v1 (id TEXT PRIMARY KEY, source_hash TEXT UNIQUE NOT NULL, private_plan TEXT, state TEXT NOT NULL, queued_at INTEGER NOT NULL)";
 const enc=new TextEncoder();
-const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(s))),v=>v.toString(16).padStart(2,"0")).join("");
+const hashBytes=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
+const hash=s=>hashBytes(enc.encode(s));
+const LIMIT=1024*1024;
+const MAX_REQUEST=4*Math.ceil(LIMIT/3)+12000;
+const fileRules={
+  "application/pdf":{ext:/\.pdf$/i,valid:b=>b[0]===37&&b[1]===80&&b[2]===68&&b[3]===70&&b[4]===45},
+  "image/jpeg":{ext:/\.jpe?g$/i,valid:b=>b[0]===255&&b[1]===216&&b[2]===255},
+  "image/png":{ext:/\.png$/i,valid:b=>[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v)}
+};
+export async function checkAttachment(f){
+  if(!f||Object.keys(f).sort().join(",")!=="base64,mime,name,sha"||typeof f.name!=="string"||f.name.length<2||f.name.length>120||f.name!==f.name.trim()||/[\\/\u0000-\u001f\u007f]/.test(f.name)||f.name.startsWith("."))return null;
+  const rule=Object.hasOwn(fileRules,f.mime)?fileRules[f.mime]:null;
+  if(!rule||!rule.ext.test(f.name)||!HEX.test(f.sha||"")||typeof f.base64!=="string"||f.base64.length>4*Math.ceil(LIMIT/3)||!/^[a-zA-Z0-9+/]+={0,2}$/.test(f.base64))return null;
+  try{const b=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0));if(!b.length||b.length>LIMIT||!rule.valid(b)||!timedEqual(await hashBytes(b),f.sha))return null;return {name:f.name,mime:f.mime,base64:f.base64,sha:f.sha,bytes:b.length};}catch{return null;}
+}
 function timedEqual(a,b){if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
 export function relayReady(env){return env.JONAXI_ENABLE_PROD_RELAY==="true"&&env.JONAXI_TEST_MODE!=="true"&&HEX.test(env.JONAXI_RELAY_AGENT_SHA256||"")&&!!env.NOTION_TOKEN&&!!env.AUTH_DB;}
 const labelOk=s=>typeof s==="string"&&s===s.trim()&&s.length>0&&s.length<=150&&!/[\r\n]/.test(s)&&!s.includes(" | ");
@@ -31,7 +45,19 @@ async function load(id,env){
   if(parts[3]==="Approuvé"&&!parts.includes("Révision de brouillon relue : "+draft.revision))return null;
   return {card,plan,draft};
 }
-async function requestJson(r){const bytes=await r.text();if(bytes.length>8000)return null;try{const x=JSON.parse(bytes);return x&&typeof x==="object"&&!Array.isArray(x)?x:null;}catch{return null;}}
+async function requestJson(r,max=8000){
+  if(Number(r.headers.get("Content-Length")||0)>max||!r.body)return null;
+  const reader=r.body.getReader(),dec=new TextDecoder();let text="",n=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();return null;}text+=dec.decode(value,{stream:true});}text+=dec.decode();const x=JSON.parse(text);return x&&typeof x==="object"&&!Array.isArray(x)?x:null;}catch{return null;}
+}
+export async function lockDraftRevision(env,parts,id,revision){
+  const plan=relayPlan(parts);if(!relayReady(env)||!plan)return async()=>{};
+  const db=env.AUTH_DB;await db.prepare(TB).run();
+  const token=await hash(id+"|edit|"+revision+"|"+crypto.randomUUID());const sourceHash=await hash(plan.mailId.toLowerCase()),now=Date.now();
+  await db.prepare("DELETE FROM jonaxi_mail_relay_v1 WHERE state='editing' AND queued_at < ?").bind(now-1200000).run();
+  const lock=await db.prepare("INSERT INTO jonaxi_mail_relay_v1 (id,source_hash,state,queued_at) VALUES (?,?,'editing',?) ON CONFLICT DO NOTHING RETURNING id").bind(token,sourceHash,now).first();
+  return lock?async()=>{await db.prepare("DELETE FROM jonaxi_mail_relay_v1 WHERE id=? AND state='editing'").bind(token).run();}:null;
+}
 async function agentAuth(r,env){const s=(r.headers.get("Authorization")||"").replace(/^Bearer /,"");return HEX.test(s)&&timedEqual(await hash(s),env.JONAXI_RELAY_AGENT_SHA256);}
 const safePhases=["verified","sent-unfiled","uncertain","rejected","stale"];
 export async function prodRelayRoute(r,env,reply,session){
@@ -41,10 +67,12 @@ export async function prodRelayRoute(r,env,reply,session){
   if(agent?!(await agentAuth(r,env)):!session)return reply({error:"Accès non autorisé"},401);
   if((["plan","status"].includes(op)&&r.method!=="GET")||(["confirm","claim","finish"].includes(op)&&r.method!=="POST"))return reply({error:"Méthode interdite"},405);
   if(op==="confirm"&&(r.headers.get("Origin")!==PROD||!r.headers.get("Content-Type")?.startsWith("application/json")))return reply({error:"Confirmation interdite"},403);
-  const get=u.searchParams.get("id"),input=["confirm","finish"].includes(op)?await requestJson(r):null;
+  const get=u.searchParams.get("id"),input=["confirm","finish"].includes(op)?await requestJson(r,op==="confirm"?MAX_REQUEST:8000):null;
   try{
     const db=env.AUTH_DB;await db.prepare(TB).run();const now=Date.now();
     const stale=now-20*60*1000;
+    await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='uncertain',private_plan=NULL WHERE state='claimed' AND queued_at < ?").bind(now-3600000).run();
+    await db.prepare("DELETE FROM jonaxi_mail_relay_v1 WHERE state='editing' AND queued_at < ?").bind(stale).run();
     await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='stale', private_plan=NULL WHERE state='queued' AND queued_at < ?").bind(stale).run();
     const state=async id=>await db.prepare("SELECT state FROM jonaxi_mail_relay_v1 WHERE id=?").bind(id).first();
     if(op==="status"){if(!HEX.test(get||""))return reply({error:"Identifiant invalide"},400);return reply({state:(await state(get))?.state||"ready"});}
@@ -55,12 +83,14 @@ export async function prodRelayRoute(r,env,reply,session){
       return reply({available:true,options:data.plan.options,markRead:true,...(saved?{job,state:saved.state}:{})});
     }
     if(op==="confirm"){
-      if(!input||Object.keys(input).sort().join(",")!=="destination,expected,id,intent,revision"||input.intent!=="send-and-file-read"||!UUID.test(input.id||"")||!HEX.test(input.revision||"")||!OPAQUE.test(input.destination||""))return reply({error:"Confirmation précise requise"},400);
+      if(!input||!["destination,expected,id,intent,revision","attachment,destination,expected,id,intent,revision"].includes(Object.keys(input).sort().join(","))||input.intent!=="send-and-file-read"||!UUID.test(input.id||"")||!HEX.test(input.revision||"")||!OPAQUE.test(input.destination||""))return reply({error:"Confirmation précise requise"},400);
       const verified=await load(input.id,env);
       const chosen=verified?.plan.options.find(x=>x.id===input.destination);
       if(!verified||!chosen||verified.card!==input.expected||verified.draft.revision!==input.revision)return reply({error:"La fiche a changé. Rouvre-la avant de confirmer."},409);
+      const attachment=input.attachment===undefined?null:await checkAttachment(input.attachment);
+      if(input.attachment!==undefined&&!attachment)return reply({error:"Pièce invalide, modifiée ou trop volumineuse (1 Mo maximum)."},400);
       const id=await hash(input.id+"|"+input.revision), sourceHash=await hash(verified.plan.mailId.toLowerCase());
-      const plan={action:input.id,revision:input.revision,cardHash:await hash(verified.card),destination:chosen.id,label:chosen.label};
+      const plan={action:input.id,revision:input.revision,cardHash:await hash(verified.card),destination:chosen.id,label:chosen.label,attachment};
       await db.prepare("INSERT INTO jonaxi_mail_relay_v1 (id,source_hash,private_plan,state,queued_at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING").bind(id,sourceHash,JSON.stringify(plan),"queued",now).run();
       const saved=await state(id);if(!saved)return reply({error:"Un envoi a déjà été approuvé pour ce mail source."},409);
       return reply({job:id,state:saved.state});
@@ -73,7 +103,7 @@ export async function prodRelayRoute(r,env,reply,session){
         await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='stale', private_plan=NULL WHERE id=? AND state='claimed'").bind(row.id).run();
         return reply({state:"stale"},409);
       }
-      return reply({job:row.id,state:"claimed",queuedAt:row.queued_at,draft:data.draft,source:data.plan.source,sourceMessageId:data.plan.mailId,destination:plan.destination,label:plan.label,markRead:true});
+      return reply({job:row.id,state:"claimed",queuedAt:row.queued_at,draft:data.draft,source:data.plan.source,sourceMessageId:data.plan.mailId,destination:plan.destination,label:plan.label,markRead:true,...(plan.attachment?{attachment:plan.attachment}:{})});
     }
     if(op==="finish"){
       if(!input||Object.keys(input).length!==2||!HEX.test(input.job||"")||!safePhases.includes(input.state))return reply({error:"Résultat invalide"},400);

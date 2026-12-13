@@ -1,0 +1,16 @@
+import fs from 'node:fs'; import vm from 'node:vm'; import assert from 'node:assert/strict';
+const raw=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8'), start=raw.indexOf('new Response("<!doctype html><html lang='), end=raw.indexOf('</html>"',start);
+const html=vm.runInNewContext(raw.slice(start+'new Response('.length,end+'</html>"'.length));
+for(const [_,body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(body);
+const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes('function countLiveActions'));
+const startCount=script.indexOf('async function countLiveActions'),endCount=script.indexOf('async function refreshActionCount',startCount);
+const count=vm.runInNewContext(script.slice(startCount,endCount)+';countLiveActions');
+const approved={id:'a',text:'ACT-DRAFT-X | Axicron | Brouillon | Approuvé | Original iCloud : fiche'};
+const active={id:'b',text:'ACT-PROJET-X | Onicron | Ce projet | À valider | Livrable'};
+const legacy={id:'c',text:'ACT-MAIL-DEPOT-TVA-2025 | Axicron | Exclu | À valider | Mémo'};
+assert.equal((await count([approved,active,legacy],async()=>({available:true}))).n,2);
+assert.equal((await count([approved,active,legacy],async()=>({available:true,job:'job',state:'queued'}))).n,1);
+assert.equal((await count([approved],async()=>{throw Error('offline');})).partial,true);
+assert.match(script,/\['À valider','Approuvé'\]\.includes\(parts\[3\]\)/);
+assert.match(script,/Pièce jointe : /);
+console.log('Pastille : brouillon relu compte jusqu’à l’autorisation ; aucun faux zéro si le relais ne répond pas.');
