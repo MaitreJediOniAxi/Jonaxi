@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {dialoguePilotEvidence} from '../dashboard-pilot-evidence.js';
+assert.equal(dialoguePilotEvidence('2026-12-13T21:46:59.999Z'),null);
+assert.equal(dialoguePilotEvidence('2026-12-13T21:47:00Z'),null);
+const when='2026-12-13T21:48:00.000Z', a=dialoguePilotEvidence(when);
+assert.equal(a.domainId,'dialogue');
+assert.equal(a.recipeAccepted,false);
+assert.equal(a.recipeStatus,'À revoir');
+assert.deepEqual(a.technical.map(e=>e.id),['code','test','prod']);
+assert(a.technical.every((x,i,all)=>i===0||x.at>=all[i-1].at));
+assert(a.technical.at(-1).at<=a.verifiedAt);
+a.technical[0].proof='https://invalid.example';
+assert(dialoguePilotEvidence(when).technical[0].proof.startsWith('https://github.com/'));
+assert.equal('verifiedPercent' in a,false);
+console.log('Pilote : périmètre, dates, preuves non modifiables, recette et absence de score global vérifiés.');

@@ -20,7 +20,7 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
   if(opts.test===true)attach(shell,'p',opts.referenceOnly?'TEST · Référence estimative':'TEST · Données de démonstration');
   if(!view||!Array.isArray(view.domains)||!view.domains.length){attach(shell,'p','Aucun périmètre à afficher.');return;}
   const cov=view.coverage;
-  if(opts.referenceOnly)attach(shell,'p','Avancement vérifié : non calculé. Les preuves ne sont pas encore raccordées.');
+  if(opts.referenceOnly)attach(shell,'p',opts.pilot?'Avancement global vérifié : non calculé. Un lot pilote ne mesure pas tout JONAXI.':'Avancement vérifié : non calculé. Les preuves ne sont pas encore raccordées.');
   else{attach(shell,'p','Avancement vérifié : '+ratio(view.verifiedPercent));bar(shell,'Avancement vérifié',view.verifiedPercent);}
   attach(shell,'p',cov.definedDomains+' domaines avec étapes définies sur '+cov.plannedDomains+' ; '+cov.validatedDomains+' entièrement validés.');
   if(view.baseline){
@@ -33,6 +33,15 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
     attach(section,'summary',d.title+' · '+(opts.referenceOnly?'estimation '+ratio(estimate.get(d.id)??0):ratio(d.percent)+' vérifié'));
     attach(section,'p','Responsable : '+d.owner);
     if(estimate.has(d.id))attach(section,'p','Estimation de départ : '+ratio(estimate.get(d.id)));
+    if(opts.pilot?.domainId===d.id){
+      attach(section,'h3',opts.pilot.scope);
+      const checked=attach(section,'ul');
+      for(const check of opts.pilot.technical){
+        const row=attach(checked,'li',check.label+' vérifié. ');
+        const a=anchor(doc,check.proof);if(a)row.append(a);
+      }
+      attach(section,'p','Recette iPhone : '+opts.pilot.recipeStatus+'. Ce lot n’est pas clôturé.');
+    }
     if(!opts.referenceOnly)bar(section,d.title,d.percent);
     if(!d.defined){attach(section,'p','Étapes pas encore définies.');continue;}
     const list=attach(section,'ul');
@@ -66,5 +75,5 @@ export function dashboardBrowserScript(){
   return "const numberFr=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});\n"+
     "const ratio="+ratio.toString()+";\n"+anchor.toString()+"\n"+renderProgressDashboard.toString()+"\n"+
     "const root=document.querySelector('#pilotage');\n"+
-    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(data=>renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly})).catch(()=>{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';});";
+    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(data=>renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly,pilot:data.pilot})).catch(()=>{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';});";
 }

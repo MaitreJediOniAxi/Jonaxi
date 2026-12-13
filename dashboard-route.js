@@ -1,4 +1,5 @@
 import {progressDashboard} from './dashboard-progress.js';
+import {dialoguePilotEvidence} from './dashboard-pilot-evidence.js';
 import {dashboardBrowserScript} from './dashboard-view.js';
 
 const page='433c3da5-045b-81d4-987b-f6f24177101a';
@@ -13,8 +14,9 @@ function baselineView(x){
   // The baseline is not an event source, and never creates verified milestones.
   const scope={revision:x.revision,domains:x.domains.map(([id,title])=>({id,title,owner:'À attribuer',weight:1,tasks:[]}))};
   const baseline={scopeRevision:x.revision,at:x.at,values:x.domains.map(([domainId,,percent])=>({domainId,percent}))};
-  const view=progressDashboard(scope,[],{asOf:new Date().toISOString(),baseline});
-  return {view,history:[],referenceOnly:true};
+  const asOf=new Date().toISOString();
+  const view=progressDashboard(scope,[],{asOf,baseline});
+  return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf)};
 }
 export async function pilotageData(env,reply){
   const token=env.NOTION_TOKEN?.trim();
