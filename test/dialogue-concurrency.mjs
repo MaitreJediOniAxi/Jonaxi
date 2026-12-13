@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+const {projectsRoute:a}=await import("../projects.js?worker=a");
+const {projectsRoute:b}=await import("../projects.js?worker=b");
+const clock=new Map();
+const db={prepare(sql){let v=[];return {bind(...x){v=x;return this;},
+ async run(){
+  if(sql.includes("created_at<?")&&clock.get(v[0])<v[1])clock.delete(v[0]);
+  if(sql.includes("created_at=?")&&clock.get(v[0])===v[1])clock.delete(v[0]);
+  return {};
+ },
+ async first(){if(clock.has(v[0]))return null;clock.set(v[0],v[1]);return {root:v[0]};}
+}}};
+let page=[],patches=0,becomePatch,openPatch;
+const pendingPatch=new Promise(r=>becomePatch=r),gate=new Promise(r=>openPatch=r);
+globalThis.fetch=async (url,options={})=>{
+ assert.match(String(url),/^https:\/\/api.notion.com\/v1\/blocks\//);
+ if(options.method==="PATCH"){
+  patches++;becomePatch();await gate;
+  const rows=JSON.parse(options.body).children;page.push(...rows);return Response.json({results:rows});
+ }
+ return Response.json({results:page,has_more:false});
+};
+const origin="https://test.example",env={AUTH_DB:db,JONAXI_TEST_MODE:"true",NOTION_TOKEN:"mock"};
+const message="1. Surveille la Road Glide\n2. Planifie un rendez-vous vendredi";
+const send=(fn,mode)=>fn(new Request(origin+"/api/modules/projets?view="+mode,{method:"POST",headers:{Origin:origin,"Content-Type":"application/json"},body:JSON.stringify({message,confirmSplit:true})}),env,(x,status=200)=>Response.json(x,{status}));
+const first=send(a,"dialogue-split");await pendingPatch;
+const other=await send(b,"dialogue");
+assert.equal(other.status,409);
+assert.equal(patches,1);
+openPatch();assert.equal((await first).status,201);
+assert.equal(page.length,2);
+assert.equal((await send(b,"dialogue")).status,409);
+assert.equal((await send(b,"dialogue-split")).status,200);
+assert.equal(patches,1);assert.equal(clock.size,0);
+console.log("Dialogue : deux instances indépendantes, une seule écriture ; collision dépôt+séparation refusée et reprise idempotente.");
