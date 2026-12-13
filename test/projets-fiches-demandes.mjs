@@ -16,6 +16,7 @@ const area=d.children[1];
 assert.equal(area.children[2].textContent,'Mes actions liées');area.children[2].onclick();assert.equal(clicked,true);
 const scope=vm.runInContext('projectActionsScope',ctx);assert.equal(scope.id,'request:test-request');
 assert.ok(area.children.some(x=>x.textContent==='Étapes de la demande'));
+assert.equal(area.children.find(x=>x.tag==='ol').children[0].children[0].tag,'details');
 const selector=decode("const root=scope.id==='workspace:jonaxi';","}const log=document.createElement('div');"),helper=decode('function actionExecutor(', 'function actionWho(');
 const x={items:['ACT-A | Axi | oui | À valider | d | Demande-ID : test-request | Exécutant : Damien','ACT-B | Axi | non | À valider | d | Demande-ID : test-request | Exécutant : Onicron','ACT-C | Axi | non | À valider | d | Demande-ID : different | Exécutant : Damien'].map(text=>({text}))};
 vm.runInNewContext(helper+selector,{scope,x});assert.equal(x.items.length,1);assert.ok(x.items[0].text.startsWith('ACT-A '));
