@@ -83,3 +83,5 @@ jobs:
           JS
       - name: Exercise project intake and document links
         run: node test/projets.mjs
+      - name: Exercise draft review without sending
+        run: node test/actions-draft.mjs
