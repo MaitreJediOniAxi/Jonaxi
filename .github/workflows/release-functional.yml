@@ -87,3 +87,5 @@ jobs:
           JS
       - name: Qualify authenticated Veilles display
         run: node test/veilles.mjs
+      - name: Exercise draft review without sending
+        run: node test/actions-draft.mjs
