@@ -1,0 +1,42 @@
+name: Qualify private mail attachments
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const s=fs.readFileSync('worker.js','utf8');
+          const start=s.indexOf('    if (url.pathname === "/api/mail-attachment")');
+          const end=s.indexOf('    if (url.pathname === "/api/modules/messagerie")',start);
+          assert(start>=0&&end>start);
+          const handler=new Function('request','env','validSession','fetch','token','return (async()=>{const url=new URL(request.url);const reply=(x,status)=>Response.json(x,{status});'+s.slice(start,end)+'})()');
+          const id='12345678-1234-1234-1234-123456789012';
+          const page='433c3da5-045b-8104-99a5-cec249b32ddd';
+          const block={parent:{page_id:page},type:'pdf',pdf:{type:'file',file:{url:'https://example.com/signed'}}};
+          const run=(auth=true,query=id,data=block,method='GET',upstream=200)=>handler(new Request('https://test.example/api/mail-attachment?id='+query,{method}),{AUTH_DB:{},NOTION_TOKEN:'mock'},async()=>auth,async()=>Response.json(data,{status:upstream}),'mock');
+          assert.equal((await run(false)).status,401);
+          assert.equal((await run(true,'bad')).status,400);
+          assert.equal((await run(true,id,{...block,parent:{page_id:'other'}})).status,403);
+          assert.equal((await run(true,id,block,'POST')).status,405);
+          assert.equal((await run(true,id,block,'GET',404)).status,404);
+          const ok=await run();assert.equal(ok.status,302);assert.equal(ok.headers.get('location'),'https://example.com/signed');assert.equal(ok.headers.get('cache-control'),'no-store');
+          console.log('Attachment route: six scenarios passed');
+          const finish=s.indexOf('Lecture indisponible',end);
+          const close=s.indexOf('\n    }',finish)+6;
+          const list=new Function('request','env','validSession','fetch','token','return (async()=>{const url=new URL(request.url);const reply=(x,status)=>Response.json(x,{status});'+s.slice(end,close)+'})()');
+          const para=plain_text=>({type:'paragraph',paragraph:{rich_text:[{plain_text}]}});
+          const pdf=id=>({...block,id});
+          let calls=0;
+          const pages=[{results:[para('MAIL-ATTACHMENT | A | a.pdf')],has_more:true,next_cursor:'next'},{results:[pdf('a'),pdf('orphan'),para('MAIL-ATTACHMENT | B | b.pdf'),para('unrelated'),pdf('wrong'),para('MAIL-ATTACHMENT | C | c.pdf'),para('file-upload://legacy'),pdf('c')],has_more:false}];
+          const response=await list(new Request('https://test.example/api/modules/messagerie'),{AUTH_DB:{},NOTION_TOKEN:'mock'},async()=>true,async()=>Response.json(pages[calls++]),'mock');
+          assert.equal(response.status,200);
+          assert.deepEqual((await response.json()).items.filter(x=>x.type==='attachment').map(x=>x.blockId),['a','c']);
+          assert.equal(calls,2);
+          const overflow=await list(new Request('https://test.example/api/modules/messagerie'),{AUTH_DB:{},NOTION_TOKEN:'mock'},async()=>true,async()=>Response.json({results:[],has_more:true,next_cursor:'next'}),'mock');
+          assert.equal(overflow.status,503);
+          assert.match(s,/application\/json; charset=utf-8/);
+          JS
