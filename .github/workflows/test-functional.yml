@@ -89,3 +89,11 @@ jobs:
         run: node test/actions-envoi.mjs
       - name: Exercise automatic project display refresh
         run: node test/projets-affichage.mjs
+
+      - name: Exercise candidate review without external actions
+        run: |
+          node test/candidate-dialogue-ui.mjs
+          node test/candidate-dialogue-pickup.mjs
+          node test/candidate-mail-file-association.mjs
+          node test/candidate-mail-file-binding-writer.mjs
+          node test/projets-fiches-demandes.mjs
