@@ -68,6 +68,16 @@ assert.equal(data.projects[0].need,input.need);
 assert.equal(data.projects[0].brief.deliverables,'Plan coté');
 assert.deepEqual(data.projects[0].steps.map(x=>[x.stepId,x.status]),[['CADRE','Vérifié'],['PLAN','Vérifié']]);
 assert.equal(data.projects[0].steps[1].proof,url);
+blocks.push(row('PROJECT-PRIORITY-V1',{projectId:input.id,level:'P1',reason:'Débloque le traitement'}));
+blocks.push(row('PROJECT-PRIORITY-V1',{projectId:input.id,level:'P0',reason:'Niveau invalide ignoré'}));
+blocks.push({...row('PROJECT-ACTIVITY-V1',{projectId:input.id,state:'active',owner:'Axicron',label:'Vérifie le lien',until:new Date(Date.now()+300000).toISOString()}),created_time:new Date().toISOString()});
+let priorityData=await (await call('/api/modules/projets')).json();
+assert.equal(priorityData.projects[0].priority.level,'P1');
+assert.equal(priorityData.projects[0].activity.owner,'Axicron');
+blocks.push({...row('PROJECT-ACTIVITY-V1',{projectId:input.id,state:'active',owner:'Axicron',label:'Ancien signal',until:new Date(Date.now()-1000).toISOString()}),created_time:new Date().toISOString()});
+priorityData=await (await call('/api/modules/projets')).json();
+assert.equal(priorityData.projects[0].activity,null);
+
 
 const html=await (await call('/cockpit?fresh=1')).text();
 const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
@@ -83,9 +93,9 @@ assert.equal(progress({steps:[{status:'Vérifié'},{status:'En cours'},{status:'
 assert.equal(progress({steps:[{status:'À vérifier'}]}).verified,0);
 assert.ok(cockpitScript.includes("bar.setAttribute('aria-label'"));
 const splitterStart=cockpitScript.indexOf('function splitProjects'),splitterEnd=cockpitScript.indexOf('function showList');
-const split=vm.runInNewContext(cockpitScript.slice(splitterStart,splitterEnd)+';splitProjects');
-const groups=split([{status:'En cours'},{status:'Terminé'},{status:'À vérifier'}]);
-assert.equal(groups.active.length,2);
+const split=vm.runInNewContext(cockpitScript.slice(cockpitScript.indexOf('const priorities='),cockpitScript.indexOf('function showProgress'))+cockpitScript.slice(splitterStart,splitterEnd)+';splitProjects');
+const groups=split([{id:'one',status:'En cours',priority:{level:'P3'}},{id:'closed',status:'Terminé',priority:{level:'P1'}},{id:'two',status:'À vérifier',priority:{level:'P1'}},{id:'unevaluated',status:'À prendre en charge'}]);
+assert.deepEqual(Array.from(groups.active, p=>p.id),['two','unevaluated','one']);
 assert.equal(groups.closed.length,1);
 assert.ok(cockpitScript.includes("make('details');closed.className"));
 assert.ok(cockpitScript.includes("progressLine.className='proj-row-progress'"));

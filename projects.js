@@ -6,6 +6,7 @@ const STATES = new Set(["À prendre en charge","En cours","À vérifier","Termin
 const STEP_STATES = new Set(["À faire","En cours","À vérifier","Vérifié","Bloqué"]);
 const OWNERS = new Set(["Axicron","Onicron","Damien","À attribuer"]);
 const pending = new Map();
+const PRIORITIES = new Set(["P1","P2","P3"]);
 
 function field(x,max){return typeof x==="string"?x.trim().slice(0,max):"";}
 function iso(date){return typeof date==="string"&&date.length<=35&&Number.isFinite(Date.parse(date))?new Date(date).toISOString():null;}
@@ -46,7 +47,7 @@ async function scan(headers){
   return {blocks,partial:true};
 }
 export function projectRecords(blocks){
-  const projects=new Map(),notes=[],docs=[],briefs=[],steps=[];
+  const projects=new Map(),notes=[],docs=[],briefs=[],steps=[],priorities=[],activities=[];
   for(const block of blocks){
     if(block.type!=="paragraph")continue;
     const line=blockText(block);
@@ -56,6 +57,12 @@ export function projectRecords(blocks){
       if(!projects.has(id))projects.set(id,{id,title:field(x.title,110),category:x.category,need:field(x.need,3000),createdAt:iso(x.createdAt)||iso(block.created_time),status:"À prendre en charge",progress:"",brief:null,steps:[],documents:[],updatedAt:iso(x.createdAt)||iso(block.created_time)});
       continue;
     }
+    const pr=parse(line,"PROJECT-PRIORITY-V1 | ");
+    if(pr&&UUID.test(pr.projectId)&&PRIORITIES.has(pr.level)&&field(pr.reason,300))
+      priorities.push({projectId:pr.projectId,level:pr.level,reason:field(pr.reason,300),at:iso(block.created_time)});
+    const work=parse(line,"PROJECT-ACTIVITY-V1 | ");
+    if(work&&UUID.test(work.projectId)&&["active","paused","waiting"].includes(work.state)&&OWNERS.has(work.owner)&&field(work.label,130))
+      activities.push({projectId:work.projectId,state:work.state,owner:work.owner,label:field(work.label,130),at:iso(block.created_time),until:iso(work.until)});
     const u=parse(line,"PROJECT-UPDATE-V1 | ");
     if(u&&UUID.test(u.projectId)&&STATES.has(u.status))notes.push({...u,at:iso(block.created_time)});
     const brief=parse(line,"PROJECT-BRIEF-V1 | ");
@@ -72,6 +79,16 @@ export function projectRecords(blocks){
   notes.sort((a,b)=>(a.at||"").localeCompare(b.at||""));
   for(const u of notes){const p=projects.get(u.projectId.toLowerCase());if(p){p.status=u.status;p.progress=field(u.progress,1200);p.updatedAt=u.at||p.updatedAt;}}
   const byTime=(a,b)=>(a.at||"").localeCompare(b.at||"");
+  for(const item of priorities.sort(byTime)){
+    const p=projects.get(item.projectId.toLowerCase());
+    if(p)p.priority={level:item.level,reason:item.reason};
+  }
+  for(const item of activities.sort(byTime)){
+    const p=projects.get(item.projectId.toLowerCase());
+    if(!p)continue;
+    const validActive=item.state==="active"&&item.owner!=="À attribuer"&&item.at&&item.until&&Date.parse(item.until)>Date.now()&&Date.parse(item.until)-Date.parse(item.at)<=2*60*60*1000;
+    p.activity=item.state==="active"&&!validActive?null:{state:item.state,owner:item.owner,label:item.label,until:item.until};
+  }
   for(const item of briefs.sort(byTime)){
     const p=projects.get(item.projectId.toLowerCase());
     if(p){const {projectId,...brief}=item;p.brief=brief;if(item.at&&(!p.updatedAt||item.at>p.updatedAt))p.updatedAt=item.at;}
