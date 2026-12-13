@@ -18,3 +18,11 @@ Les liens admis suivent les permissions du document d'origine ; ne pas créer de
 
 ## Recette
 Lancer node test/projets.mjs. En TEST connecté, enregistrer une fiche fictive après avoir vérifié l'aperçu ; la rouvrir ; ouvrir un faux livrable privé depuis la bonne fiche ; contrôler qu'une Action liée ne figure que dans le filtre du projet correspondant et dans la liste Actions globale. Aucune modification du cockpit d'accueil, de Face ID ou des autres modules.
+
+## Idée simple et suivi structuré
+
+Le seul champ essentiel est l’idée, tapée ou dictée via le clavier de l’iPhone. Le titre peut être proposé à partir du début du texte, puis relu. Le besoin initial n’est jamais remplacé par le brief des agents. Deux nouveaux enregistrements se rattachent à l’identifiant du projet :
+- PROJECT-BRIEF-V1 | {"projectId":"UUID","goal":"Résultat attendu","constraints":"Contraintes","deliverables":"Livrables","acceptance":"Critères de recette"}
+- PROJECT-STEP-V1 | {"projectId":"UUID","stepId":"CLE-STABLE","title":"Étape","owner":"Axicron","status":"En cours","order":1,"detail":"Résultat mesurable ou prochaine étape","proof":"URL privée facultative"}
+
+Un nouvel état reprend la même clé d’étape, sans écraser l’historique Notion ni compter deux fois la tâche. « Vérifié » nécessite une preuve réelle. Les choix ou décisions de Damien se trouvent dans Actions, pas dans la liste des opérations techniques. Le Conseil est accessible depuis la fiche JONAXI pour les passations ; il ne déclenche pas d’exécution externe.
