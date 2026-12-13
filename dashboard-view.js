@@ -1,5 +1,6 @@
 const numberFr=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
 const ratio=n=>numberFr.format(n)+' %';
+const observationTime=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'});
 function anchor(doc,raw){
   try{
     const u=new URL(raw);
@@ -58,7 +59,28 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
     }
   }
   const trail=attach(shell,'details');attach(trail,'summary','Historique');
-  if(!history.length){attach(trail,'p','Aucun relevé enregistré.');return;}
+  const records=opts.observations;
+  if(records?.daily?.length){
+    attach(trail,'p','Journal des preuves et des recettes, sans évolution chiffrée.');
+    for(const [label,periods] of [['Quotidien',records.daily],['Hebdomadaire',records.weekly]]){
+      const section=attach(trail,'details');
+      attach(section,'summary',label);
+      for(const p of periods.slice(0,8)){
+        attach(section,'h4',(label==='Hebdomadaire'?'Semaine du ':'')+p.period.split('-').reverse().join('/'));
+        const list=attach(section,'ul');
+        for(const e of p.entries){
+          const time=observationTime.format(new Date(e.at));
+          const row=attach(list,'li',time+' · '+e.environment+' · '+e.kind+' · '+e.status+' : '+e.title+' ');
+          const a=anchor(doc,e.proof);
+          if(a)row.append(a);
+          else if(e.proof==='https://app.notion.com/p/433c3da5045b81419889cc9b4aa87084'){
+            const l=attach(row,'a','Voir Actions');l.href=e.proof;l.target='_blank';l.rel='noopener noreferrer';
+          }
+        }
+      }
+    }
+  }
+  if(!history.length){if(!records?.daily?.length)attach(trail,'p','Aucun relevé enregistré.');return;}
   for(const series of history){
     const group=attach(trail,'section');attach(group,'h3','Périmètre '+series.scopeRevision);
     for(const [label,rows,key] of [['Quotidien',series.daily,'day'],['Hebdomadaire',series.weekly,'weekOf']]){
@@ -73,7 +95,8 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
 
 export function dashboardBrowserScript(){
   return "const numberFr=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});\n"+
-    "const ratio="+ratio.toString()+";\n"+anchor.toString()+"\n"+renderProgressDashboard.toString()+"\n"+
+    "const ratio="+ratio.toString()+";\n"+
+    "const observationTime=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'});\n"+anchor.toString()+"\n"+renderProgressDashboard.toString()+"\n"+
     "const root=document.querySelector('#pilotage');\n"+
-    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(data=>renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly,pilot:data.pilot})).catch(()=>{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';});";
+    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(data=>renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly,pilot:data.pilot,observations:data.observations})).catch(()=>{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';});";
 }

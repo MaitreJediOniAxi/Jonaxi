@@ -1,5 +1,5 @@
 import {progressDashboard} from './dashboard-progress.js';
-import {dialoguePilotEvidence} from './dashboard-pilot-evidence.js';
+import {dialoguePilotEvidence,dialogueObservationHistory} from './dashboard-pilot-evidence.js';
 import {dashboardBrowserScript} from './dashboard-view.js';
 
 const page='433c3da5-045b-81d4-987b-f6f24177101a';
@@ -16,7 +16,7 @@ function baselineView(x){
   const baseline={scopeRevision:x.revision,at:x.at,values:x.domains.map(([domainId,,percent])=>({domainId,percent}))};
   const asOf=new Date().toISOString();
   const view=progressDashboard(scope,[],{asOf,baseline});
-  return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf)};
+  return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf),observations:dialogueObservationHistory(asOf)};
 }
 export async function pilotageData(env,reply){
   const token=env.NOTION_TOKEN?.trim();
