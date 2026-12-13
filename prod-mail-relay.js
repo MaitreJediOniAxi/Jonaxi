@@ -22,6 +22,16 @@ export async function checkAttachment(f){
 }
 function timedEqual(a,b){if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
 export function relayReady(env){return env.JONAXI_ENABLE_PROD_RELAY==="true"&&env.JONAXI_TEST_MODE!=="true"&&HEX.test(env.JONAXI_RELAY_AGENT_SHA256||"")&&!!env.NOTION_TOKEN&&!!env.AUTH_DB;}
+export async function relayScopeAllows(actionKey,env){
+  const primary=env.JONAXI_RELAY_CANARY_KEY_SHA256;
+  const more=env.JONAXI_RELAY_EXTRA_DRAFTS_SHA256;
+  if(primary!==undefined&&!HEX.test(primary))return false;
+  if(more!==undefined&&(typeof more!=="string"||more.length>649||!more.split(",").every(x=>HEX.test(x))))return false;
+  const allowed=[primary,...(more?more.split(","):[])].filter(Boolean);
+  if(!allowed.length||typeof actionKey!=="string")return false;
+  const key=await hash(actionKey);
+  return allowed.some(x=>timedEqual(key,x));
+}
 const labelOk=s=>typeof s==="string"&&s===s.trim()&&s.length>0&&s.length<=150&&!/[\r\n]/.test(s)&&!s.includes(" | ");
 export function relayPlan(parts){
   const one=k=>{const x=parts.filter(s=>s.startsWith(k));return x.length===1?x[0].slice(k.length):null;};
@@ -46,7 +56,7 @@ async function load(id,env){
   if(!["À valider","Approuvé"].includes(parts[3]))return null;
   const plan=relayPlan(parts),draft=plan?await draftFromCard(parts,headers):null;
   if(!draft||draft.to.length!==1)return null;
-  if(env.JONAXI_RELAY_CANARY_KEY_SHA256&&(!HEX.test(env.JONAXI_RELAY_CANARY_KEY_SHA256)||!timedEqual(await hash(parts[0]),env.JONAXI_RELAY_CANARY_KEY_SHA256)))return null;
+  if(!await relayScopeAllows(parts[0],env))return null;
   if(parts[3]==="Approuvé"&&!parts.includes("Révision de brouillon relue : "+draft.revision))return null;
   return {card,plan,draft};
 }

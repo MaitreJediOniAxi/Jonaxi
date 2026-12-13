@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {prodRelayRoute,relayPlan} from '../prod-mail-relay.js';
+import {prodRelayRoute,relayPlan,relayScopeAllows} from '../prod-mail-relay.js';
 const origin='https://jonaxi-api.damiendethoor.workers.dev',action='c1942551-b2da-4023-8a3d-66bd105d0055',block='c1942551-b2da-4023-8a3d-66bd105d0056';
 const src='original-mail-x-synthetic', dest='destination-x-synthetic';
 const parts=['ACT-DRAFT-SAV-FICTIF','Axicron','Relire le brouillon fictif','À valider','Brouillon privé : '+block,'Original iCloud : '+src,'Message-ID original : <fake@example.test>','Dossier iCloud : '+dest,'Dossier affiché : Classement fictif','Pièce obligatoire : photo'];
@@ -14,6 +14,14 @@ globalThis.fetch=async (url,opt)=>{assert.equal(opt.method,undefined);return Res
 const env={JONAXI_ENABLE_PROD_RELAY:'true',JONAXI_RELAY_AGENT_SHA256:sha(agent),JONAXI_RELAY_CANARY_KEY_SHA256:sha(parts[0]),NOTION_TOKEN:'mock',AUTH_DB:db};
 const req=(op,data,active=true)=>prodRelayRoute(new Request(origin+'/api/prod-mail-relay/'+op,{...(data?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(data)}:{})}),env,reply,active);
 const input={id:action,expected:raw,destination:dest,intent:'send-and-file-read',revision:sha(JSON.stringify(draft))};
+assert.equal(await relayScopeAllows(parts[0],env),true);
+assert.equal(await relayScopeAllows("ACT-DRAFT-OTHER",env),false);
+assert.equal(await relayScopeAllows(parts[0],{}),false);
+assert.equal(await relayScopeAllows(parts[0],{...env,JONAXI_RELAY_EXTRA_DRAFTS_SHA256:"invalid"}),false);
+const extra={...env,JONAXI_RELAY_EXTRA_DRAFTS_SHA256:sha("ACT-DRAFT-SECOND-FIXTURE")};
+assert.equal(await relayScopeAllows("ACT-DRAFT-SECOND-FIXTURE",extra),true);
+assert.equal(await relayScopeAllows(parts[0],extra),true);
+assert.equal(await relayScopeAllows("ACT-DRAFT-NOT-LISTED",extra),false);
 assert.equal(relayPlan(parts).requiresPhoto,true);
 assert.equal(relayPlan(parts.slice(0,-1)).requiresPhoto,false);
 assert.equal(relayPlan([...parts,parts.at(-1)]),null);
