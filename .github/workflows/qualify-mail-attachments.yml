@@ -5,6 +5,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: npm install --ignore-scripts
+      - run: node test/mail-attachment-regression.mjs
       - run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
