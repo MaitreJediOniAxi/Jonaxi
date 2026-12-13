@@ -76,3 +76,13 @@ moduleFixture[1].requests=[];
 await vm.runInContext('loadProjects()',context);
 assert.equal(d.children[1].children.find(el=>el.children[0]?.textContent==='En cours (1)').children[1].children[0]['data-state'],'idle');
 console.log('Une sous-action active rend le parent vert ; terminé ne remonte pas comme actif.');
+
+current={...current,steps:[{status:'En test'}]};
+moduleFixture[0].requests=[];
+await vm.runInContext('loadProjects()',context);
+const orange=d.children[1].children.find(el=>el.children[0]?.textContent==='En cours (1)').children[1];
+assert.equal(orange.children[0]['data-state'],'testing');
+orange.onclick();
+const orangeFolder=d.children[1].children.find(el=>el.children[0]?.textContent==='Sous-dossiers').children[1];
+assert.equal(orangeFolder.children[0]['data-state'],'testing');
+console.log('Orange uniquement lorsqu’une demande ou une étape est En test, priorité après le vert.');
