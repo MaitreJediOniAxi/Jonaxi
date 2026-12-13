@@ -198,9 +198,22 @@ function councilPickupIndex(blocks){
 }
 export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unresolved=null}={}){
   const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[], requestSteps=[], pickupNotes=[];
+  const estimates=new Map();
   for(const block of blocks){
     if(block.type!=="paragraph")continue;
     const line=blockText(block);
+    const estimate=test?parse(line,"PROJECT-REQUEST-ESTIMATE-V1 | "):null;
+    if(estimate&&estimate.stage==="test"&&REQ_KEY.test(estimate.requestId??"")&&estimate.owner==="Axicron"){
+      const recorded=iso(block.created_time),earliest=iso(estimate.earliestAt),latest=iso(estimate.latestAt);
+      if(recorded&&earliest&&latest&&Date.parse(recorded)<=Date.now()+60_000
+        &&earliest>=recorded&&latest>=earliest&&Date.parse(latest)-Date.parse(recorded)<=6*60*60_000){
+        const prior=estimates.get(estimate.requestId);
+        const value={earliestAt:earliest,latestAt:latest,owner:estimate.owner,recordedAt:recorded};
+        if(!prior||prior.at<recorded)estimates.set(estimate.requestId,{at:recorded,value});
+        else if(prior.at===recorded&&JSON.stringify(prior.value)!==JSON.stringify(value))estimates.set(estimate.requestId,{at:recorded,value:null});
+      }
+      continue;
+    }
     const step=parse(line,"PROJECT-REQUEST-STEP-V1 | ");
     if(step&&REQ_KEY.test(step.requestId)&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
       if(step.stepId==='PRISE-EN-CHARGE'){pickupNotes.push({id:step.requestId,owner:step.owner,status:step.status,stage:step.stage||null,at:iso(block.created_time),proof:step.proofRef===undefined?dialoguePickupProof(step.proof):null,ref:typeof step.proofRef==="string"&&PICKUP_REF.test(step.proofRef)?step.proofRef:null});continue;}
@@ -244,6 +257,8 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
   for(const n of pickupNotes.sort((a,b)=>(a.at||"").localeCompare(b.at||"")))pickups.set(n.id+":"+String(n.stage),n);
   for(const [id,d] of demands){
     d.steps=[...stepsByRequest.get(id)?.values()||[]].sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));requestDisplay(d);
+    const estimate=estimates.get(id)?.value;
+    if(estimate?.owner===d.owner&&["En cours","En test","À vérifier"].includes(d.status))d.timeEstimate=estimate;
     if(d.dialogueReceipt){
       const n=pickups.get(id+":"+String(d.dialogueStage));
       d.dialoguePickup={state:"received"};
