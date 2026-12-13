@@ -1,0 +1,15 @@
+import fs from 'node:fs'; import vm from 'node:vm'; import assert from 'node:assert/strict';
+const raw=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8'), start=raw.indexOf('new Response("<!doctype html><html lang='), end=raw.indexOf('</html>"',start);
+const html=vm.runInNewContext(raw.slice(start+'new Response('.length,end+'</html>"'.length));
+for(const [_,body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(body);
+const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes('function renderActionHistory'));
+const a=script.indexOf('function renderActionHistory'), b=script.indexOf('function draftReviewCard',a);
+const make=tag=>({tag,children:[],dataset:{},open:false,append(...args){this.children.push(...args);}});
+const {render,create}=vm.runInNewContext(script.slice(a,b)+';({render:renderActionHistory,create:createActionHistoryInfo})',{document:{createElement:make},actionExecutor:()=>({group:'axi',name:'Axicron'})});
+const c=render(['ACT-001','Axicron','Archiver une copie','Approuvé','Détail privé <img>','Décision enregistrée'],'Projet 1');
+assert.equal(c.open,false);assert.equal(c.children[0].children[0].textContent,'Archiver une copie · Approuvé');assert.equal(c.children[0].children[1].textContent,'Projet : Projet 1');
+assert.match(c.children[1].children[0].textContent,/Détail privé <img>/);assert.equal(c.children[1].children[0].tag,'p');assert.equal(c.dataset.executor,'axi');
+assert.ok(!c.children[0].children.map(x=>x.textContent).join(' ').includes('Détail privé'));
+assert.equal(create().open,false);assert.equal(create().children[0].textContent,'Informations sur les actions');
+assert.ok(script.includes('history.append(renderActionHistory(parts,projectName))'));
+console.log('Historique : titre et statut dans la liste ; contenu complet et informations repliés par défaut.');
