@@ -157,6 +157,15 @@ export function requestRegister(blocks,projects,test=false){
   const all=[...demands.values()].sort((a,b)=>(byPriority[a.level]??2)-(byPriority[b.level]??2)||(a.at||"").localeCompare(b.at||"")||a.id.localeCompare(b.id));
   const moduleProjects=MODULES.map(([id,title])=>({id,title,requests:all.filter(d=>d.module===id)}));
   for(const p of projects)p.requests=all.filter(d=>d.projectId===p.id);
+  const parents=[];
+  for(const block of blocks){
+    if(block.type!=="paragraph")continue;
+    const link=parse(blockText(block),"PROJECT-MODULE-V1 | ");
+    if(link&&typeof link.projectId==="string"&&knownProjects.has(link.projectId.toLowerCase())&&MODULE_IDS.has(link.module)&&(!link.stage||link.stage==="test"&&test))
+      parents.push({id:link.projectId.toLowerCase(),module:link.module,at:iso(block.created_time)});
+  }
+  const linked=new Map(parents.sort((a,b)=>(a.at||"").localeCompare(b.at||"")).map(p=>[p.id,p.module]));
+  for(const p of projects)if(linked.has(p.id))p.parentModule=linked.get(p.id);
   if(test)moduleProjects[0].example={id:"recette-rattachement",title:"Recette fictive : relier une action à un projet",status:"À valider",owner:"Axicron",level:"P1",reason:"Vérifie une dépendance entre deux modules.",next:"Un seul besoin de recette, signalé depuis deux canaux.",sources:[{channel:"JONAXI",ref:"recette-jonaxi"},{channel:"Onicron",ref:"recette-oni"}]};
   return moduleProjects;
 }
