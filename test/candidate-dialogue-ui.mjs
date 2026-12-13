@@ -18,10 +18,11 @@ const ctx={openModule(){},loadProjects:key=>opened.push(key),d,document:{createE
  return worker.fetch(new Request(origin+path,{...o,headers:{...o.headers,Origin:origin,Cookie:'__Host-jonaxi='+'a'.repeat(64)}}),env);
 }};
 vm.createContext(ctx);vm.runInContext(js,ctx);jarvis.onclick();
-const [input,dictate,help,preview,register,ask,answer,result]=d.children[0].children;
+const [input,preview,register,ask,answer,result]=d.children[0].children;
+assert.equal(d.children[0].children.some(el=>el.textContent==='Dicter sur iPhone'),false);
 assert.equal(preview.textContent,'Voir le dossier proposé');
 const exact='« 1. Surveille la Road Glide », puis « 2. Planifie un rendez-vous vendredi »';
-input.value=exact;dictate.onclick();assert.equal(input.value,exact);assert.equal(input.focused,true);assert.equal(help.hidden,false);assert.equal(appCalls,0);assert.equal(reads,0);assert.equal(patches,0);
+input.focus();input.value=exact;assert.equal(input.focused,true);assert.equal(appCalls,0);assert.equal(reads,0);assert.equal(patches,0);
 await preview.onclick();assert.match(answer.textContent,/Rien n’a été enregistré/);
 assert.match(result.children[0].children[0].textContent,/Veilles/);
 assert.match(result.children[0].children[1].textContent,/Agenda/);
