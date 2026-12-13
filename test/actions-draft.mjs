@@ -65,5 +65,5 @@ assert.equal(executor([...parts,'Exécutant : Axi','Exécutant : Oni']).group,'u
 assert.ok(dashboard.includes('Décision attendue : Damien'));
 assert.ok(dashboard.includes('Filtrer par responsable'));
 
-for(const label of ['Relire le brouillon fictif','Valider le texte','Demander une modification','Aucun mail envoyé.'])assert.ok(html.includes(label));
+for(const label of ['Relire le brouillon fictif','Envoyer et classer','Demander une modification','Aucun mail envoyé.'])assert.ok(html.includes(label));
 console.log('Actions brouillon : lecture protégée, simulation sans écriture ni envoi, révision exacte et décision séparée validées.');

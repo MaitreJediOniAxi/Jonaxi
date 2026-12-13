@@ -98,40 +98,38 @@ async function uiCase({sim,decision,fail=false,changeFolder=false}){
     if(url.startsWith('/api/action-drafts'))return Response.json({draft,sendPlan:{available:true,simulation:sim,folder:'Immobilier',destination:'initial',options:[{label:'Immobilier',id:'initial'},{label:'Appartement',id:'alternative'}],markRead:true}});
     reads.push([url,JSON.parse(request.body)]);
     if(url==='/api/modules/actions')return fail?Response.json({error:'Erreur simulée'},{status:502}):Response.json({ok:true,...(sim?{}:{actionText:after})});
-    if(url==='/api/action-send')return Response.json({ok:true,simulation:sim,sent:false});
+    if(url==='/api/action-send')return fail?Response.json({error:'Erreur simulée'},{status:502}):Response.json({ok:true,simulation:sim,sent:false});
     throw Error('Route imprévue');
   }};
   const fn=vm.runInNewContext(buildCard+';draftReviewCard',opts),item={id:sim?'simulation-draft':'12345678-1234-1234-1234-123456789abc',text:before};
   const card=fn(item,before.split(' | '));card.open=true;await card.events.toggle();
   const button=n=>card.querySelectorAll('button').find(x=>x.textContent===n||x['aria-label']===n);
-  const label=sim?'Simuler l’envoi et le classement':'Valider et envoyer';
+  const label=sim?'Simuler l’envoi et le classement':'Envoyer et classer';
   assert.ok(button(label));assert.equal(button(label).disabled,false);
-  assert.equal(button('Refuser'),undefined);
-  const reviewLabel=decision==='approve'?'Valider le texte':'Demander une modification';
-  await button(reviewLabel).click();
-  assert.ok(card.querySelectorAll('dialog').length);
-  await button('Annuler').click();
-  assert.equal(card.querySelectorAll('dialog').length,0);
-  assert.equal(reads.length,0);
-  await button(reviewLabel).click();
-  if(decision==='modify')card.querySelectorAll('textarea')[0].value='Préciser le délai';
-  await button(decision==='approve'?'Valider ce texte':'Envoyer la demande de modification').click();
-  if(decision==='modify'&&!fail){assert.equal(button(label),undefined);assert.equal(reads[0][1].status,'À revoir');assert.equal(reads[0][1].proposal,'Préciser le délai');assert.equal(reads.length,1);return;}
-  assert.equal(button(label).disabled,false,'L’envoi reste accessible après validation ou échec');
-  if(fail)return;
+  assert.equal(button('Refuser'),undefined);assert.equal(button('Valider le texte'),undefined);
+  if(decision==='modify'){
+    await button('Demander une modification').click();
+    await button('Annuler').click();assert.equal(reads.length,0);
+    await button('Demander une modification').click();
+    await button('Envoyer la demande de modification').click();assert.equal(reads.length,0);
+    card.querySelectorAll('textarea')[0].value='Préciser le délai';
+    await button('Envoyer la demande de modification').click();
+    assert.equal(button(label),undefined);assert.equal(reads.length,1);
+    assert.equal(reads[0][0],'/api/modules/actions');assert.equal(reads[0][1].status,'À revoir');
+    assert.equal(reads[0][1].proposal,'Préciser le délai');return;
+  }
   if(changeFolder){const picker=card.querySelectorAll('select')[0];assert.ok(picker);picker.value='alternative';picker.onchange();}
   await button(label).click();
   assert.ok(card.querySelectorAll('dialog').length);
-  await button('Annuler').click();
-  assert.equal(card.querySelectorAll('dialog').length,0);
-  assert.equal(reads.length,1);
+  await button('Annuler').click();assert.equal(reads.length,0);
   await button(label).click();
   await button(sim?'Confirmer la simulation':'Confirmer l’envoi et le classement').click();
-  assert.equal(reads[1][0],'/api/action-send');
-  assert.equal(reads[1][1].expected,sim?before:after);
-  assert.equal(reads[1][1].markRead,true);
-  assert.equal(reads[1][1].folder,changeFolder?'Appartement':'Immobilier');
-  assert.equal(reads[1][1].destination,changeFolder?'alternative':'initial');
+  assert.equal(reads.length,1);assert.equal(reads[0][0],'/api/action-send');
+  assert.equal(reads[0][1].expected,before);assert.equal(reads[0][1].markRead,true);
+  assert.equal(reads[0][1].folder,changeFolder?'Appartement':'Immobilier');
+  assert.equal(reads[0][1].destination,changeFolder?'alternative':'initial');
+  if(fail){assert.ok(button('Annuler'));await button('Annuler').click();assert.equal(button(label).disabled,false);}
+
 }
 await uiCase({sim:true,decision:'approve',changeFolder:true});
 await uiCase({sim:false,decision:'approve'});
