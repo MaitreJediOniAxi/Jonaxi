@@ -73,8 +73,17 @@ blocks.push(row('PROJECT-PRIORITY-V1',{projectId:input.id,level:'P0',reason:'Niv
 blocks.push({...row('PROJECT-ACTIVITY-V1',{projectId:input.id,state:'active',owner:'Axicron',label:'Vérifie le lien',until:new Date(Date.now()+300000).toISOString()}),created_time:new Date().toISOString()});
 let priorityData=await (await call('/api/modules/projets')).json();
 assert.equal(priorityData.projects[0].priority.level,'P1');
+// A project-level signal cannot override an explicit review or verified steps.
+assert.equal(priorityData.projects[0].activity,null);
+assert.equal(priorityData.projects[0].status,'À vérifier');
+const time=Date.now();
+const at=(t)=>new Date(t).toISOString();
+blocks.push({...row('PROJECT-UPDATE-V1',{projectId:id,status:'En cours',progress:'Plan à relire'}),created_time:at(time-3000)});
+blocks.push({...row('PROJECT-STEP-V1',{projectId:id,stepId:'VALIDATION',title:'Relire le plan',owner:'Axicron',status:'En cours',order:3}),created_time:at(time-2000)});
+blocks.push({...row('PROJECT-ACTIVITY-V1',{projectId:id,stepId:'VALIDATION',state:'active',owner:'Axicron',label:'Relit le plan',until:at(time+300000)}),created_time:at(time-1500)});
+priorityData=await (await call('/api/modules/projets')).json();
 assert.equal(priorityData.projects[0].activity.owner,'Axicron');
-blocks.push({...row('PROJECT-ACTIVITY-V1',{projectId:input.id,state:'active',owner:'Axicron',label:'Ancien signal',until:new Date(Date.now()-1000).toISOString()}),created_time:new Date().toISOString()});
+blocks.push({...row('PROJECT-ACTIVITY-V1',{projectId:id,stepId:'VALIDATION',state:'active',owner:'Axicron',label:'Ancien signal',until:at(time-500)}),created_time:at(time-1000)});
 priorityData=await (await call('/api/modules/projets')).json();
 assert.equal(priorityData.projects[0].activity,null);
 
