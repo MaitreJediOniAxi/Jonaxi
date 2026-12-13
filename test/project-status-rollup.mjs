@@ -11,6 +11,7 @@ const id="9745912a-6558-47ff-b8a2-ff7cb5f16161";
 const rows=[
  request("sav","messagerie"),step("sav","PHOTO","En cours"),
  request("route","dialogue"),step("route","TEST","En test"),
+ request("travail-reel-2","messagerie"),step("travail-reel-2","UI","En cours","Onicron",receipt("Onicron")),
  request("travail-reel","projets"),step("travail-reel","CODE","En cours","Axicron",receipt("Axicron")),
  request("expire","agenda"),step("expire","CODE","En cours","Axicron",receipt("Axicron",-1000)),
  request("faux-agent","veilles"),step("faux-agent","CODE","En cours","Axicron",receipt("Onicron")),
@@ -43,4 +44,6 @@ assert.equal(ctx.state({id:"messagerie",requests:[at("sav")]}).state,"queued");
 assert.equal(ctx.state({id:"projets",requests:[at("travail-reel")]}).state,"active");
 assert.equal(ctx.state({id:"dialogue",requests:[at("route")]}).state,"testing");
 assert.equal(ctx.state({id:"agenda",requests:[at("expire")]}).state,"queued");
+const simultaneous=["projets","messagerie"].map(id=>modules.find(m=>m.id===id)).map(m=>ctx.state(m).state);
+assert.deepEqual(simultaneous,["active","active"]);
 console.log("Statuts : remontée par étape, propriétaire, expiration, en test, pause et statut de clôture explicite.");
