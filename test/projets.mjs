@@ -82,7 +82,7 @@ assert.equal(priorityData.projects[0].activity,null);
 const html=await (await call('/cockpit?fresh=1')).text();
 const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 assert.ok(scripts.length);for(const [,body] of scripts)new vm.Script(body);
-for(const label of ['Nouveau projet','Relire ma demande','Enregistrer le projet','Écris ou dicte ton idée','Nom du projet (facultatif)','Fiche préparée','Suivi du développement','Voir le Conseil Jedi','Documents à vérifier','Voir les actions de ce projet','Retour au projet et aux documents','Demander une modification'])
+for(const label of ['Nouveau projet','Relire ma demande','Enregistrer le projet','Écris ou dicte ton idée','Nom du projet (facultatif)','Fiche préparée','Suivi du développement','Voir le Conseil Jedi','Documents à vérifier','Mes actions liées','Retour au projet et aux documents','Demander une modification'])
 assert.ok(html.includes(label),label);
 assert.ok(html.includes("if(name.slice(split+1)==='Projets'){loadProjects();return}"));
 const cockpitScript=scripts.map(x=>x[1]).find(x=>x.includes('function progressInfo'));
