@@ -52,6 +52,11 @@ assert.equal(projectLink('https://evil@icloud.com/iclouddrive/test'),null);
 assert.equal(projectLink('javascript:alert(1)'),null);
 assert.equal(projectLink('https://chatgpt.com/s/public'),null);
 blocks.push(row('PROJECT-UPDATE-V1',{projectId:id,status:'À vérifier',progress:'Plan V1 prêt.'}));
+blocks.push(row('PROJECT-BRIEF-V1',{projectId:id,goal:'Conserver le patio',constraints:'Sans déplacer les conteneurs',deliverables:'Plan coté',acceptance:'Cotes lisibles'}));
+blocks.push(row('PROJECT-STEP-V1',{projectId:id,stepId:'PLAN',title:'Plan coté',owner:'Axicron',status:'En cours',order:2}));
+blocks.push(row('PROJECT-STEP-V1',{projectId:id,stepId:'PLAN',title:'Plan coté',owner:'Axicron',status:'Vérifié',order:2,proof:url}));
+blocks.push(row('PROJECT-STEP-V1',{projectId:id,stepId:'CADRE',title:'Valider le besoin',owner:'Damien',status:'Vérifié',order:1}));
+blocks.push(row('PROJECT-STEP-V1',{projectId:other,stepId:'HORS',title:'Autre fiche',owner:'Axicron',status:'Vérifié',order:1}));
 blocks.push(row('PROJECT-DOCUMENT-V1',{projectId:id,title:'Plan V1',url,version:'V1'}));
 blocks.push(row('PROJECT-DOCUMENT-V1',{projectId:other,title:'Hors projet',url,version:'V2'}));
 blocks.push(row('PROJECT-DOCUMENT-V1',{projectId:id,title:'Lien non autorisé',url:'https://example.org/',version:'V3'}));
@@ -59,10 +64,15 @@ const list=await call();assert.equal(list.headers.get('Cache-Control'),'no-store
 const data=await list.json();assert.equal(data.projects.length,1);
 assert.deepEqual(data.projects[0].documents.map(d=>[d.title,d.version]),[['Plan V1','V1']]);
 assert.equal(data.projects[0].progress,'Plan V1 prêt.');
+assert.equal(data.projects[0].need,input.need);
+assert.equal(data.projects[0].brief.deliverables,'Plan coté');
+assert.deepEqual(data.projects[0].steps.map(x=>[x.stepId,x.status]),[['CADRE','Vérifié'],['PLAN','Vérifié']]);
+assert.equal(data.projects[0].steps[1].proof,url);
+
 const html=await (await call('/cockpit?fresh=1')).text();
 const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 assert.ok(scripts.length);for(const [,body] of scripts)new vm.Script(body);
-for(const label of ['Nouveau projet','Relire ma demande','Enregistrer le projet','Documents à vérifier','Voir les actions de ce projet','Retour au projet et aux documents','Demander une modification'])
+for(const label of ['Nouveau projet','Relire ma demande','Enregistrer le projet','Écris ou dicte ton idée','Nom du projet (facultatif)','Fiche préparée','Suivi du développement','Voir le Conseil Jedi','Documents à vérifier','Voir les actions de ce projet','Retour au projet et aux documents','Demander une modification'])
 assert.ok(html.includes(label),label);
 assert.ok(html.includes("if(name.slice(split+1)==='Projets'){loadProjects();return}"));
 console.log('Projets : session, confirmation avant enregistrement, validation serveur, retry, pagination, suivi, documents et cockpit validés sur données simulées.');
