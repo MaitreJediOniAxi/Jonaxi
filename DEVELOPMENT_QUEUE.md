@@ -14,3 +14,5 @@ Une tâche à la fois par branche ; preuve = SHA + test exécuté. Aucun déploi
 | T09 Projets | P2 | Jalons et état vérifiés | À faire |
 | T10 Synchronisation | P2 | Accusés réels, reprise idempotente | À faire |
 Chaque passage : choisir le premier lot réalisable, écrire code/tests, relire SHA, exécuter contrôles, consigner résultat et poursuivre. Contrôle indépendant Axicron avant qualification. Actions reste réservé au Maître.
+
+- 13/12 12h40 : base main V1.49.11 `867fb2f`, lot pièces jointes isolé `fix/mail-attachment-regression-14911`, test Worker complet `40df3fb`, raccord CI `e0034b8` relu. CI push pas encore visible ; aucun résultat de test revendiqué. Prochain lot : lire CI, vérifier association exacte (y compris noms dupliqués), fichier réel TEST et iPhone. Aucun déploiement. Veilles et Projets déjà publiés par Axi selon Conseil, ne pas rejouer.
