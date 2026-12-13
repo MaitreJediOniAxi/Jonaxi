@@ -23,6 +23,19 @@ globalThis.fetch=async (url,options={})=>{
 const origin="https://test.example",env={AUTH_DB:db,JONAXI_TEST_MODE:"true",NOTION_TOKEN:"mock"};
 const message="1. Surveille la Road Glide\n2. Planifie un rendez-vous vendredi";
 const send=(fn,mode)=>fn(new Request(origin+"/api/modules/projets?view="+mode,{method:"POST",headers:{Origin:origin,"Content-Type":"application/json"},body:JSON.stringify({message,confirmSplit:true})}),env,(x,status=200)=>Response.json(x,{status}));
+const preview=(message,test=true)=>a(new Request(origin+"/api/modules/projets?view=dialogue-route",{method:"POST",headers:{Origin:origin,"Content-Type":"application/json"},body:JSON.stringify({message,previewSubjects:true})}),{...env,JONAXI_TEST_MODE:String(test)},(x,status=200)=>Response.json(x,{status}));
+for(const delimiter of ["\n","\n  ","\u2028"," "]){
+ const r=await preview("1. Surveille la Road Glide"+delimiter+"2. Planifie un rendez-vous vendredi");
+ assert.equal(r.status,200);const x=await r.json();assert.equal(x.saved,false);
+ assert.equal(x.subjects.mode,"split-proposed");
+ assert.deepEqual(x.subjects.proposed.map(i=>i.destination.module),["veilles","agenda"]);
+}
+for(const input of ["Veille et agenda","1. Surveille la Road Glide 3. Planifie un rendez-vous vendredi","1. Surveille la Road Glide\n2. Surveille une Street Glide"]){
+ const r=await preview(input);assert.equal(r.status,200);assert.notEqual((await r.json()).subjects.mode,"split-proposed");
+}
+assert.equal((await preview(message,false)).status,403);
+assert.equal(patches,0);assert.equal(page.length,0);
+console.log("Aperçu : 4 variantes Veilles + Agenda, 3 cas non séparés, refus PROD et aucune écriture.");
 const first=send(a,"dialogue-split");await pendingPatch;
 const other=await send(b,"dialogue");
 assert.equal(other.status,409);
