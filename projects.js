@@ -25,6 +25,12 @@ function deadline(value){
   const parsed=Date.parse(value+"T00:00:00Z");
   return Number.isFinite(parsed)&&new Date(parsed).toISOString().slice(0,10)===value?value:null;
 }
+function activeWork(x,at){
+  const until=iso(x?.until),start=Date.parse(at),end=Date.parse(until),now=Date.now();
+  if(!x||!OWNERS.has(x.owner)||x.owner==="À attribuer"||!field(x.label,130)||!["active","paused","waiting"].includes(x.state))return null;
+  if(x.state==="active"&&(!until||!Number.isFinite(start)||start>now||end<=now||end-start>2*60*60*1000))return null;
+  return {state:x.state,owner:x.owner,label:field(x.label,130),until};
+}
 function blockText(block){
   const r=block[block.type]?.rich_text;
   return Array.isArray(r)?r.map(x=>typeof x.plain_text==="string"?x.plain_text:(typeof x.text?.content==="string"?x.text.content:"")).join(""):"";
@@ -80,7 +86,7 @@ export function projectRecords(blocks,test=false){
       priorities.push({projectId:pr.projectId,level:pr.level,reason:field(pr.reason,300),at:iso(block.created_time)});
     const work=parse(line,"PROJECT-ACTIVITY-V1 | ");
     if(work&&UUID.test(work.projectId)&&["active","paused","waiting"].includes(work.state)&&OWNERS.has(work.owner)&&field(work.label,130))
-      activities.push({projectId:work.projectId,state:work.state,owner:work.owner,label:field(work.label,130),at:iso(block.created_time),until:iso(work.until)});
+      activities.push({projectId:work.projectId,stepId:typeof work.stepId==="string"?work.stepId:null,state:work.state,owner:work.owner,label:field(work.label,130),at:iso(block.created_time),until:iso(work.until)});
     const u=parse(line,"PROJECT-UPDATE-V1 | ");
     if(u&&UUID.test(u.projectId)&&STATES.has(u.status))notes.push({...u,at:iso(block.created_time)});
     const brief=parse(line,"PROJECT-BRIEF-V1 | ");
@@ -105,12 +111,6 @@ export function projectRecords(blocks,test=false){
     const p=projects.get(item.projectId.toLowerCase());
     if(p)p.priority={level:item.level,reason:item.reason};
   }
-  for(const item of activities.sort(byTime)){
-    const p=projects.get(item.projectId.toLowerCase());
-    if(!p)continue;
-    const validActive=item.state==="active"&&item.owner!=="À attribuer"&&item.at&&item.until&&Date.parse(item.until)>Date.now()&&Date.parse(item.until)-Date.parse(item.at)<=2*60*60*1000;
-    p.activity=item.state==="active"&&!validActive?null:{state:item.state,owner:item.owner,label:item.label,until:item.until};
-  }
   for(const item of briefs.sort(byTime)){
     const p=projects.get(item.projectId.toLowerCase());
     if(p){const {projectId,...brief}=item;p.brief=brief;if(item.at&&(!p.updatedAt||item.at>p.updatedAt))p.updatedAt=item.at;}
@@ -118,6 +118,11 @@ export function projectRecords(blocks,test=false){
   for(const item of steps.sort(byTime)){
     const p=projects.get(item.projectId.toLowerCase());
     if(p){const {projectId,...step}=item;const i=p.steps.findIndex(x=>x.stepId===step.stepId);if(i<0)p.steps.push(step);else p.steps[i]=step;if(item.at&&(!p.updatedAt||item.at>p.updatedAt))p.updatedAt=item.at;}
+  }
+  for(const item of activities.sort(byTime)){
+    const p=projects.get(item.projectId.toLowerCase());
+    const target=item.stepId?p?.steps.find(s=>s.stepId===item.stepId):p;
+    if(target)target.activity=activeWork(item,item.at);
   }
   for (const p of projects.values())p.steps.sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));
   docs.sort((a,b)=>(b.at||"").localeCompare(a.at||""));
@@ -140,7 +145,7 @@ export function requestRegister(blocks,projects,test=false){
     if(!sources.length)continue;
     revisions.push({id:x.id,title:field(x.title,160),module,projectId,
       status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",level:PRIORITIES.has(x.level)?x.level:null,
-      reason:field(x.reason,300),dueDate:deadline(x.dueDate),next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
+      reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:activeWork(x.activity,iso(block.created_time)),next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
   }
   for(const x of revisions.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
     const keys=x.sources.map(source=>source.channel+":"+source.ref);

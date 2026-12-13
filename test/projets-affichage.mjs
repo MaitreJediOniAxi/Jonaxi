@@ -33,7 +33,7 @@ const form=area.children.find(el=>el.tag==='form');assert.ok(form);await timer()
 assert.equal(area.children.find(el=>el.tag==='form'),form);
 console.log('Projets : coche verte réservée aux étapes vérifiées, état réactualisé sans perdre le défilement ni interrompre la saisie.');
 
-current={...project,parentModule:'architecture'};
+current={...project,parentModule:'architecture',steps:project.steps.map((x,i)=>i===1?{...x,activity:project.activity}:x)};
 moduleFixture=[{id:'architecture',title:'Architecture JONAXI',requests:[]},{id:'actions',title:'Actions',requests:[{status:'Planifiée'}]}];
 await vm.runInContext('loadProjects()',context);
 const top=d.children[1].children.find(el=>el.children[0]?.textContent==='En cours (1)');
@@ -57,7 +57,7 @@ d.children[1].children[0].onclick();
 assert.ok(d.children[1].children.some(el=>el.children[0]?.textContent==='Sous-dossiers'));
 console.log('Une carte JONAXI ; modules, dossiers rattachés et retours au bon niveau.');
 
-current={...current,status:'En cours',activity:{...project.activity,until:new Date(Date.now()-1000).toISOString()}};
+current={...current,status:'En cours',steps:current.steps.map(x=>({...x,activity:x.activity?{...x.activity,until:new Date(Date.now()-1000).toISOString()}:null}))};
 moduleFixture[0].requests=[{status:'En cours'}];
 await vm.runInContext('loadProjects()',context);
 const idleRoot=d.children[1].children.find(el=>el.children[0]?.textContent==='En cours (1)').children[1];
@@ -66,3 +66,13 @@ idleRoot.onclick();
 const inactive=d.children[1].children.find(el=>el.children[0]?.textContent==='Sous-dossiers').children[1];
 assert.equal(inactive.children[0]['data-state'],'queued');
 console.log('Pastille verte seulement avec signal actif, bleu pour activité expirée.');
+
+moduleFixture[0].requests=[{status:'En cours',activity:project.activity}];
+await vm.runInContext('loadProjects()',context);
+assert.equal(d.children[1].children.find(el=>el.children[0]?.textContent==='En cours (1)').children[1].children[0]['data-state'],'active');
+current={...current,steps:[{status:'Vérifié'}]};
+moduleFixture[0].requests=[{status:'Vérifiée',activity:project.activity}];
+moduleFixture[1].requests=[];
+await vm.runInContext('loadProjects()',context);
+assert.equal(d.children[1].children.find(el=>el.children[0]?.textContent==='En cours (1)').children[1].children[0]['data-state'],'idle');
+console.log('Une sous-action active rend le parent vert ; terminé ne remonte pas comme actif.');
