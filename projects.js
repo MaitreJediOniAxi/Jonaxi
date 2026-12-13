@@ -1,5 +1,8 @@
 const PROJECT_PAGE = "433c3da5-045b-81d4-987b-f6f24177101a";
 const API = "https://api.notion.com/v1/blocks/" + PROJECT_PAGE + "/children";
+const COUNCIL_PAGE = "433c3da5-045b-814a-a705-e7ecd2851999";
+const COUNCIL_API = "https://api.notion.com/v1/blocks/" + COUNCIL_PAGE + "/children";
+const PICKUP_REF = /^AXI-DIALOGUE-PRISE-[A-Z0-9-]{1,56}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CATEGORIES = new Set(["JONAXI","Maison et plans","NSG","Autre"]);
 const STATES = new Set(["À prendre en charge","En cours","À vérifier","Terminé","En pause"]);
@@ -52,11 +55,11 @@ export function projectLink(raw){
   }catch{}
   return null;
 }
-async function scan(headers){
+async function scan(headers,endpoint=API,signal){
   const blocks=[],seen=new Set();let cursor=null;
   for(let page=0;page<10;page++){
-    const u=new URL(API);u.searchParams.set("page_size","100");if(cursor)u.searchParams.set("start_cursor",cursor);
-    const r=await fetch(u,{headers});
+    const u=new URL(endpoint);u.searchParams.set("page_size","100");if(cursor)u.searchParams.set("start_cursor",cursor);
+    const r=await fetch(u,{headers,signal});
     if(!r.ok)throw Error("Notion HTTP "+r.status);
     const x=await r.json();if(!Array.isArray(x.results))throw Error("Réponse Notion invalide");
     blocks.push(...x.results);
@@ -180,14 +183,27 @@ function dialoguePickupProof(proof){
   const council=u.pathname.replace(/^\/p\//,'/').replace(/\/$/,'');
   return ['app.notion.com','www.notion.so','notion.so'].includes(u.hostname)&&council==='/433c3da5045b814aa705e7ecd2851999'&&/^#[0-9a-f]{32}$/i.test(u.hash)?valid:null;
 }
-export function requestRegister(blocks,projects,test=false){
+function councilPickupIndex(blocks){
+  const found=new Map();
+  for(const block of blocks){
+    if(block.type!=="paragraph")continue;
+    const note=parse(blockText(block),"DIALOGUE-PICKUP-V1 | ");
+    const at=iso(block.created_time);
+    if(!note||!PICKUP_REF.test(note.ref??"")||!UUID.test(block.id??"")||!at)continue;
+    if(found.has(note.ref)){found.set(note.ref,null);continue;}
+    found.set(note.ref,{id:note.requestId,owner:note.owner,stage:note.stage??null,at,
+      proof:"https://app.notion.com/p/"+COUNCIL_PAGE.replaceAll("-","")+"#"+block.id.replaceAll("-","")});
+  }
+  return found;
+}
+export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unresolved=null}={}){
   const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[], requestSteps=[], pickupNotes=[];
   for(const block of blocks){
     if(block.type!=="paragraph")continue;
     const line=blockText(block);
     const step=parse(line,"PROJECT-REQUEST-STEP-V1 | ");
     if(step&&REQ_KEY.test(step.requestId)&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
-      if(step.stepId==='PRISE-EN-CHARGE'){pickupNotes.push({id:step.requestId,owner:step.owner,status:step.status,stage:step.stage||null,at:iso(block.created_time),proof:dialoguePickupProof(step.proof)});continue;}
+      if(step.stepId==='PRISE-EN-CHARGE'){pickupNotes.push({id:step.requestId,owner:step.owner,status:step.status,stage:step.stage||null,at:iso(block.created_time),proof:step.proofRef===undefined?dialoguePickupProof(step.proof):null,ref:typeof step.proofRef==="string"&&PICKUP_REF.test(step.proofRef)?step.proofRef:null});continue;}
       requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:step.status,owner:step.owner,activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
       continue;
     }
@@ -230,8 +246,17 @@ export function requestRegister(blocks,projects,test=false){
     d.steps=[...stepsByRequest.get(id)?.values()||[]].sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));requestDisplay(d);
     if(d.dialogueReceipt){
       const n=pickups.get(id+":"+String(d.dialogueStage));
-      d.dialoguePickup=n?.status==="Vérifié"&&n.owner===d.owner&&["Axicron","Onicron"].includes(n.owner)&&n.at&&n.proof
-        ?{state:"recorded",owner:n.owner,at:n.at,proof:n.proof}:{state:"received"};
+      d.dialoguePickup={state:"received"};
+      if(n?.status==="Vérifié"&&n.owner===d.owner&&["Axicron","Onicron"].includes(n.owner)&&n.at){
+        if(n.ref){
+          unresolved?.add(n.ref);
+          const match=proofs.get(n.ref);
+          if(match?.id===id&&match.owner===n.owner&&match.stage===n.stage&&match.at<=n.at)
+            d.dialoguePickup={state:"recorded",owner:n.owner,at:match.at,proof:match.proof};
+        }else if(n.proof){
+          d.dialoguePickup={state:"recorded",owner:n.owner,at:n.at,proof:n.proof};
+        }
+      }
       delete d.dialogueReceipt;delete d.dialogueStage;
     }
   }
@@ -428,9 +453,16 @@ export async function projectsRoute(request,env,reply){
     if(method==="GET"){
       const x=await scan(headers);
       const projects=projectRecords(x.blocks,env.JONAXI_TEST_MODE==="true");
-      const modules=requestRegister(x.blocks,projects,env.JONAXI_TEST_MODE==="true");
-      if(new URL(request.url).searchParams.get("view")==="count")
-        return reply({active:1+projects.filter(project=>!project.parentModule&&project.status!=="Terminé").length,partial:x.partial});
+      const test=env.JONAXI_TEST_MODE==="true", count=new URL(request.url).searchParams.get("view")==="count";
+      const pendingProofs=new Set();
+      let modules=requestRegister(x.blocks,projects,test,{unresolved:count?null:pendingProofs});
+      if(count)return reply({active:1+projects.filter(project=>!project.parentModule&&project.status!=="Terminé").length,partial:x.partial});
+      if(!x.partial&&pendingProofs.size){
+        try{
+          const council=await scan(headers,COUNCIL_API,AbortSignal.timeout(2500));
+          if(!council.partial)modules=requestRegister(x.blocks,projects,test,{proofs:councilPickupIndex(council.blocks)});
+        }catch{/* No source confirmation: keep the receipt, never attest a pickup. */}
+      }
       return reply({projects,modules,partial:x.partial});
     }
     if(new URL(request.url).origin!==request.headers.get("Origin")||request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")return reply({error:"Requête interdite"},403);
