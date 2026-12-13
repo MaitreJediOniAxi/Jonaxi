@@ -145,7 +145,7 @@ export function requestRegister(blocks,projects,test=false){
     if(!sources.length)continue;
     revisions.push({id:x.id,title:field(x.title,160),module,projectId,
       status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",level:PRIORITIES.has(x.level)?x.level:null,
-      reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:activeWork(x.activity,iso(block.created_time)),next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
+      message:typeof x.message==="string"?x.message.slice(0,1500):null,reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:activeWork(x.activity,iso(block.created_time)),next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
   }
   for(const x of revisions.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
     const keys=x.sources.map(source=>source.channel+":"+source.ref);
@@ -198,6 +198,44 @@ async function newProject(input,headers){
   if(!created)return [{error:"Écriture non confirmée. Réessaie sans modifier la demande."},502];
   return [{project:created},201];
 }
+
+const normalize=s=>s.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+export function dialogueDestination(message,projects){
+  const words=" "+normalize(message)+" ";
+  const named=projects.filter(p=>p.category!=="JONAXI"&&p.status!=="Terminé"&&normalize(p.title).length>=4&&words.includes(" "+normalize(p.title)+" "));
+  if(named.length===1)return {projectId:named[0].id,label:named[0].title};
+  const known={architecture:/\b(architecture|version|fusion)\b/,actions:/\b(actions|brouillon|piece jointe)\b/,projets:/\b(projets|bouton projet)\b/,dialogue:/\bdialogue\b/,veilles:/\b(veille|veilles)\b/,messagerie:/\bmessagerie\b/,agenda:/\bagenda\b/,resume:/\b(resume|briefing)\b/,conseil:/\bconseil jedi\b/};
+  const hits=Object.entries(known).filter(([,re])=>re.test(words)).map(([m])=>m);
+  const module=named.length||!/\bjonaxi\b/.test(words)?"dialogue":hits.length>1?"architecture":hits[0]||"dialogue";
+  return {module,label:module==="dialogue"?"JONAXI → Dialogue (à trier)":"JONAXI → "+MODULES.find(m=>m[0]===module)[1]};
+}
+async function ingestDialogue(x,headers){
+  if(!x||typeof x.message!=="string"||!x.message.trim()||x.message.length>1500)return [{error:"Écris une demande de 1 à 1 500 caractères."},400];
+  const message=x.message;
+  const bytes=new TextEncoder().encode("test-v1:"+message.trim());
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  const id="dlg-"+Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("").slice(0,40);
+  if(pending.has(id)||pending.size>=20)return [{error:"Enregistrement déjà en cours. Réessaie avec le même texte."},409];
+  pending.set(id,true);
+  try{
+    const c=await scan(headers);
+    if(c.partial)return [{error:"Liste incomplète. Rien n’a été enregistré."},503];
+    const projects=projectRecords(c.blocks,true),dest=dialogueDestination(message,projects);
+    const old=c.blocks.map(b=>parse(blockText(b),"PROJECT-REQUEST-V1 | ")).filter(y=>y?.id===id&&y.stage==="test").at(-1);
+    const {label,...target}=dest;
+    if(old){
+      const name=old.projectId?projects.find(x=>x.id===old.projectId)?.title:MODULES.find(m=>m[0]===old.module)?.[1];
+      return [{id,label:name||label,module:old.module||null,projectId:old.projectId||null,replayed:true},200];
+    }
+    const record={id,...target,title:message.trim().split(/\s+/).slice(0,12).join(" ").slice(0,100),message,status:"À évaluer",
+        owner:"À attribuer",next:"Demande reçue ; prise en charge non confirmée.",sources:[{channel:"JONAXI",ref:id}],stage:"test"};
+    const r=await fetch(API,{method:"PATCH",headers,body:JSON.stringify({children:[{object:"block",type:"paragraph",paragraph:{rich_text:notionText("PROJECT-REQUEST-V1 | "+JSON.stringify(record))}}]})});
+    if(!r.ok)return [{error:"Enregistrement non confirmé. Tu peux réessayer avec le même texte."},502];
+    const out=await r.json();
+    if(!out.results?.some(b=>parse(blockText(b),"PROJECT-REQUEST-V1 | ")?.id===id))return [{error:"Enregistrement non confirmé. Réessaie avec le même texte."},502];
+    return [{id,label,module:record.module||null,projectId:record.projectId||null,replayed:false},201];
+  }finally{pending.delete(id);}
+}
 export async function projectsRoute(request,env,reply){
   const method=request.method;
   if(method!=="GET"&&method!=="POST")return reply({error:"Méthode interdite"},405);
@@ -221,6 +259,11 @@ export async function projectsRoute(request,env,reply){
     for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>16000){await reader.cancel();return reply({error:"Demande trop longue"},413)}raw+=decoder.decode(value,{stream:true});}
     raw+=decoder.decode();
     let x;try{x=JSON.parse(raw)}catch{return reply({error:"Demande invalide"},400)}
+    if(new URL(request.url).searchParams.get("view")==="dialogue"){
+      if(env.JONAXI_TEST_MODE!=="true")return reply({error:"Le parcours est disponible seulement en TEST."},403);
+      const [data,code]=await ingestDialogue(x,headers);
+      return reply(data,code);
+    }
     if(!x||!UUID.test(x.id)||!CATEGORIES.has(x.category)||!field(x.title,110)||!field(x.need,3000)||x.title.trim().length>110||x.need.trim().length>3000)return reply({error:"Renseigne un titre, un type et un besoin (3 000 caractères maximum)."},400);
     const input={id:x.id.toLowerCase(),title:x.title.trim(),category:x.category,need:x.need.trim()};
     if(pending.has(input.id))return reply({error:"Enregistrement en cours. Tu peux réessayer dans un instant."},409);
