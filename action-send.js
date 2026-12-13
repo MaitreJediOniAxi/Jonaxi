@@ -75,6 +75,7 @@ export async function actionSendRoute(request,env,reply){
     if(text!==x.expected||!["À valider","Approuvé"].includes(parts[3]))return reply({error:"Action modifiée ou déjà traitée"},409);
     const draft=await draftFromCard(parts,headers),plan=sendPlanFromCard(parts);
     if(!draft||draft.revision!==x.revision||!plan||plan.folder!==x.folder)return reply({error:"Le texte, les destinataires ou le classement ont changé. Rouvre la fiche."},409);
+    if(parts[3]==="Approuvé"&&!parts.includes("Révision de brouillon relue : "+draft.revision))return reply({error:"Le texte a changé depuis sa validation. Relis le brouillon."},409);
     job=await makeJobId(x.id,x.revision);
     if(pending.has(job))return reply({error:"Autorisation en cours d’enregistrement"},409);
     pending.add(job);

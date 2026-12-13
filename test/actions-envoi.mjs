@@ -69,4 +69,52 @@ assert.equal(writes,1);
 const html=await (await call('/cockpit?fresh=1')).text();
 for(const [,body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(body);
 for(const label of ['Simuler l’envoi et le classement','Confirmer la simulation','marque-le lu','Aucun envoi ni changement dans iCloud'])assert.ok(html.includes(label),label);
+// Exercise the exact iPhone sequence reported by the owner: approve text, then open send.
+const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes('function draftReviewCard('));
+const startUi=script.indexOf('function draftReviewCard('),endUi=script.indexOf('function openModule(',startUi);
+const buildCard=script.slice(startUi,endUi);
+class Elem {
+  constructor(tag){this.tag=tag;this.children=[];this.textContent='';this.isConnected=true;this.disabled=false;this.events={};}
+  append(...els){for(const x of els){x.parent=this;this.children.push(x)}}
+  replaceChildren(...els){for(const x of this.children)x.parent=null;this.children=[];this.append(...els)}
+  remove(){if(this.parent){this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null}}
+  addEventListener(name,fn){this.events[name]=fn}
+  setAttribute(){}
+  focus(){}
+  descendants(){return this.children.flatMap(x=>[x,...x.descendants()])}
+  querySelectorAll(tag){return this.descendants().filter(x=>x.tag===tag)}
+  querySelector(){return null}
+  async click(){if(!this.disabled&&this.onclick)return this.onclick()}
+}
+async function uiCase({sim,decision,fail=false}){
+  const before=sim?draftFixtureAction:'ACT-DRAFT-X | Axicron | Relire | À valider | Brouillon privé';
+  const after=before.replace('À valider','Approuvé')+' | Révision signée';
+  const reads=[];
+  const opts={document:{createElement:t=>new Elem(t),createTextNode:t=>Object.assign(new Elem('#text'),{textContent:t})},actionWho:()=>new Elem('p'),refreshActionCount:()=>{},encodeURIComponent,fetch:async(url,request)=>{
+    if(url.startsWith('/api/action-drafts'))return Response.json({draft,sendPlan:{available:true,simulation:sim,folder:'Immobilier',markRead:true}});
+    reads.push([url,JSON.parse(request.body)]);
+    if(url==='/api/modules/actions')return fail?Response.json({error:'Erreur simulée'},{status:502}):Response.json({ok:true,...(sim?{}:{actionText:after})});
+    if(url==='/api/action-send')return Response.json({ok:true,simulation:sim,sent:false});
+    throw Error('Route imprévue');
+  }};
+  const fn=vm.runInNewContext(buildCard+';draftReviewCard',opts),item={id:sim?'simulation-draft':'12345678-1234-1234-1234-123456789abc',text:before};
+  const card=fn(item,before.split(' | '));card.open=true;await card.events.toggle();
+  const button=n=>card.querySelectorAll('button').find(x=>x.textContent===n);
+  const label=sim?'Simuler l’envoi et le classement':'Valider et envoyer';
+  assert.ok(button(label));assert.equal(button(label).disabled,false);
+  await button(decision==='approve'?'Valider le texte':'Refuser').click();
+  await button(decision==='approve'?'Valider ce texte':'Refuser ce brouillon').click();
+  if(decision==='refuse'&&!fail){assert.equal(button(label),undefined);return;}
+  assert.equal(button(label).disabled,false,'L’envoi reste accessible après validation ou échec');
+  if(fail)return;
+  await button(label).click();
+  await button(sim?'Confirmer la simulation':'Confirmer l’envoi et le classement').click();
+  assert.equal(reads[1][0],'/api/action-send');
+  assert.equal(reads[1][1].expected,sim?before:after);
+  assert.equal(reads[1][1].markRead,true);
+}
+await uiCase({sim:true,decision:'approve'});
+await uiCase({sim:false,decision:'approve'});
+await uiCase({sim:true,decision:'refuse'});
+await uiCase({sim:true,decision:'approve',fail:true});
 console.log('Actions envoi/classement/lu : simulation sans effet, refus hors session et signature testés.');
