@@ -13,4 +13,10 @@ assert.equal((await count([approved,active,legacy],async()=>({available:true,job
 assert.equal((await count([approved],async()=>{throw Error('offline');})).partial,true);
 assert.match(script,/\['À valider','Approuvé'\]\.includes\(parts\[3\]\)/);
 assert.match(script,/Pièce jointe : /);
+const from=script.indexOf('function archiveCompletedAction'),to=script.indexOf('function draftReviewCard',from);
+let updates=0;const archive=vm.runInNewContext(script.slice(from,to)+';archiveCompletedAction',{refreshActionCount:()=>updates++});
+const card={open:true,parentElement:{}},status={textContent:''},history={append(node){node.parentElement=this}};
+archive(card,history,status);assert.equal(card.open,false);assert.equal(card.parentElement,history);assert.match(status.textContent,/Historique/);assert.equal(updates,1);
+archive(card,history,status);assert.equal(updates,1);
+assert.ok(script.includes("if(state==='verified')"));
 console.log('Pastille : brouillon relu compte jusqu’à l’autorisation ; aucun faux zéro si le relais ne répond pas.');
