@@ -106,15 +106,17 @@ async function uiCase({sim,decision,fail=false,changeFolder=false}){
   const button=n=>card.querySelectorAll('button').find(x=>x.textContent===n||x['aria-label']===n);
   const label=sim?'Simuler l’envoi et le classement':'Valider et envoyer';
   assert.ok(button(label));assert.equal(button(label).disabled,false);
-  const reviewLabel=decision==='approve'?'Valider le texte':'Refuser';
+  assert.equal(button('Refuser'),undefined);
+  const reviewLabel=decision==='approve'?'Valider le texte':'Demander une modification';
   await button(reviewLabel).click();
   assert.ok(card.querySelectorAll('dialog').length);
   await button('Annuler').click();
   assert.equal(card.querySelectorAll('dialog').length,0);
   assert.equal(reads.length,0);
   await button(reviewLabel).click();
-  await button(decision==='approve'?'Valider ce texte':'Refuser ce brouillon').click();
-  if(decision==='refuse'&&!fail){assert.equal(button(label),undefined);return;}
+  if(decision==='modify')card.querySelectorAll('textarea')[0].value='Préciser le délai';
+  await button(decision==='approve'?'Valider ce texte':'Envoyer la demande de modification').click();
+  if(decision==='modify'&&!fail){assert.equal(button(label),undefined);assert.equal(reads[0][1].status,'À revoir');assert.equal(reads[0][1].proposal,'Préciser le délai');assert.equal(reads.length,1);return;}
   assert.equal(button(label).disabled,false,'L’envoi reste accessible après validation ou échec');
   if(fail)return;
   if(changeFolder){const picker=card.querySelectorAll('select')[0];assert.ok(picker);picker.value='alternative';picker.onchange();}
@@ -133,6 +135,6 @@ async function uiCase({sim,decision,fail=false,changeFolder=false}){
 }
 await uiCase({sim:true,decision:'approve',changeFolder:true});
 await uiCase({sim:false,decision:'approve'});
-await uiCase({sim:true,decision:'refuse'});
+await uiCase({sim:true,decision:'modify'});
 await uiCase({sim:true,decision:'approve',fail:true});
 console.log('Actions envoi/classement/lu : simulation sans effet, refus hors session et signature testés.');
