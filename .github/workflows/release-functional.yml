@@ -86,3 +86,15 @@ jobs:
         run: node test/actions-draft.mjs
       - name: Exercise project intake and tracking
         run: node test/projets.mjs
+
+      - name: Qualify the combined release on synthetic data
+        run: |
+          node test/prod-dialogue-ui.mjs
+          node test/candidate-dialogue-ui.mjs
+          node test/candidate-dialogue-concurrency.mjs
+          node test/candidate-dialogue-pickup.mjs
+          node test/cockpit-refresh-clock.mjs
+          node test/candidate-mail-file-association.mjs
+          node test/candidate-mail-file-binding-writer.mjs
+          node test/candidate-prod-relay-fixture.mjs
+          node test/projets-fiches-demandes.mjs

@@ -19,5 +19,5 @@ assert.ok(area.children.some(x=>x.textContent==='Étapes de la demande'));
 assert.equal(area.children.find(x=>x.tag==='ol').children[0].children[0].tag,'details');
 const selector=decode("const root=scope.id==='workspace:jonaxi';","}const log=document.createElement('div');"),helper=decode('function actionExecutor(', 'function actionWho(');
 const x={items:['ACT-A | Axi | oui | À valider | d | Demande-ID : test-request | Exécutant : Damien','ACT-B | Axi | non | À valider | d | Demande-ID : test-request | Exécutant : Onicron','ACT-C | Axi | non | À valider | d | Demande-ID : different | Exécutant : Damien'].map(text=>({text}))};
-vm.runInNewContext(helper+selector,{scope,x});assert.equal(x.items.length,1);assert.ok(x.items[0].text.startsWith('ACT-A '));
+vm.runInNewContext(helper+"const exact=scope.id.startsWith('action:');"+selector,{scope,x});assert.equal(x.items.length,1);assert.ok(x.items[0].text.startsWith('ACT-A '));
 console.log('Fiche uniforme : étapes, raccourci haut, retour ciblé, lien exact vers la décision Damien.');
