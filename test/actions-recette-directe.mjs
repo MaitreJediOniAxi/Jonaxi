@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+const w=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8');
+const x=w.indexOf('function isSingleRecipeTest('),y=w.indexOf('function actionWho(',x);
+const f=vm.runInNewContext(JSON.parse('"'+w.slice(x,y)+'"')+';isSingleRecipeTest');
+for(const k of ['PROJETS','ACTIONS','VEILLES','DIALOGUE','ARCHITECTURE'])assert.equal(f('ACT-RECETTE-JONAXI-20261213-'+k),true);
+for(const k of ['ACT-MAIL-X','ACT-RECETTE-JONAXI-20261213','ACT-RECETTE-JONAXI-20261213-PROJETS-OTHER','ACT-DRAFT-X'])assert.equal(f(k),false);
+assert.ok(w.includes("simpleApproval=status==='Approuvé'&&isSingleRecipeTest(parts[0])"));
+assert.ok(w.includes("if(!simpleApproval&&!confirm("));
+assert.ok(w.includes("!confirm('Valider les 5 tests ?"));
+assert.ok(!w.includes('applyRecipeTestLocally'));
+console.log('Recette : appui unique pour les cinq fiches de test explicitement nommées ; aucune simulation déployée.');

@@ -130,10 +130,16 @@ export function projectRecords(blocks,test=false){
   return [...projects.values()].sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||"")||a.id.localeCompare(b.id));
 }
 export function requestRegister(blocks,projects,test=false){
-  const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[];
+  const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[], requestSteps=[];
   for(const block of blocks){
     if(block.type!=="paragraph")continue;
-    const x=parse(blockText(block),"PROJECT-REQUEST-V1 | ");
+    const line=blockText(block);
+    const step=parse(line,"PROJECT-REQUEST-STEP-V1 | ");
+    if(step&&REQ_KEY.test(step.requestId)&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
+      requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:step.status,owner:step.owner,detail:field(step.detail,450),proof:projectLink(step.proof),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
+      continue;
+    }
+    const x=parse(line,"PROJECT-REQUEST-V1 | ");
     if(!x||!REQ_KEY.test(x.id)||!field(x.title,160)||!INTAKE_STATES.has(x.status)||x.stage&&!(x.stage==="test"&&test))continue;
     const module=MODULE_IDS.has(x.module)?x.module:null;
     const projectId=typeof x.projectId==="string"&&knownProjects.has(x.projectId.toLowerCase())?x.projectId.toLowerCase():null;
@@ -145,7 +151,7 @@ export function requestRegister(blocks,projects,test=false){
     if(!sources.length)continue;
     revisions.push({id:x.id,title:field(x.title,160),module,projectId,
       status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",level:PRIORITIES.has(x.level)?x.level:null,
-      reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:activeWork(x.activity,iso(block.created_time)),next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
+      message:typeof x.message==="string"?x.message.slice(0,1500):null,goal:field(x.goal,500),deliverable:field(x.deliverable,500),reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:activeWork(x.activity,iso(block.created_time)),next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
   }
   for(const x of revisions.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
     const keys=x.sources.map(source=>source.channel+":"+source.ref);
@@ -158,6 +164,13 @@ export function requestRegister(blocks,projects,test=false){
     for(const key of all.keys())seen.set(key,id);
     demands.set(id,{...current,sources:[...all.values()]});
   }
+  const stepsByRequest=new Map();
+  for(const s of requestSteps.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
+    if(!demands.has(s.requestId))continue;
+    if(!stepsByRequest.has(s.requestId))stepsByRequest.set(s.requestId,new Map());
+    stepsByRequest.get(s.requestId).set(s.stepId,s);
+  }
+  for(const [id,d] of demands)d.steps=[...stepsByRequest.get(id)?.values()||[]].sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));
   const byPriority={P1:0,P2:1,P3:3};
   const all=[...demands.values()].sort((a,b)=>(byPriority[a.level]??2)-(byPriority[b.level]??2)||(a.at||"").localeCompare(b.at||"")||a.id.localeCompare(b.id));
   const moduleProjects=MODULES.map(([id,title])=>({id,title,requests:all.filter(d=>d.module===id)}));
