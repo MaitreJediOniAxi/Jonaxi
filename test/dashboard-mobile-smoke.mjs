@@ -10,7 +10,7 @@ const view=progressDashboard(scope,[{scopeRevision:scope.revision,taskId:'dialog
 });
 const trail=progressHistory([view,{...view,asOf:'2026-12-14T21:00:00.000Z'}]);
 const css=await fs.readFile(new URL('../dashboard-view.css',import.meta.url),'utf8');
-const js=(await fs.readFile(new URL('../dashboard-view.js',import.meta.url),'utf8')).replace('export function render','function render');
+const js=(await fs.readFile(new URL('../dashboard-view.js',import.meta.url),'utf8')).replaceAll('export function ','function ');
 const app=`${js}\nlet panel=document.querySelector('#pilotage');document.querySelector('#dashboard-toggle').addEventListener('click',e=>{panel.hidden=!panel.hidden;e.currentTarget.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden&&!panel.children.length)renderProgressDashboard(panel,${JSON.stringify(view)},${JSON.stringify(trail)},{test:true});});`;
 const browser=await chromium.launch({...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),headless:true,args:['--no-sandbox']});
 try{for(const width of [320,375,390,430]){
