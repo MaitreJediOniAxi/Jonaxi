@@ -225,6 +225,22 @@ export function dialogueDestination(message,projects){
   const value=MODULES.find(m=>m[0]===module)[1];
   return {module,label:module==="dialogue"?"JONAXI → Dialogue (à trier)":"JONAXI → "+value,reason:module==="dialogue"?"Le dossier reste à confirmer ; le texte sera conservé.":hits.length>1?"Demande touchant plusieurs modules JONAXI.":"Repère explicite dans ton texte."};
 }
+// Propose only explicit, top-level lists whose independent destinations are clear.
+// A preview is advisory. Keep the submitted wording and never act on it here.
+export function dialogueSubjectPreview(message,projects){
+  const destination=dialogueDestination(message,projects);
+  const lines=message.split(/\r\n|\n|\r/).filter(line=>line.trim());
+  const listItem=/^(?:[-*•]|\d{1,2}[.)])\s+(\S.*)$/u;
+  const items=lines.map(line=>listItem.exec(line)?.[1]);
+  // One goal across modules, ordinary prose, or a list of substeps must not be split.
+  if(items.filter(Boolean).length<2)return {mode:"single",destination};
+  if(items.length>6||items.some(item=>!item))return {mode:"review",destination};
+  const proposed=items.map(text=>({text,destination:dialogueDestination(text,projects)}));
+  const keys=proposed.map(({destination:d})=>d.projectId?"project:"+d.projectId:
+    d.module&&d.module!=="dialogue"&&d.module!=="architecture"?"module:"+d.module:null);
+  if(keys.some(key=>!key)||new Set(keys).size!==keys.length)return {mode:"review",destination};
+  return {mode:"split-proposed",destination,proposed};
+}
 async function ingestDialogue(x,headers,test){
   if(!x||typeof x.message!=="string"||!x.message.trim()||x.message.length>1500)return [{error:"Écris une demande de 1 à 1 500 caractères."},400];
   const message=x.message;
@@ -279,7 +295,12 @@ export async function projectsRoute(request,env,reply){
     if(dialogueView==="dialogue-route"){
       if(!x||typeof x.message!=="string"||!x.message.trim()||x.message.length>1500)return reply({error:"Écris une demande de 1 à 1 500 caractères."},400);
       const data=await scan(headers);if(data.partial)return reply({error:"Liste incomplète. Aucun enregistrement effectué."},503);
-      return reply({destination:dialogueDestination(x.message,projectRecords(data.blocks,env.JONAXI_TEST_MODE==='true')),saved:false});
+      const inTest=env.JONAXI_TEST_MODE==='true', projects=projectRecords(data.blocks,inTest);
+      if(inTest&&x.previewSubjects===true){
+        const {destination,...subjects}=dialogueSubjectPreview(x.message,projects);
+        return reply({destination,subjects,saved:false});
+      }
+      return reply({destination:dialogueDestination(x.message,projects),saved:false});
     }
     if(dialogueView==="dialogue"){
       const [data,code]=await ingestDialogue(x,headers,env.JONAXI_TEST_MODE==='true');
