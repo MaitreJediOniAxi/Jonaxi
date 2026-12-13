@@ -30,7 +30,12 @@ export function relayPlan(parts){
   let c=[];const raw=one("Classements possibles : ");if(raw){try{c=JSON.parse(raw);}catch{return null;}}
   if(!Array.isArray(c)||c.length>8||c.some(x=>!OPAQUE.test(x?.id||"")||!labelOk(x?.label)))return null;
   const options=[{id:dest,label:folder}];for(const x of c)if(!options.some(y=>y.id===x.id||y.label===x.label))options.push({id:x.id,label:x.label});
-  return {source,mailId,options};
+  const requirements=parts.filter(s=>s.startsWith("Pièce obligatoire : "));
+  if(requirements.length>1||requirements.length===1&&requirements[0]!=="Pièce obligatoire : photo")return null;
+  return {source,mailId,options,requiresPhoto:requirements.length===1};
+}
+export function attachmentSatisfiesPlan(plan,attachment){
+  return !plan.requiresPhoto||!!attachment&&["image/jpeg","image/png"].includes(attachment.mime);
 }
 async function load(id,env){
   const headers={Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"};
@@ -80,7 +85,7 @@ export async function prodRelayRoute(r,env,reply,session){
       if(!UUID.test(get||""))return reply({error:"Identifiant invalide"},400);
       const data=await load(get,env);if(!data)return reply({available:false});
       const job=await hash(get+"|"+data.draft.revision), saved=await state(job);
-      return reply({available:true,options:data.plan.options,markRead:true,...(saved?{job,state:saved.state}:{})});
+      return reply({available:true,options:data.plan.options,requiresPhoto:data.plan.requiresPhoto,markRead:true,...(saved?{job,state:saved.state}:{})});
     }
     if(op==="confirm"){
       if(!input||!["destination,expected,id,intent,revision","attachment,destination,expected,id,intent,revision"].includes(Object.keys(input).sort().join(","))||input.intent!=="send-and-file-read"||!UUID.test(input.id||"")||!HEX.test(input.revision||"")||!OPAQUE.test(input.destination||""))return reply({error:"Confirmation précise requise"},400);
@@ -89,6 +94,7 @@ export async function prodRelayRoute(r,env,reply,session){
       if(!verified||!chosen||verified.card!==input.expected||verified.draft.revision!==input.revision)return reply({error:"La fiche a changé. Rouvre-la avant de confirmer."},409);
       const attachment=input.attachment===undefined?null:await checkAttachment(input.attachment);
       if(input.attachment!==undefined&&!attachment)return reply({error:"Pièce invalide, modifiée ou trop volumineuse (1 Mo maximum)."},400);
+      if(!attachmentSatisfiesPlan(verified.plan,attachment))return reply({error:"Ajoute la photo JPEG ou PNG avant de confirmer l’envoi."},400);
       const id=await hash(input.id+"|"+input.revision), sourceHash=await hash(verified.plan.mailId.toLowerCase());
       const plan={action:input.id,revision:input.revision,cardHash:await hash(verified.card),destination:chosen.id,label:chosen.label,attachment};
       await db.prepare("INSERT INTO jonaxi_mail_relay_v1 (id,source_hash,private_plan,state,queued_at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING").bind(id,sourceHash,JSON.stringify(plan),"queued",now).run();
@@ -99,7 +105,7 @@ export async function prodRelayRoute(r,env,reply,session){
       const row=await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='claimed' WHERE id=(SELECT id FROM jonaxi_mail_relay_v1 WHERE state='queued' ORDER BY queued_at LIMIT 1) AND state='queued' RETURNING id, private_plan, queued_at").first();
       if(!row)return reply({state:"empty"},409);
       const plan=JSON.parse(row.private_plan),data=await load(plan.action,env);
-      if(!data||await hash(data.card)!==plan.cardHash||data.draft.revision!==plan.revision||!data.plan.options.some(x=>x.id===plan.destination&&x.label===plan.label)){
+      if(!data||await hash(data.card)!==plan.cardHash||data.draft.revision!==plan.revision||!attachmentSatisfiesPlan(data.plan,plan.attachment)||!data.plan.options.some(x=>x.id===plan.destination&&x.label===plan.label)){
         await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='stale', private_plan=NULL WHERE id=? AND state='claimed'").bind(row.id).run();
         return reply({state:"stale"},409);
       }
