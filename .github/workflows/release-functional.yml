@@ -32,17 +32,12 @@ jobs:
           assert.equal((await call('/session')).status,200);
           assert.equal((await call('/session','GET',false)).status,401);
           const src=fs.readFileSync('worker.js','utf8');
-          const routes=['/api/council','/api/modules/resume','/api/modules/messagerie','/api/modules/actions','/api/modules/agenda'];
-          // Existing production gaps, outside this isolated mail release; track explicitly.
-          for(const path of ['/api/modules/projets']){
-            assert.equal((await call(path)).status,404,path+' baseline gap');
-            console.log('Known production gap, not qualified:',path);
-          }
+          const routes=['/api/council','/api/modules/resume','/api/modules/messagerie','/api/modules/actions','/api/modules/agenda','/api/modules/projets'];
           for(const path of routes){
             const r=await call(path);
             assert.equal(r.status,200,path);
             const data=await r.json();
-            if(path==='/api/modules/resume')assert.deepEqual(data.items,[]);else assert.equal(data.items[0].text,'Test fixture',path);
+            if(path==='/api/modules/resume')assert.deepEqual(data.items,[]);else if(path==='/api/modules/projets')assert.deepEqual(data.projects,[]);else assert.equal(data.items[0].text,'Test fixture',path);
             assert.equal((await call(path,'GET',false)).status,401,path);
             assert.equal((await call(path,'DELETE')).status,405,path);
           }
@@ -89,3 +84,5 @@ jobs:
         run: node test/veilles.mjs
       - name: Exercise draft review without sending
         run: node test/actions-draft.mjs
+      - name: Exercise project intake and tracking
+        run: node test/projets.mjs

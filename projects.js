@@ -1,0 +1,138 @@
+const PROJECT_PAGE = "433c3da5-045b-81d4-987b-f6f24177101a";
+const API = "https://api.notion.com/v1/blocks/" + PROJECT_PAGE + "/children";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CATEGORIES = new Set(["JONAXI","Maison et plans","NSG","Autre"]);
+const STATES = new Set(["À prendre en charge","En cours","À vérifier","Terminé","En pause"]);
+const STEP_STATES = new Set(["À faire","En cours","À vérifier","Vérifié","Bloqué"]);
+const OWNERS = new Set(["Axicron","Onicron","Damien","À attribuer"]);
+const pending = new Map();
+
+function field(x,max){return typeof x==="string"?x.trim().slice(0,max):"";}
+function iso(date){return typeof date==="string"&&date.length<=35&&Number.isFinite(Date.parse(date))?new Date(date).toISOString():null;}
+function blockText(block){
+  const r=block[block.type]?.rich_text;
+  return Array.isArray(r)?r.map(x=>typeof x.plain_text==="string"?x.plain_text:(typeof x.text?.content==="string"?x.text.content:"")).join(""):"";
+}
+function parse(line,prefix){
+  if(!line.startsWith(prefix)||line.length>9000)return;
+  try {const x=JSON.parse(line.slice(prefix.length));if(x&&typeof x==="object"&&!Array.isArray(x))return x;} catch {}
+}
+export function projectLink(raw){
+  if(typeof raw!=="string"||raw.length>1000)return null;
+  try {
+    const u=new URL(raw);
+    if(u.protocol!=="https:"||u.username||u.password||u.port)return null;
+    const h=u.hostname,p=u.pathname;
+    if((h==="app.notion.com"||h==="www.notion.so"||h==="notion.so")&&/^\/(?:p\/)?[A-Za-z0-9/_%-]*[0-9a-f]{32}\/?$/i.test(p))return u.href;
+    if((h==="www.icloud.com"||h==="icloud.com")&&p.startsWith("/iclouddrive/"))return u.href;
+    if(h==="chatgpt.com"&&/^\/(?:c|library|s)\/[A-Za-z0-9/_-]+$/.test(p)&&!p.startsWith("/s/"))return u.href;
+    if(h==="github.com"&&/^\/MaitreJediOniAxi\/Jonaxi\/(?:blob|pull|commit)\/[A-Za-z0-9/_%.~-]+$/i.test(p))return u.href;
+  }catch{}
+  return null;
+}
+async function scan(headers){
+  const blocks=[],seen=new Set();let cursor=null;
+  for(let page=0;page<10;page++){
+    const u=new URL(API);u.searchParams.set("page_size","100");if(cursor)u.searchParams.set("start_cursor",cursor);
+    const r=await fetch(u,{headers});
+    if(!r.ok)throw Error("Notion HTTP "+r.status);
+    const x=await r.json();if(!Array.isArray(x.results))throw Error("Réponse Notion invalide");
+    blocks.push(...x.results);
+    if(!x.has_more)return {blocks,partial:false};
+    cursor=x.next_cursor;
+    if(typeof cursor!=="string"||!cursor||seen.has(cursor))throw Error("Pagination Notion invalide");
+    seen.add(cursor);
+  }
+  return {blocks,partial:true};
+}
+export function projectRecords(blocks){
+  const projects=new Map(),notes=[],docs=[],briefs=[],steps=[];
+  for(const block of blocks){
+    if(block.type!=="paragraph")continue;
+    const line=blockText(block);
+    const x=parse(line,"PROJECT-V1 | ");
+    if(x&&UUID.test(x.id)&&CATEGORIES.has(x.category)&&field(x.title,110)&&field(x.need,3000)){
+      const id=x.id.toLowerCase();
+      if(!projects.has(id))projects.set(id,{id,title:field(x.title,110),category:x.category,need:field(x.need,3000),createdAt:iso(x.createdAt)||iso(block.created_time),status:"À prendre en charge",progress:"",brief:null,steps:[],documents:[],updatedAt:iso(x.createdAt)||iso(block.created_time)});
+      continue;
+    }
+    const u=parse(line,"PROJECT-UPDATE-V1 | ");
+    if(u&&UUID.test(u.projectId)&&STATES.has(u.status))notes.push({...u,at:iso(block.created_time)});
+    const brief=parse(line,"PROJECT-BRIEF-V1 | ");
+    if(brief&&UUID.test(brief.projectId)&&field(brief.goal,900)){
+      briefs.push({projectId:brief.projectId,goal:field(brief.goal,900),constraints:field(brief.constraints,900),deliverables:field(brief.deliverables,900),acceptance:field(brief.acceptance,900),at:iso(block.created_time)});
+    }
+    const step=parse(line,"PROJECT-STEP-V1 | ");
+    if(step&&UUID.test(step.projectId)&&typeof step.stepId==="string"&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)){
+      steps.push({projectId:step.projectId,stepId:step.stepId,title:field(step.title,140),owner:step.owner,status:step.status,detail:field(step.detail,450),proof:projectLink(step.proof),order:Number.isInteger(step.order)&&step.order>=1&&step.order<=99?step.order:99,at:iso(block.created_time)});
+    }
+    const f=parse(line,"PROJECT-DOCUMENT-V1 | ");
+    if(f&&UUID.test(f.projectId)&&field(f.title,140)&&projectLink(f.url))docs.push({projectId:f.projectId, title:field(f.title,140),url:projectLink(f.url),version:field(f.version,30),at:iso(block.created_time)});
+  }
+  notes.sort((a,b)=>(a.at||"").localeCompare(b.at||""));
+  for(const u of notes){const p=projects.get(u.projectId.toLowerCase());if(p){p.status=u.status;p.progress=field(u.progress,1200);p.updatedAt=u.at||p.updatedAt;}}
+  const byTime=(a,b)=>(a.at||"").localeCompare(b.at||"");
+  for(const item of briefs.sort(byTime)){
+    const p=projects.get(item.projectId.toLowerCase());
+    if(p){const {projectId,...brief}=item;p.brief=brief;if(item.at&&(!p.updatedAt||item.at>p.updatedAt))p.updatedAt=item.at;}
+  }
+  for(const item of steps.sort(byTime)){
+    const p=projects.get(item.projectId.toLowerCase());
+    if(p){const {projectId,...step}=item;const i=p.steps.findIndex(x=>x.stepId===step.stepId);if(i<0)p.steps.push(step);else p.steps[i]=step;if(item.at&&(!p.updatedAt||item.at>p.updatedAt))p.updatedAt=item.at;}
+  }
+  for (const p of projects.values())p.steps.sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));
+  docs.sort((a,b)=>(b.at||"").localeCompare(a.at||""));
+  for(const f of docs){const p=projects.get(f.projectId.toLowerCase());if(p&&!p.documents.some(d=>d.url===f.url&&d.version===f.version)){const {projectId,...doc}=f;p.documents.push(doc);}}
+  return [...projects.values()].sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||"")||a.id.localeCompare(b.id));
+}
+function notionText(s){
+  const out=[];let chunk="";
+  for(const c of s){if(chunk.length+c.length>1800){out.push({type:"text",text:{content:chunk}});chunk="";}chunk+=c;}
+  if(chunk)out.push({type:"text",text:{content:chunk}});
+  return out;
+}
+async function newProject(input,headers){
+  const existing=await scan(headers);
+  if(existing.partial)return [{error:"Liste incomplète. Aucun enregistrement effectué."},503];
+  const found=projectRecords(existing.blocks).find(p=>p.id===input.id);
+  if(found){
+    if(found.title!==input.title||found.category!==input.category||found.need!==input.need)return [{error:"Cette référence est déjà utilisée par un autre projet."},409];
+    return [{project:found,replayed:true},200];
+  }
+  const createdAt=new Date().toISOString();
+  const record={...input,createdAt};
+  const item={object:"block",type:"paragraph",paragraph:{rich_text:notionText("PROJECT-V1 | "+JSON.stringify(record))}};
+  const r=await fetch(API,{method:"PATCH",headers,body:JSON.stringify({children:[item]})});
+  if(!r.ok)return [{error:"Enregistrement Notion indisponible (HTTP "+r.status+")."},502];
+  const response=await r.json();
+  const created=projectRecords(Array.isArray(response.results)?response.results:[]).find(p=>p.id===input.id);
+  if(!created)return [{error:"Écriture non confirmée. Réessaie sans modifier la demande."},502];
+  return [{project:created},201];
+}
+export async function projectsRoute(request,env,reply){
+  const method=request.method;
+  if(method!=="GET"&&method!=="POST")return reply({error:"Méthode interdite"},405);
+  const apiKey=typeof env.NOTION_TOKEN==="string"?env.NOTION_TOKEN.trim():"";
+  if(!apiKey)return reply({error:"Connexion Notion absente"},503);
+  const headers={Authorization:"Bearer "+apiKey,"Notion-Version":"2022-06-28","Content-Type":"application/json"};
+  try{
+    if(method==="GET"){
+      const x=await scan(headers);
+      return reply({projects:projectRecords(x.blocks),partial:x.partial});
+    }
+    if(new URL(request.url).origin!==request.headers.get("Origin")||request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")return reply({error:"Requête interdite"},403);
+    const reader=request.body?.getReader();
+    if(!reader)return reply({error:"Demande vide"},400);
+    let bytes=0,raw="";
+    const decoder=new TextDecoder();
+    for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>16000){await reader.cancel();return reply({error:"Demande trop longue"},413)}raw+=decoder.decode(value,{stream:true});}
+    raw+=decoder.decode();
+    let x;try{x=JSON.parse(raw)}catch{return reply({error:"Demande invalide"},400)}
+    if(!x||!UUID.test(x.id)||!CATEGORIES.has(x.category)||!field(x.title,110)||!field(x.need,3000)||x.title.trim().length>110||x.need.trim().length>3000)return reply({error:"Renseigne un titre, un type et un besoin (3 000 caractères maximum)."},400);
+    const input={id:x.id.toLowerCase(),title:x.title.trim(),category:x.category,need:x.need.trim()};
+    if(pending.has(input.id))return reply({error:"Enregistrement en cours. Tu peux réessayer dans un instant."},409);
+    if(pending.size>=20)return reply({error:"Service occupé. Réessaie dans un instant."},503);
+    pending.set(input.id,true);
+    try{const [data,code]=await newProject(input,headers);return reply(data,code);}finally{pending.delete(input.id);}
+  }catch{return reply({error:"Lecture ou enregistrement Projets indisponible."},502);}
+}
