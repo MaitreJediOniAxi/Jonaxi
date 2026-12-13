@@ -54,7 +54,7 @@ assert.equal((await call()).status,502);
 const cockpit=await call('/cockpit?fresh=1');
 assert.equal(cockpit.status,200);
 const html=await cockpit.text();
-assert.match(html,/>V1\.49\.13<small/);
+assert.match(html,/>V1\.49\.15<small/);
 const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
 assert.ok(scripts.length);
 for(const script of scripts)new vm.Script(script);
