@@ -18,7 +18,8 @@ assert.deepEqual(splitMailFollowup(data,[id]).followup.map(x=>x[2]),["Consigne t
 const src=fs.readFileSync(new URL("../worker.js",import.meta.url),"utf8");
 const extract=(start,finish)=>JSON.parse('"'+src.slice(src.indexOf(start),src.indexOf(finish,src.indexOf(start)))+'"');
 const code=extract("document.getElementById('mailToday').onclick","document.getElementById('nextToday').onclick");
-const daily=extract("async function loadMailQueues(){","async function loadVeilles()");
+const daily=extract("function splitMailFollowup(","async function loadVeilles()");
+assert.equal(daily.slice(0,daily.indexOf("async function loadMailQueues(){")).trim(),splitMailFollowup.toString(),"copie navigateur et module identiques");
 class E {
   constructor(tag){this.tagName=tag;this.children=[];this.style={};this.dataset={};this.textContent="";this.isConnected=true;}
   append(...x){for(const e of x){e.parent=this;this.children.push(e)}}
