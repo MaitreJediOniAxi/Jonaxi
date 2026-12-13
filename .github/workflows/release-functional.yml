@@ -34,7 +34,7 @@ jobs:
           const src=fs.readFileSync('worker.js','utf8');
           const routes=['/api/council','/api/modules/resume','/api/modules/messagerie','/api/modules/actions','/api/modules/agenda'];
           // Existing production gaps, outside this isolated mail release; track explicitly.
-          for(const path of ['/api/modules/projets','/api/modules/veilles']){
+          for(const path of ['/api/modules/projets']){
             assert.equal((await call(path)).status,404,path+' baseline gap');
             console.log('Known production gap, not qualified:',path);
           }
@@ -85,3 +85,5 @@ jobs:
           assert.equal(writes,3);
           console.log('Authenticated simulated module and action decision tests passed:',routes);
           JS
+      - name: Qualify authenticated Veilles display
+        run: node test/veilles.mjs
