@@ -60,13 +60,14 @@ export default {
       if(request.method!=="GET") return reply({error:"Méthode interdite"},405);
       if(!env.NOTION_TOKEN) return reply({error:"Connexion Notion absente"},503);
       try {
-        const items=[];let cursor="";let pages=0;
+        const items=[];let cursor="";let pages=0;let marker=null;
         do {
           const u=await fetch("https://api.notion.com/v1/blocks/433c3da5-045b-8104-99a5-cec249b32ddd/children?page_size=100"+(cursor?"&start_cursor="+encodeURIComponent(cursor):""),{headers:{Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"}});
           if(!u.ok)return reply({error:"Notion HTTP "+u.status},502);
-          const x=await u.json();for(const b of x.results||[]){const t=(b[b.type]?.rich_text||[]).map(v=>v.plain_text||"").join("");if(t)items.push({type:b.type,text:t});if(["pdf","file"].includes(b.type)&&b[b.type]?.type==="file"){const marker=items.slice(-3).reverse().find(q=>q.text.startsWith("MAIL-ATTACHMENT | "));if(marker){const parts=marker.text.split(" | ");if(parts.length===3)items.push({type:"attachment",text:"MAIL-FILE | "+parts[1]+" | "+parts[2],blockId:b.id});}}}cursor=x.has_more?x.next_cursor:"";
-        pages++;}while(cursor&&pages<5);
-        return reply({items,partial:!!cursor,source:"Notion — synthèse, pas iCloud en direct"});
+          const x=await u.json();for(const b of x.results||[]){const t=(b[b.type]?.rich_text||[]).map(v=>v.plain_text||"").join("");if(t)items.push({type:b.type,text:t});if(t.startsWith("MAIL-ATTACHMENT | ")){const parts=t.split(" | ");marker=parts.length===3?{id:parts[1],name:parts[2],legacy:false}:null;}else if(marker&&!marker.legacy&&t.startsWith("file-upload://")){marker.legacy=true;}else if(marker&&["pdf","file"].includes(b.type)&&b[b.type]?.type==="file"){items.push({type:"attachment",text:"MAIL-FILE | "+marker.id+" | "+marker.name,blockId:b.id});marker=null;}else{marker=null;}}cursor=x.has_more?x.next_cursor:"";
+        pages++;}while(cursor&&pages<30);
+        if(cursor)return reply({error:"Index messagerie incomplet"},503);
+        return reply({items,partial:false,source:"Notion — synthèse, pas iCloud en direct"});
       }catch{return reply({error:"Lecture indisponible"},502);}
     }
 if (Object.hasOwn({"/api/modules/actions":"433c3da5-045b-8141-9889-cc9b4aa87084","/api/modules/agenda":"433c3da5-045b-8125-bb17-ee942e7ae6f8"},url.pathname)) {
