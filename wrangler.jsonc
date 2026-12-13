@@ -13,7 +13,10 @@
     "binding": "AI"
   },
   "vars": {
-    "JARVIS_FREE_ENABLED": "true"
+    "JARVIS_FREE_ENABLED": "true",
+    "JONAXI_ENABLE_PROD_RELAY": "true",
+    "JONAXI_RELAY_AGENT_SHA256": "bfc8bec84f07c6db0734bcb53d4a2fbc8b9e01ea03419a2a4947a2606a776d8d",
+    "JONAXI_RELAY_CANARY_KEY_SHA256": "2904f728d2281d6f15205a119c93dc1f9b82b373b42e055d5d5eb9b4367efbf7"
   },
   "keep_vars": true
 }

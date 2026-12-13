@@ -1,0 +1,85 @@
+import {draftFromCard} from "./action-drafts.js";
+const PROD="https://jonaxi-api.damiendethoor.workers.dev";
+const ACTIONS="433c3da5-045b-8141-9889-cc9b4aa87084";
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, HEX=/^[0-9a-f]{64}$/;
+const OPAQUE=/^[a-zA-Z0-9_-]{18,500}$/;
+const TB="CREATE TABLE IF NOT EXISTS jonaxi_mail_relay_v1 (id TEXT PRIMARY KEY, source_hash TEXT UNIQUE NOT NULL, private_plan TEXT, state TEXT NOT NULL, queued_at INTEGER NOT NULL)";
+const enc=new TextEncoder();
+const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(s))),v=>v.toString(16).padStart(2,"0")).join("");
+function timedEqual(a,b){if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
+export function relayReady(env){return env.JONAXI_ENABLE_PROD_RELAY==="true"&&env.JONAXI_TEST_MODE!=="true"&&HEX.test(env.JONAXI_RELAY_AGENT_SHA256||"")&&!!env.NOTION_TOKEN&&!!env.AUTH_DB;}
+const labelOk=s=>typeof s==="string"&&s===s.trim()&&s.length>0&&s.length<=150&&!/[\r\n]/.test(s)&&!s.includes(" | ");
+export function relayPlan(parts){
+  const one=k=>{const x=parts.filter(s=>s.startsWith(k));return x.length===1?x[0].slice(k.length):null;};
+  const source=one("Original iCloud : "),mailId=one("Message-ID original : "),dest=one("Dossier iCloud : "),folder=one("Dossier affiché : ");
+  if(!OPAQUE.test(source||"")||!OPAQUE.test(dest||"")||!labelOk(folder)||!/^<[^<>\s]{1,250}>$/.test(mailId||""))return null;
+  let c=[];const raw=one("Classements possibles : ");if(raw){try{c=JSON.parse(raw);}catch{return null;}}
+  if(!Array.isArray(c)||c.length>8||c.some(x=>!OPAQUE.test(x?.id||"")||!labelOk(x?.label)))return null;
+  const options=[{id:dest,label:folder}];for(const x of c)if(!options.some(y=>y.id===x.id||y.label===x.label))options.push({id:x.id,label:x.label});
+  return {source,mailId,options};
+}
+async function load(id,env){
+  const headers={Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"};
+  const r=await fetch("https://api.notion.com/v1/blocks/"+id,{headers});
+  if(!r.ok)return null;
+  const b=await r.json();if(b.type!=="paragraph"||b.parent?.page_id!==ACTIONS||b.archived||b.in_trash)return null;
+  const card=(b.paragraph?.rich_text||[]).map(t=>t.plain_text||"").join(""),parts=card.split(" | ");
+  if(!["À valider","Approuvé"].includes(parts[3]))return null;
+  const plan=relayPlan(parts),draft=plan?await draftFromCard(parts,headers):null;
+  if(!draft||draft.to.length!==1)return null;
+  if(env.JONAXI_RELAY_CANARY_KEY_SHA256&&(!HEX.test(env.JONAXI_RELAY_CANARY_KEY_SHA256)||!timedEqual(await hash(parts[0]),env.JONAXI_RELAY_CANARY_KEY_SHA256)))return null;
+  if(parts[3]==="Approuvé"&&!parts.includes("Révision de brouillon relue : "+draft.revision))return null;
+  return {card,plan,draft};
+}
+async function requestJson(r){const bytes=await r.text();if(bytes.length>8000)return null;try{const x=JSON.parse(bytes);return x&&typeof x==="object"&&!Array.isArray(x)?x:null;}catch{return null;}}
+async function agentAuth(r,env){const s=(r.headers.get("Authorization")||"").replace(/^Bearer /,"");return HEX.test(s)&&timedEqual(await hash(s),env.JONAXI_RELAY_AGENT_SHA256);}
+const safePhases=["verified","sent-unfiled","uncertain","rejected","stale"];
+export async function prodRelayRoute(r,env,reply,session){
+  const u=new URL(r.url),op=u.pathname.split("/").at(-1);
+  if(u.origin!==PROD||!relayReady(env))return reply({error:"Relais iCloud non activé."},404);
+  const agent=["claim","finish"].includes(op);
+  if(agent?!(await agentAuth(r,env)):!session)return reply({error:"Accès non autorisé"},401);
+  if((["plan","status"].includes(op)&&r.method!=="GET")||(["confirm","claim","finish"].includes(op)&&r.method!=="POST"))return reply({error:"Méthode interdite"},405);
+  if(op==="confirm"&&(r.headers.get("Origin")!==PROD||!r.headers.get("Content-Type")?.startsWith("application/json")))return reply({error:"Confirmation interdite"},403);
+  const get=u.searchParams.get("id"),input=["confirm","finish"].includes(op)?await requestJson(r):null;
+  try{
+    const db=env.AUTH_DB;await db.prepare(TB).run();const now=Date.now();
+    const stale=now-20*60*1000;
+    await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='stale', private_plan=NULL WHERE state='queued' AND queued_at < ?").bind(stale).run();
+    const state=async id=>await db.prepare("SELECT state FROM jonaxi_mail_relay_v1 WHERE id=?").bind(id).first();
+    if(op==="status"){if(!HEX.test(get||""))return reply({error:"Identifiant invalide"},400);return reply({state:(await state(get))?.state||"ready"});}
+    if(op==="plan"){
+      if(!UUID.test(get||""))return reply({error:"Identifiant invalide"},400);
+      const data=await load(get,env);if(!data)return reply({available:false});
+      const job=await hash(get+"|"+data.draft.revision), saved=await state(job);
+      return reply({available:true,options:data.plan.options,markRead:true,...(saved?{job,state:saved.state}:{})});
+    }
+    if(op==="confirm"){
+      if(!input||Object.keys(input).sort().join(",")!=="destination,expected,id,intent,revision"||input.intent!=="send-and-file-read"||!UUID.test(input.id||"")||!HEX.test(input.revision||"")||!OPAQUE.test(input.destination||""))return reply({error:"Confirmation précise requise"},400);
+      const verified=await load(input.id,env);
+      const chosen=verified?.plan.options.find(x=>x.id===input.destination);
+      if(!verified||!chosen||verified.card!==input.expected||verified.draft.revision!==input.revision)return reply({error:"La fiche a changé. Rouvre-la avant de confirmer."},409);
+      const id=await hash(input.id+"|"+input.revision), sourceHash=await hash(verified.plan.mailId.toLowerCase());
+      const plan={action:input.id,revision:input.revision,cardHash:await hash(verified.card),destination:chosen.id,label:chosen.label};
+      await db.prepare("INSERT INTO jonaxi_mail_relay_v1 (id,source_hash,private_plan,state,queued_at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING").bind(id,sourceHash,JSON.stringify(plan),"queued",now).run();
+      const saved=await state(id);if(!saved)return reply({error:"Un envoi a déjà été approuvé pour ce mail source."},409);
+      return reply({job:id,state:saved.state});
+    }
+    if(op==="claim"){
+      const row=await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='claimed' WHERE id=(SELECT id FROM jonaxi_mail_relay_v1 WHERE state='queued' ORDER BY queued_at LIMIT 1) AND state='queued' RETURNING id, private_plan, queued_at").first();
+      if(!row)return reply({state:"empty"},409);
+      const plan=JSON.parse(row.private_plan),data=await load(plan.action,env);
+      if(!data||await hash(data.card)!==plan.cardHash||data.draft.revision!==plan.revision||!data.plan.options.some(x=>x.id===plan.destination&&x.label===plan.label)){
+        await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state='stale', private_plan=NULL WHERE id=? AND state='claimed'").bind(row.id).run();
+        return reply({state:"stale"},409);
+      }
+      return reply({job:row.id,state:"claimed",queuedAt:row.queued_at,draft:data.draft,source:data.plan.source,sourceMessageId:data.plan.mailId,destination:plan.destination,label:plan.label,markRead:true});
+    }
+    if(op==="finish"){
+      if(!input||Object.keys(input).length!==2||!HEX.test(input.job||"")||!safePhases.includes(input.state))return reply({error:"Résultat invalide"},400);
+      const row=await db.prepare("UPDATE jonaxi_mail_relay_v1 SET state=?, private_plan=NULL WHERE id=? AND state='claimed' RETURNING state").bind(input.state,input.job).first();
+      return row?reply(row):reply({error:"Essai déjà finalisé ou introuvable"},409);
+    }
+    return reply({error:"Route introuvable"},404);
+  }catch{return reply({error:"Relais indisponible ; ne pas relancer un envoi incertain."},503);}
+}
