@@ -23,7 +23,7 @@ jobs:
           const s=fs.readFileSync('worker.js','utf8');
           const scripts=[...s.matchAll(/<script>([\s\S]*?)<\/script>/g)];
           if(!scripts.length) throw Error('Scripts cockpit introuvables');
-          for(const [,body] of scripts) new vm.Script(body.replace(/\\"/g,'"'));
+          for(const [,body] of scripts) new vm.Script(JSON.parse('"'+body+'"'));
           for(const route of ['/api/council','/api/jarvis/chat']) {
             const i=s.indexOf('if (url.pathname === "'+route+'")');
             if(i<0 || !s.slice(i,i+300).includes('validSession')) throw Error('Protection absente: '+route);

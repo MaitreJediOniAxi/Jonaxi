@@ -38,7 +38,7 @@ jobs:
             const r=await call(path);
             assert.equal(r.status,200,path);
             const data=await r.json();
-            if(path==='/api/modules/resume')assert.deepEqual(data.items,[]);else assert.equal(data.items[0].text,'Test fixture',path);
+            if(path==='/api/modules/resume'||path==='/api/modules/veilles')assert.deepEqual(data.items,[]);else if(path==='/api/modules/projets')assert.deepEqual(data.projects,[]);else assert.equal(data.items[0].text,'Test fixture',path);
             assert.equal((await call(path,'GET',false)).status,401,path);
             assert.equal((await call(path,'DELETE')).status,405,path);
           }
@@ -81,3 +81,5 @@ jobs:
           assert.equal(writes,3);
           console.log('Authenticated simulated module and action decision tests passed:',routes);
           JS
+      - name: Exercise project intake and document links
+        run: node test/projets.mjs
