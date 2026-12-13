@@ -7,6 +7,16 @@ const STEP_STATES = new Set(["À faire","En cours","À vérifier","Vérifié","B
 const OWNERS = new Set(["Axicron","Onicron","Damien","À attribuer"]);
 const pending = new Map();
 const PRIORITIES = new Set(["P1","P2","P3"]);
+const MODULES=[
+  ["architecture","Architecture JONAXI"],["actions","Actions"],["projets","Projets"],
+  ["dialogue","Dialogue"],["messagerie","Messagerie"],["agenda","Agenda"],["veilles","Veilles"],
+  ["resume","Résumé"],["challenge","Challenge"],["conseil","Conseil Jedi"]
+];
+const MODULE_IDS=new Set(MODULES.map(x=>x[0]));
+const SOURCES=new Set(["JONAXI","Axicron","Onicron"]);
+const INTAKE_STATES=new Set(["À évaluer","Planifiée","En cours","En attente","À valider","Vérifiée","Clôturée"]);
+const REQ_KEY=/^[a-z0-9][a-z0-9-]{0,69}$/;
+
 
 function field(x,max){return typeof x==="string"?x.trim().slice(0,max):"";}
 function iso(date){return typeof date==="string"&&date.length<=35&&Number.isFinite(Date.parse(date))?new Date(date).toISOString():null;}
@@ -102,6 +112,42 @@ export function projectRecords(blocks){
   for(const f of docs){const p=projects.get(f.projectId.toLowerCase());if(p&&!p.documents.some(d=>d.url===f.url&&d.version===f.version)){const {projectId,...doc}=f;p.documents.push(doc);}}
   return [...projects.values()].sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||"")||a.id.localeCompare(b.id));
 }
+export function requestRegister(blocks,projects,test=false){
+  const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[];
+  for(const block of blocks){
+    if(block.type!=="paragraph")continue;
+    const x=parse(blockText(block),"PROJECT-REQUEST-V1 | ");
+    if(!x||!REQ_KEY.test(x.id)||!field(x.title,160)||!INTAKE_STATES.has(x.status))continue;
+    const module=MODULE_IDS.has(x.module)?x.module:null;
+    const projectId=typeof x.projectId==="string"&&knownProjects.has(x.projectId.toLowerCase())?x.projectId.toLowerCase():null;
+    if(Boolean(module)===Boolean(projectId))continue;
+    const sources=(Array.isArray(x.sources)?x.sources:[]).slice(0,12).flatMap(source=>{
+      if(!source||!SOURCES.has(source.channel)||!field(source.ref,180))return [];
+      return [{channel:source.channel,ref:field(source.ref,180),url:projectLink(source.url)}];
+    });
+    if(!sources.length)continue;
+    revisions.push({id:x.id,title:field(x.title,160),module,projectId,
+      status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",level:PRIORITIES.has(x.level)?x.level:null,
+      reason:field(x.reason,300),next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
+  }
+  for(const x of revisions.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
+    const keys=x.sources.map(source=>source.channel+":"+source.ref);
+    const matches=new Set([demands.has(x.id)?x.id:null,...keys.map(key=>seen.get(key))].filter(Boolean));
+    if(matches.size>1)continue; // Do not merge two existing requests automatically.
+    const id=[...matches][0]||x.id, previous=demands.get(id);
+    // Different IDs with the same source confirm a duplicate, not a status change.
+    const current=previous&&id!==x.id?previous:{...x,id};
+    const all=new Map([...previous?.sources||[],...x.sources].map(source=>[source.channel+":"+source.ref,source]));
+    for(const key of all.keys())seen.set(key,id);
+    demands.set(id,{...current,sources:[...all.values()]});
+  }
+  const byPriority={P1:0,P2:1,P3:3};
+  const all=[...demands.values()].sort((a,b)=>(byPriority[a.level]??2)-(byPriority[b.level]??2)||(a.at||"").localeCompare(b.at||"")||a.id.localeCompare(b.id));
+  const moduleProjects=MODULES.map(([id,title])=>({id,title,requests:all.filter(d=>d.module===id)}));
+  for(const p of projects)p.requests=all.filter(d=>d.projectId===p.id);
+  if(test)moduleProjects[0].example={id:"recette-rattachement",title:"Recette fictive : relier une action à un projet",status:"À valider",owner:"Axicron",level:"P1",reason:"Vérifie une dépendance entre deux modules.",next:"Un seul besoin de recette, signalé depuis deux canaux.",sources:[{channel:"JONAXI",ref:"recette-jonaxi"},{channel:"Onicron",ref:"recette-oni"}]};
+  return moduleProjects;
+}
 function notionText(s){
   const out=[];let chunk="";
   for(const c of s){if(chunk.length+c.length>1800){out.push({type:"text",text:{content:chunk}});chunk="";}chunk+=c;}
@@ -138,7 +184,8 @@ export async function projectsRoute(request,env,reply){
       const projects=projectRecords(x.blocks);
       if(new URL(request.url).searchParams.get("view")==="count")
         return reply({active:projects.filter(project=>project.status!=="Terminé").length,partial:x.partial});
-      return reply({projects,partial:x.partial});
+      const modules=requestRegister(x.blocks,projects,env.JONAXI_TEST_MODE==="true");
+      return reply({projects,modules,partial:x.partial});
     }
     if(new URL(request.url).origin!==request.headers.get("Origin")||request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")return reply({error:"Requête interdite"},403);
     const reader=request.body?.getReader();
