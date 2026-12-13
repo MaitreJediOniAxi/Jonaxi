@@ -75,4 +75,19 @@ assert.ok(scripts.length);for(const [,body] of scripts)new vm.Script(body);
 for(const label of ['Nouveau projet','Relire ma demande','Enregistrer le projet','Écris ou dicte ton idée','Nom du projet (facultatif)','Fiche préparée','Suivi du développement','Voir le Conseil Jedi','Documents à vérifier','Voir les actions de ce projet','Retour au projet et aux documents','Demander une modification'])
 assert.ok(html.includes(label),label);
 assert.ok(html.includes("if(name.slice(split+1)==='Projets'){loadProjects();return}"));
+const cockpitScript=scripts.map(x=>x[1]).find(x=>x.includes('function progressInfo'));
+const start=cockpitScript.indexOf('function progressInfo'),end=cockpitScript.indexOf('function showProgress');
+const progress=vm.runInNewContext(cockpitScript.slice(start,end)+';progressInfo');
+assert.equal(progress({steps:[]}).total,0);
+assert.equal(progress({steps:[{status:'Vérifié'},{status:'En cours'},{status:'À faire'},{status:'À vérifier'},{status:'Bloqué'}]}).label,'1 étape vérifiée sur 5');
+assert.equal(progress({steps:[{status:'À vérifier'}]}).verified,0);
+assert.ok(cockpitScript.includes("bar.setAttribute('aria-label'"));
+const splitterStart=cockpitScript.indexOf('function splitProjects'),splitterEnd=cockpitScript.indexOf('function showList');
+const split=vm.runInNewContext(cockpitScript.slice(splitterStart,splitterEnd)+';splitProjects');
+const groups=split([{status:'En cours'},{status:'Terminé'},{status:'À vérifier'}]);
+assert.equal(groups.active.length,2);
+assert.equal(groups.closed.length,1);
+assert.ok(cockpitScript.includes("make('details');closed.className"));
+assert.ok(cockpitScript.includes("progressLine.className='proj-row-progress'"));
+
 console.log('Projets : session, confirmation avant enregistrement, validation serveur, retry, pagination, suivi, documents et cockpit validés sur données simulées.');
