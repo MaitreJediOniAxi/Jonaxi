@@ -260,6 +260,25 @@ export function dialogueDestination(message,projects){
   const value=MODULES.find(m=>m[0]===module)[1];
   return {module,label:module==="dialogue"?"JONAXI → Dialogue (à trier)":"JONAXI → "+value,reason:module==="dialogue"?"Le dossier reste à confirmer ; le texte sera conservé.":hits.length>1?"Demande touchant plusieurs modules JONAXI.":"Repère explicite dans ton texte."};
 }
+// Accept a complete, explicitly numbered sequence quoted by dictation or copy/paste.
+function quotedDialogueItems(message){
+  const opener=/«\s*([1-6])[.)]\s+([^«»]+?)\s*»\s*/uy;
+  const separator=/(?:(?:[,;]\s*(?:puis\b\s*)?)|puis\b\s*|\bet\s+)/iuy;
+  const input=message.trim(), items=[];
+  let at=0;
+  while(at<input.length&&items.length<6){
+    opener.lastIndex=at;
+    const match=opener.exec(input);
+    if(!match||Number(match[1])!==items.length+1||!match[2].trim())return null;
+    items.push(match[2].trim());
+    at=opener.lastIndex;
+    if(at===input.length)return items.length>=2?items:null;
+    separator.lastIndex=at;
+    if(!separator.exec(input)||separator.lastIndex===input.length)return null;
+    at=separator.lastIndex;
+  }
+  return null;
+}
 // Propose only explicit, top-level lists whose independent destinations are clear.
 // A preview is advisory. Keep the submitted wording and never act on it here.
 export function dialogueSubjectPreview(message,projects){
@@ -270,7 +289,7 @@ export function dialogueSubjectPreview(message,projects){
     if(inline.length>=2&&inline.every((line,index)=>Number(/^(\d+)[.)]/u.exec(line)?.[1])===index+1))lines=inline;
   }
   const listItem=/^(?:[-*•]|\d{1,2}[.)])\s+(\S.*)$/u;
-  const items=lines.map(line=>listItem.exec(line)?.[1]);
+  const items=quotedDialogueItems(message)??lines.map(line=>listItem.exec(line)?.[1]);
   // One goal across modules, ordinary prose, or a list of substeps must not be split.
   if(items.filter(Boolean).length<2)return {mode:"single",destination};
   if(items.length>6||items.some(item=>!item))return {mode:"review",destination};
