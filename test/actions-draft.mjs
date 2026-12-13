@@ -53,5 +53,17 @@ assert.equal(calls.filter(x=>x==='PATCH').length,1);
 assert.equal((await decide(req,{settings:real})).status,409);
 const html=await (await call('/cockpit?fresh=1')).text();
 for(const [,body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(body);
+const dashboard=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes('function actionExecutor'));
+const first=dashboard.indexOf('function actionExecutor'),last=dashboard.indexOf('function actionWho',first);
+const executor=vm.runInNewContext(dashboard.slice(first,last)+';actionExecutor');
+const parts=['ACT-EXEMPLE','Axicron','Sujet','À valider'];
+assert.equal(executor(parts).name,'À attribuer');
+assert.equal(executor([...parts,'Exécutant : Damien']).group,'damien');
+assert.equal(executor([...parts,'Exécutant : Oni']).name,'Onicron');
+assert.equal(executor([...parts,'Exécutant : Agent : Nova']).group,'other');
+assert.equal(executor([...parts,'Exécutant : Axi','Exécutant : Oni']).group,'unassigned');
+assert.ok(dashboard.includes('Décision attendue : Damien'));
+assert.ok(dashboard.includes('Filtrer par responsable'));
+
 for(const label of ['Relire le brouillon fictif','Valider le texte','Demander une modification','Aucun mail envoyé.'])assert.ok(html.includes(label));
 console.log('Actions brouillon : lecture protégée, simulation sans écriture ni envoi, révision exacte et décision séparée validées.');
