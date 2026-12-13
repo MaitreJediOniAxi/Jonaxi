@@ -10,10 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Confirm live integration build
+      - name: Confirm live Veilles build and protected route
         run: |
           for i in $(seq 1 12); do
-            if curl -fsS --max-time 10 https://jonaxi-test.damiendethoor.workers.dev/health/integration | jq -e '.build == "integration-modules-01"'; then
+            if curl -fsS --max-time 10 https://jonaxi-test.damiendethoor.workers.dev/health/version | jq -e '.veilles == "reports-01"' >/dev/null &&
+               [ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' https://jonaxi-test.damiendethoor.workers.dev/api/modules/veilles)" = 401 ]; then
               exit 0
             fi
             sleep 10
