@@ -35,6 +35,13 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
     attach(overview,'p',catalog.matchedRequests+' demandes liées aux domaines correspondants ('+catalog.mappedDomains+'/'+catalog.domainCount+' domaines reliés au registre). Ce n’est ni le périmètre validé ni le taux d’avancement.');
     attach(overview,'p',catalog.unmappedModuleRequests+' demandes restent dans des modules sans correspondance exacte ; '+catalog.separateProjectRequests+' sont rattachées à un projet distinct. Elles ne sont pas redistribuées.');
   }
+  const scopeProposal=opts.scopeProposal;
+  const proposals=new Map((scopeProposal?.domains??[]).map(x=>[x.domainId,x]));
+  if(scopeProposal){
+    const summary=attach(shell,'p','Périmètre proposé : '+proposals.size+' domaines. Aucun poids approuvé.');
+    summary.className='pilotage-baseline';
+    if(scopeProposal.pendingReview)attach(shell,'p',scopeProposal.pendingReview+' propositions de secours restent à confronter à la relecture d’Oni.');
+  }
   const estimate=new Map((view.baseline?.domains??[]).map(x=>[x.id,x.estimate]));
   for(const d of view.domains){
     const section=attach(shell,'details');
@@ -54,6 +61,15 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
         const a=anchor(doc,check.proof);if(a)row.append(a);
       }
       attach(section,'p','Recette iPhone : '+opts.pilot.recipeStatus+'. Ce lot n’est pas clôturé.');
+    }
+    const proposed=proposals.get(d.id);
+    if(proposed){
+      const draft=attach(section,'details');
+      attach(draft,'summary','Livrable et test proposés');
+      attach(draft,'p','Livrable : '+proposed.lot);
+      attach(draft,'p','Test de réussite : '+proposed.criterion);
+      attach(draft,'p','Limite : '+proposed.reserve);
+      if(proposed.origin==='axi-proposition-de-secours')attach(draft,'small','Proposition de secours · relecture en attente.');
     }
     if(!opts.referenceOnly)bar(section,d.title,d.percent);
     if(!d.defined){attach(section,'p','Étapes pas encore définies.');continue;}
@@ -110,5 +126,5 @@ export function dashboardBrowserScript(){
     "const ratio="+ratio.toString()+";\n"+
     "const observationTime=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'});\n"+anchor.toString()+"\n"+renderProgressDashboard.toString()+"\n"+
     "const root=document.querySelector('#pilotage');\n"+
-    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(data=>renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly,pilot:data.pilot,observations:data.observations,catalog:data.catalog})).catch(()=>{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';});";
+    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(data=>renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly,pilot:data.pilot,observations:data.observations,catalog:data.catalog,scopeProposal:data.scopeProposal})).catch(()=>{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';});";
 }

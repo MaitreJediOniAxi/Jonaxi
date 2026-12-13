@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 const {chromium,devices}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 import {dialoguePilotEvidence,dialogueObservationHistory} from '../dashboard-pilot-evidence.js';
+import draft from '../dashboard-scope-proposal-data.js';
+import {dashboardScopeProposal} from '../dashboard-scope-proposal.js';
 import {progressDashboard,progressHistory} from '../dashboard-progress.js';
 const at='2026-12-13T21:15:00.000Z', scope={revision:'demonstration',domains:Array.from({length:24},(_,i)=>({
  id:'d-'+i,title:i===0?'Dialogue':i===1?'Finances et documents administratifs':'Domaine '+i,owner:'Axicron',weight:1,tasks:i===0?[{id:'dialogue-test',title:'Relier la preuve',weight:1}]:[]
@@ -43,7 +45,8 @@ try{for(const width of [320,375,390,430]){
  const reference=progressDashboard(referenceScope,[],{asOf:at,baseline:{at,scopeRevision:scope.revision,values:referenceScope.domains.map((d,i)=>({domainId:d.id,percent:i===0?48:0}))}});
  const observations=dialogueObservationHistory('2026-12-13T22:45:00.000Z');
  const catalog={byDomain:{dialogue:1},matchedRequests:1,mappedDomains:1,domainCount:24,unmappedModuleRequests:1,separateProjectRequests:1};
- await page.evaluate(({pilot,reference,observations,catalog})=>renderProgressDashboard(document.querySelector('#pilotage'),reference,[],{test:true,referenceOnly:true,pilot,observations,catalog}),{pilot,reference,observations,catalog});
+ const scopeProposal=dashboardScopeProposal(draft.domains.map(r=>[r.domainId,r.domainId,0]));
+ await page.evaluate(({pilot,reference,observations,catalog,scopeProposal})=>renderProgressDashboard(document.querySelector('#pilotage'),reference,[],{test:true,referenceOnly:true,pilot,observations,catalog,scopeProposal}),{pilot,reference,observations,catalog,scopeProposal});
  await page.locator('#pilotage').evaluate(el=>{el.hidden=false;});
  await page.getByText('Dialogue · estimation 48 %',{exact:true}).click();
  assert.equal(await page.getByRole('link',{name:'Voir la preuve'}).count(),3);
@@ -51,6 +54,10 @@ try{for(const width of [320,375,390,430]){
  assert.equal(await page.getByText('Avancement global vérifié : non calculé. Un lot pilote ne mesure pas tout JONAXI.',{exact:true}).isVisible(),true);
  assert.equal(await page.locator('progress').count(),0);
  assert.equal(await page.getByText('1 demande repérée dans Projets.',{exact:true}).isVisible(),true);
+ assert.equal(await page.getByText('Périmètre proposé : 24 domaines. Aucun poids approuvé.',{exact:true}).isVisible(),true);
+ await page.getByText('Livrable et test proposés',{exact:true}).click();
+ assert.equal(await page.getByText(/^Livrable : Déposer une demande/).isVisible(),true);
+ assert.equal(await page.getByText(/^Test de réussite : Saisie originale/).isVisible(),true);
  await page.getByText('Demandes repérées dans Projets',{exact:true}).click();
  assert.equal(await page.getByText(/Ce n’est ni le périmètre validé ni le taux d’avancement/).isVisible(),true);
  await page.getByText('Historique',{exact:true}).click();

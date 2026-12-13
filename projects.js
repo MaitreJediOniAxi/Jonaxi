@@ -205,6 +205,11 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
     const estimate=test?parse(line,"PROJECT-REQUEST-ESTIMATE-V1 | "):null;
     if(estimate&&estimate.stage==="test"&&REQ_KEY.test(estimate.requestId??"")&&estimate.owner==="Axicron"){
       const recorded=iso(block.created_time),earliest=iso(estimate.earliestAt),latest=iso(estimate.latestAt);
+      if(estimate.state==="closed"&&recorded&&Date.parse(recorded)<=Date.now()+60_000){
+        const prior=estimates.get(estimate.requestId);
+        if(!prior||prior.at<=recorded)estimates.set(estimate.requestId,{at:recorded,value:null});
+        continue;
+      }
       if(recorded&&earliest&&latest&&Date.parse(recorded)<=Date.now()+60_000
         &&earliest>=recorded&&latest>=earliest&&Date.parse(latest)-Date.parse(recorded)<=6*60*60_000){
         const prior=estimates.get(estimate.requestId);
