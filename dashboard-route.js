@@ -1,3 +1,4 @@
+import {dashboardRequestCatalog} from './dashboard-request-catalog.js';
 import {progressDashboard} from './dashboard-progress.js';
 import {dialoguePilotEvidence,dialogueObservationHistory} from './dashboard-pilot-evidence.js';
 import {dashboardBrowserScript} from './dashboard-view.js';
@@ -7,7 +8,7 @@ const marker='DASHBOARD-BASELINE-V1 | ';
 const slug=/^[a-z0-9][a-z0-9-]{0,69}$/;
 const endpoint='https://api.notion.com/v1/blocks/'+page+'/children';
 
-function baselineView(x){
+function baselineView(x,blocks){
   if(!x||!slug.test(x.revision??'')||!Array.isArray(x.domains)||x.domains.length!==24)throw Error('Périmètre incomplet');
   if(x.domains.some(d=>!Array.isArray(d)||d.length!==3||!slug.test(d[0]??'')||typeof d[1]!=='string'||!d[1].trim()
     ||d[1].length>70||!Number.isInteger(d[2])||d[2]<0||d[2]>100))throw Error('Référence invalide');
@@ -16,12 +17,12 @@ function baselineView(x){
   const baseline={scopeRevision:x.revision,at:x.at,values:x.domains.map(([domainId,,percent])=>({domainId,percent}))};
   const asOf=new Date().toISOString();
   const view=progressDashboard(scope,[],{asOf,baseline});
-  return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf),observations:dialogueObservationHistory(asOf)};
+  return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf),observations:dialogueObservationHistory(asOf),catalog:dashboardRequestCatalog(blocks,x.domains)};
 }
 export async function pilotageData(env,reply){
   const token=env.NOTION_TOKEN?.trim();
   if(!token)return reply({error:'Connexion Projets absente.'},503);
-  const hits=[],cursors=new Set();let cursor='';
+  const hits=[],blocks=[],cursors=new Set();let cursor='';
   const signal=AbortSignal.timeout(6000);
   try{
     for(let i=0;i<15;i++){
@@ -32,6 +33,7 @@ export async function pilotageData(env,reply){
       const data=await r.json();if(!Array.isArray(data.results))throw Error('Page invalide');
       for(const b of data.results){
         if(b?.type!=='paragraph'||!Array.isArray(b.paragraph?.rich_text))continue;
+        blocks.push(b);
         const line=b.paragraph.rich_text.map(t=>t.plain_text??'').join('');
         if(line.startsWith(marker)){
           if(line.length>7000)throw Error('Bloc invalide');
@@ -40,7 +42,7 @@ export async function pilotageData(env,reply){
       }
       if(!data.has_more){
         if(hits.length!==1)return reply({error:hits.length?'Référence ambiguë.':'Référence absente.'},503);
-        return reply(baselineView(JSON.parse(hits[0])));
+        return reply(baselineView(JSON.parse(hits[0]),blocks));
       }
       cursor=data.next_cursor;
       if(typeof cursor!=='string'||!cursor||cursors.has(cursor))throw Error('Pagination invalide');

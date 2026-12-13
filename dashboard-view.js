@@ -28,12 +28,24 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
     const baseline=attach(shell,'p','Estimation de départ : '+ratio(view.baseline.equalWeightAverage)+' à poids égaux. Ce n’est pas le résultat vérifié.');
     baseline.className='pilotage-baseline';
   }
+  const catalog=opts.catalog;
+  const linked=catalog?.byDomain??{};
+  if(catalog){
+    const overview=attach(shell,'details');attach(overview,'summary','Demandes repérées dans Projets');
+    attach(overview,'p',catalog.matchedRequests+' demandes liées aux domaines correspondants ('+catalog.mappedDomains+'/'+catalog.domainCount+' domaines reliés au registre). Ce n’est ni le périmètre validé ni le taux d’avancement.');
+    attach(overview,'p',catalog.unmappedModuleRequests+' demandes restent dans des modules sans correspondance exacte ; '+catalog.separateProjectRequests+' sont rattachées à un projet distinct. Elles ne sont pas redistribuées.');
+  }
   const estimate=new Map((view.baseline?.domains??[]).map(x=>[x.id,x.estimate]));
   for(const d of view.domains){
     const section=attach(shell,'details');
     attach(section,'summary',d.title+' · '+(opts.referenceOnly?'estimation '+ratio(estimate.get(d.id)??0):ratio(d.percent)+' vérifié'));
     attach(section,'p','Responsable : '+d.owner);
     if(estimate.has(d.id))attach(section,'p','Estimation de départ : '+ratio(estimate.get(d.id)));
+    if(catalog){
+      const count=linked[d.id];
+      attach(section,'p',count===undefined?'Correspondance avec Projets à définir.':count===0?'Aucune demande rattachée dans le registre.':count+' demande'+(count===1?'':'s')+' repérée'+(count===1?'':'s')+' dans Projets.');
+    }
+
     if(opts.pilot?.domainId===d.id){
       attach(section,'h3',opts.pilot.scope);
       const checked=attach(section,'ul');
@@ -98,5 +110,5 @@ export function dashboardBrowserScript(){
     "const ratio="+ratio.toString()+";\n"+
     "const observationTime=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'});\n"+anchor.toString()+"\n"+renderProgressDashboard.toString()+"\n"+
     "const root=document.querySelector('#pilotage');\n"+
-    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(data=>renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly,pilot:data.pilot,observations:data.observations})).catch(()=>{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';});";
+    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(data=>renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly,pilot:data.pilot,observations:data.observations,catalog:data.catalog})).catch(()=>{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';});";
 }

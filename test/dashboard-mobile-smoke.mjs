@@ -42,13 +42,17 @@ try{for(const width of [320,375,390,430]){
  const referenceScope={...scope,domains:scope.domains.map((d,i)=>({...d,id:i===0?'dialogue':d.id,tasks:[]}))};
  const reference=progressDashboard(referenceScope,[],{asOf:at,baseline:{at,scopeRevision:scope.revision,values:referenceScope.domains.map((d,i)=>({domainId:d.id,percent:i===0?48:0}))}});
  const observations=dialogueObservationHistory('2026-12-13T22:45:00.000Z');
- await page.evaluate(({pilot,reference,observations})=>renderProgressDashboard(document.querySelector('#pilotage'),reference,[],{test:true,referenceOnly:true,pilot,observations}),{pilot,reference,observations});
+ const catalog={byDomain:{dialogue:1},matchedRequests:1,mappedDomains:1,domainCount:24,unmappedModuleRequests:1,separateProjectRequests:1};
+ await page.evaluate(({pilot,reference,observations,catalog})=>renderProgressDashboard(document.querySelector('#pilotage'),reference,[],{test:true,referenceOnly:true,pilot,observations,catalog}),{pilot,reference,observations,catalog});
  await page.locator('#pilotage').evaluate(el=>{el.hidden=false;});
  await page.getByText('Dialogue · estimation 48 %',{exact:true}).click();
  assert.equal(await page.getByRole('link',{name:'Voir la preuve'}).count(),3);
  assert.equal(await page.getByText('Recette iPhone : À revoir. Ce lot n’est pas clôturé.',{exact:true}).isVisible(),true);
  assert.equal(await page.getByText('Avancement global vérifié : non calculé. Un lot pilote ne mesure pas tout JONAXI.',{exact:true}).isVisible(),true);
  assert.equal(await page.locator('progress').count(),0);
+ assert.equal(await page.getByText('1 demande repérée dans Projets.',{exact:true}).isVisible(),true);
+ await page.getByText('Demandes repérées dans Projets',{exact:true}).click();
+ assert.equal(await page.getByText(/Ce n’est ni le périmètre validé ni le taux d’avancement/).isVisible(),true);
  await page.getByText('Historique',{exact:true}).click();
  await page.getByText('Quotidien',{exact:true}).click();
  assert.equal(await page.getByText(/TEST · Recette iPhone · Approuvé/).first().isVisible(),true);
