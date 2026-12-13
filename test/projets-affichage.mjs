@@ -20,7 +20,7 @@ assert.equal(steps().children[0].children[0].children[0].textContent,'✓');
 assert.equal(steps().children[0].children[0].children[0]['aria-hidden'],'true');
 assert.ok(steps().children.slice(1).every(row=>row.children[0].children.length===0));
 assert.ok(steps().children[0].children[1].textContent.includes('Vérifié'));
-assert.ok(area.children.some(el=>el.textContent==='Voir les actions de ce projet'));
+assert.ok(area.children.some(el=>el.textContent==='Mes actions liées'));
 current={...project,status:'À vérifier',steps:project.steps.map((step,i)=>i===1?{...step,status:'Vérifié'}:step)};
 d.scrollTop=122;await timer();
 assert.equal(steps().children[1].children[0].children[0].textContent,'✓');
