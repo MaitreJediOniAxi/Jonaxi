@@ -6,7 +6,8 @@ const out=worker.match(/return new Response\(("(?:[^"\\]|\\.)*"),\{headers:\{"Co
 assert.ok(out);
 const js=out.match(/<script>([\s\S]*?)<\/script>/)[1];
 new vm.Script(js);
-const src=js.slice(js.indexOf('const cockpitRefreshMs='),js.indexOf('let projectActionsScope=null;'));
+const recent=js.slice(js.indexOf('const cockpitRoutineProject='),js.indexOf('function cockpitStatusRows('));
+const src=recent+'\n'+js.slice(js.indexOf('const cockpitRefreshMs='),js.indexOf('let projectActionsScope=null;'));
 assert.ok(src.includes('async function refreshCockpitStatus'));
 let now=Date.parse('2026-12-13T16:50:00Z'), mode='complete', pending=null, actionSnapshot=null, projectCount=null;
 function el(tag,text){return {tag,textContent:text,children:[],dataset:{},append(...x){this.children.push(...x)},after(x){target.children.splice(1,0,x)}}}
