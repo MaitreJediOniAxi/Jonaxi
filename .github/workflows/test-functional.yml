@@ -24,10 +24,13 @@ jobs:
           const token='a'.repeat(64);
           const base='https://jonaxi-test.damiendethoor.workers.dev';
           const env={AUTH_DB:{prepare(sql){assert.match(sql,/SELECT 1 FROM auth_sessions/);return {bind(){return {first:async()=>({ok:1})}}}}},JONAXI_TEST_MODE:'true',NOTION_TOKEN:'fixture'};
+          let pilotageProbe=false;
           globalThis.fetch=async (url,opts)=>{
             assert.match(String(url),/^https:\/\/api\.notion\.com\/v1\/blocks\//);
             assert.equal(opts.headers.Authorization,'Bearer fixture');
-            return Response.json({results:[{id:'fixture',type:'paragraph',paragraph:{rich_text:[{plain_text:'Test fixture'}]}}],has_more:false});
+            const baseline={revision:'ci-baseline',at:'2026-01-01T00:00:00.000Z',domains:Array.from({length:24},(_,i)=>['test-'+i,'Module '+i,0])};
+            const txt=pilotageProbe?'DASHBOARD-BASELINE-V1 | '+JSON.stringify(baseline):'Test fixture';
+            return Response.json({results:[{id:'fixture',type:'paragraph',paragraph:{rich_text:[{plain_text:txt}]}}],has_more:false});
           };
           const call=(path,method='GET',auth=true)=>worker.fetch(new Request(base+path,{method,headers:auth?{Cookie:'__Host-jonaxi='+token}:{}}),env);
           assert.equal((await call('/session')).status,200);
@@ -35,10 +38,11 @@ jobs:
           const src=fs.readFileSync('worker.js','utf8');
           const routes=['/api/council',...new Set(src.match(/\/api\/modules\/[a-z-]+/g)||[])];
           for(const path of routes){
+            pilotageProbe=path==='/api/modules/pilotage';
             const r=await call(path);
             assert.equal(r.status,200,path);
             const data=await r.json();
-            if(path==='/api/modules/resume'||path==='/api/modules/veilles')assert.deepEqual(data.items,[]);else if(path==='/api/modules/projets')assert.deepEqual(data.projects,[]);else assert.equal(data.items[0].text,'Test fixture',path);
+            if(path==='/api/modules/resume'||path==='/api/modules/veilles')assert.deepEqual(data.items,[]);else if(path==='/api/modules/projets')assert.deepEqual(data.projects,[]);else if(pilotageProbe){assert.equal(data.referenceOnly,true);assert.equal(data.view.coverage.plannedDomains,24);assert.equal(data.view.coverage.definedDomains,0);}else assert.equal(data.items[0].text,'Test fixture',path);
             assert.equal((await call(path,'GET',false)).status,401,path);
             assert.equal((await call(path,'DELETE')).status,405,path);
           }
@@ -89,6 +93,8 @@ jobs:
         run: node test/actions-envoi.mjs
       - name: Exercise automatic project display refresh
         run: node test/projets-affichage.mjs
+      - name: Verify the private read-only TEST dashboard
+        run: node test/dashboard-worker-test.mjs
 
       - name: Exercise candidate review without external actions
         run: |
