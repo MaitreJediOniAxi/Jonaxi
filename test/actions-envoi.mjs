@@ -72,7 +72,7 @@ assert.equal((await (await call(route,{settings:live,body:direct})).json()).repl
 assert.equal(writes,1);
 const html=await (await call('/cockpit?fresh=1')).text();
 for(const [,body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(body);
-for(const label of ['Simuler l’envoi et le classement','Confirmer la simulation','marque-le lu','Aucun envoi ni changement dans iCloud'])assert.ok(html.includes(label),label);
+for(const label of ['Simuler l’envoi et le classement','Confirmer la simulation','original marqué lu','Aucun envoi ni changement dans iCloud'])assert.ok(html.includes(label),label);
 // Exercise the exact iPhone sequence reported by the owner: approve text, then open send.
 const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes('function draftReviewCard('));
 const startUi=script.indexOf('function draftReviewCard('),endUi=script.indexOf('function openModule(',startUi);
@@ -83,7 +83,7 @@ class Elem {
   replaceChildren(...els){for(const x of this.children)x.parent=null;this.children=[];this.append(...els)}
   remove(){if(this.parent){this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null}}
   addEventListener(name,fn){this.events[name]=fn}
-  setAttribute(){}
+  setAttribute(k,v){this[k]=v}
   focus(){}
   descendants(){return this.children.flatMap(x=>[x,...x.descendants()])}
   querySelectorAll(tag){return this.descendants().filter(x=>x.tag===tag)}
@@ -103,15 +103,26 @@ async function uiCase({sim,decision,fail=false,changeFolder=false}){
   }};
   const fn=vm.runInNewContext(buildCard+';draftReviewCard',opts),item={id:sim?'simulation-draft':'12345678-1234-1234-1234-123456789abc',text:before};
   const card=fn(item,before.split(' | '));card.open=true;await card.events.toggle();
-  const button=n=>card.querySelectorAll('button').find(x=>x.textContent===n);
+  const button=n=>card.querySelectorAll('button').find(x=>x.textContent===n||x['aria-label']===n);
   const label=sim?'Simuler l’envoi et le classement':'Valider et envoyer';
   assert.ok(button(label));assert.equal(button(label).disabled,false);
-  await button(decision==='approve'?'Valider le texte':'Refuser').click();
+  const reviewLabel=decision==='approve'?'Valider le texte':'Refuser';
+  await button(reviewLabel).click();
+  assert.ok(card.querySelectorAll('dialog').length);
+  await button('Annuler').click();
+  assert.equal(card.querySelectorAll('dialog').length,0);
+  assert.equal(reads.length,0);
+  await button(reviewLabel).click();
   await button(decision==='approve'?'Valider ce texte':'Refuser ce brouillon').click();
   if(decision==='refuse'&&!fail){assert.equal(button(label),undefined);return;}
   assert.equal(button(label).disabled,false,'L’envoi reste accessible après validation ou échec');
   if(fail)return;
   if(changeFolder){const picker=card.querySelectorAll('select')[0];assert.ok(picker);picker.value='alternative';picker.onchange();}
+  await button(label).click();
+  assert.ok(card.querySelectorAll('dialog').length);
+  await button('Annuler').click();
+  assert.equal(card.querySelectorAll('dialog').length,0);
+  assert.equal(reads.length,1);
   await button(label).click();
   await button(sim?'Confirmer la simulation':'Confirmer l’envoi et le classement').click();
   assert.equal(reads[1][0],'/api/action-send');
