@@ -90,4 +90,14 @@ assert.equal(groups.closed.length,1);
 assert.ok(cockpitScript.includes("make('details');closed.className"));
 assert.ok(cockpitScript.includes("progressLine.className='proj-row-progress'"));
 
+
+const count=await call('/api/modules/projets?view=count');
+assert.deepEqual(await count.json(),{active:1,partial:false});
+blocks.push(row('PROJECT-V1',{id:other,title:'Projet terminé',category:'Autre',need:'Test du compteur'}));
+blocks.push(row('PROJECT-UPDATE-V1',{projectId:other,status:'Terminé',progress:'Test traité'}));
+assert.deepEqual(await (await call('/api/modules/projets?view=count')).json(),{active:1,partial:false});
+
+assert.equal((await call('/api/modules/projets?view=count',{auth:false})).status,401);
+assert.ok(cockpitScript.includes("projectBadge.className='actioncount'"));
+assert.ok(cockpitScript.includes('/api/modules/projets?view=count'));
 console.log('Projets : session, confirmation avant enregistrement, validation serveur, retry, pagination, suivi, documents et cockpit validés sur données simulées.');
