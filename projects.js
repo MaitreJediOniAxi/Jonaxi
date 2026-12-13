@@ -165,7 +165,7 @@ export function requestRegister(blocks,projects,test=false){
       parents.push({id:link.projectId.toLowerCase(),module:link.module,at:iso(block.created_time)});
   }
   const linked=new Map(parents.sort((a,b)=>(a.at||"").localeCompare(b.at||"")).map(p=>[p.id,p.module]));
-  for(const p of projects)if(linked.has(p.id))p.parentModule=linked.get(p.id);
+  for(const p of projects){if(linked.has(p.id))p.parentModule=linked.get(p.id);else if(p.category==="JONAXI")p.parentModule="architecture";}
   if(test)moduleProjects[0].example={id:"recette-rattachement",title:"Recette fictive : relier une action à un projet",status:"À valider",owner:"Axicron",level:"P1",reason:"Vérifie une dépendance entre deux modules.",next:"Un seul besoin de recette, signalé depuis deux canaux.",sources:[{channel:"JONAXI",ref:"recette-jonaxi"},{channel:"Onicron",ref:"recette-oni"}]};
   return moduleProjects;
 }
@@ -203,9 +203,9 @@ export async function projectsRoute(request,env,reply){
     if(method==="GET"){
       const x=await scan(headers);
       const projects=projectRecords(x.blocks,env.JONAXI_TEST_MODE==="true");
-      if(new URL(request.url).searchParams.get("view")==="count")
-        return reply({active:projects.filter(project=>project.status!=="Terminé").length,partial:x.partial});
       const modules=requestRegister(x.blocks,projects,env.JONAXI_TEST_MODE==="true");
+      if(new URL(request.url).searchParams.get("view")==="count")
+        return reply({active:1+projects.filter(project=>!project.parentModule&&project.status!=="Terminé").length,partial:x.partial});
       return reply({projects,modules,partial:x.partial});
     }
     if(new URL(request.url).origin!==request.headers.get("Origin")||request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")return reply({error:"Requête interdite"},403);
