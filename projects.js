@@ -6,9 +6,31 @@ const STATES = new Set(["À prendre en charge","En cours","À vérifier","Termin
 const STEP_STATES = new Set(["À faire","En cours","À vérifier","Vérifié","Bloqué"]);
 const OWNERS = new Set(["Axicron","Onicron","Damien","À attribuer"]);
 const pending = new Map();
+const PRIORITIES = new Set(["P1","P2","P3"]);
+const MODULES=[
+  ["architecture","Architecture JONAXI"],["actions","Actions"],["projets","Projets"],
+  ["dialogue","Dialogue"],["messagerie","Messagerie"],["agenda","Agenda"],["veilles","Veilles"],
+  ["resume","Résumé"],["challenge","Challenge"],["conseil","Conseil Jedi"]
+];
+const MODULE_IDS=new Set(MODULES.map(x=>x[0]));
+const SOURCES=new Set(["JONAXI","Axicron","Onicron"]);
+const INTAKE_STATES=new Set(["À évaluer","Planifiée","En cours","En attente","À valider","Vérifiée","Clôturée"]);
+const REQ_KEY=/^[a-z0-9][a-z0-9-]{0,69}$/;
+
 
 function field(x,max){return typeof x==="string"?x.trim().slice(0,max):"";}
 function iso(date){return typeof date==="string"&&date.length<=35&&Number.isFinite(Date.parse(date))?new Date(date).toISOString():null;}
+function deadline(value){
+  if(typeof value!=="string"||!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(value))return null;
+  const parsed=Date.parse(value+"T00:00:00Z");
+  return Number.isFinite(parsed)&&new Date(parsed).toISOString().slice(0,10)===value?value:null;
+}
+function activeWork(x,at){
+  const until=iso(x?.until),start=Date.parse(at),end=Date.parse(until),now=Date.now();
+  if(!x||!OWNERS.has(x.owner)||x.owner==="À attribuer"||!field(x.label,130)||!["active","paused","waiting"].includes(x.state))return null;
+  if(x.state==="active"&&(!until||!Number.isFinite(start)||start>now||end<=now||end-start>2*60*60*1000))return null;
+  return {state:x.state,owner:x.owner,label:field(x.label,130),until};
+}
 function blockText(block){
   const r=block[block.type]?.rich_text;
   return Array.isArray(r)?r.map(x=>typeof x.plain_text==="string"?x.plain_text:(typeof x.text?.content==="string"?x.text.content:"")).join(""):"";
@@ -45,8 +67,8 @@ async function scan(headers){
   }
   return {blocks,partial:true};
 }
-export function projectRecords(blocks){
-  const projects=new Map(),notes=[],docs=[],briefs=[],steps=[];
+export function projectRecords(blocks,test=false){
+  const projects=new Map(),notes=[],docs=[],briefs=[],steps=[],priorities=[],activities=[],deadlines=[];
   for(const block of blocks){
     if(block.type!=="paragraph")continue;
     const line=blockText(block);
@@ -56,6 +78,15 @@ export function projectRecords(blocks){
       if(!projects.has(id))projects.set(id,{id,title:field(x.title,110),category:x.category,need:field(x.need,3000),createdAt:iso(x.createdAt)||iso(block.created_time),status:"À prendre en charge",progress:"",brief:null,steps:[],documents:[],updatedAt:iso(x.createdAt)||iso(block.created_time)});
       continue;
     }
+    const due=parse(line,"PROJECT-DEADLINE-V1 | ");
+    if(due&&UUID.test(due.projectId)&&(!due.stage||due.stage==="test"&&test)&&(due.dueDate===null||deadline(due.dueDate)))
+      deadlines.push({projectId:due.projectId,date:due.dueDate,at:iso(block.created_time)});
+    const pr=parse(line,"PROJECT-PRIORITY-V1 | ");
+    if(pr&&UUID.test(pr.projectId)&&PRIORITIES.has(pr.level)&&field(pr.reason,300))
+      priorities.push({projectId:pr.projectId,level:pr.level,reason:field(pr.reason,300),at:iso(block.created_time)});
+    const work=parse(line,"PROJECT-ACTIVITY-V1 | ");
+    if(work&&UUID.test(work.projectId)&&["active","paused","waiting"].includes(work.state)&&OWNERS.has(work.owner)&&field(work.label,130))
+      activities.push({projectId:work.projectId,stepId:typeof work.stepId==="string"?work.stepId:null,state:work.state,owner:work.owner,label:field(work.label,130),at:iso(block.created_time),until:iso(work.until)});
     const u=parse(line,"PROJECT-UPDATE-V1 | ");
     if(u&&UUID.test(u.projectId)&&STATES.has(u.status))notes.push({...u,at:iso(block.created_time)});
     const brief=parse(line,"PROJECT-BRIEF-V1 | ");
@@ -72,6 +103,14 @@ export function projectRecords(blocks){
   notes.sort((a,b)=>(a.at||"").localeCompare(b.at||""));
   for(const u of notes){const p=projects.get(u.projectId.toLowerCase());if(p){p.status=u.status;p.progress=field(u.progress,1200);p.updatedAt=u.at||p.updatedAt;}}
   const byTime=(a,b)=>(a.at||"").localeCompare(b.at||"");
+  for(const item of deadlines.sort(byTime)){
+    const p=projects.get(item.projectId.toLowerCase());
+    if(p)p.dueDate=item.date;
+  }
+  for(const item of priorities.sort(byTime)){
+    const p=projects.get(item.projectId.toLowerCase());
+    if(p)p.priority={level:item.level,reason:item.reason};
+  }
   for(const item of briefs.sort(byTime)){
     const p=projects.get(item.projectId.toLowerCase());
     if(p){const {projectId,...brief}=item;p.brief=brief;if(item.at&&(!p.updatedAt||item.at>p.updatedAt))p.updatedAt=item.at;}
@@ -80,10 +119,60 @@ export function projectRecords(blocks){
     const p=projects.get(item.projectId.toLowerCase());
     if(p){const {projectId,...step}=item;const i=p.steps.findIndex(x=>x.stepId===step.stepId);if(i<0)p.steps.push(step);else p.steps[i]=step;if(item.at&&(!p.updatedAt||item.at>p.updatedAt))p.updatedAt=item.at;}
   }
+  for(const item of activities.sort(byTime)){
+    const p=projects.get(item.projectId.toLowerCase());
+    const target=item.stepId?p?.steps.find(s=>s.stepId===item.stepId):p;
+    if(target)target.activity=activeWork(item,item.at);
+  }
   for (const p of projects.values())p.steps.sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));
   docs.sort((a,b)=>(b.at||"").localeCompare(a.at||""));
   for(const f of docs){const p=projects.get(f.projectId.toLowerCase());if(p&&!p.documents.some(d=>d.url===f.url&&d.version===f.version)){const {projectId,...doc}=f;p.documents.push(doc);}}
   return [...projects.values()].sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||"")||a.id.localeCompare(b.id));
+}
+export function requestRegister(blocks,projects,test=false){
+  const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[];
+  for(const block of blocks){
+    if(block.type!=="paragraph")continue;
+    const x=parse(blockText(block),"PROJECT-REQUEST-V1 | ");
+    if(!x||!REQ_KEY.test(x.id)||!field(x.title,160)||!INTAKE_STATES.has(x.status)||x.stage&&!(x.stage==="test"&&test))continue;
+    const module=MODULE_IDS.has(x.module)?x.module:null;
+    const projectId=typeof x.projectId==="string"&&knownProjects.has(x.projectId.toLowerCase())?x.projectId.toLowerCase():null;
+    if(Boolean(module)===Boolean(projectId))continue;
+    const sources=(Array.isArray(x.sources)?x.sources:[]).slice(0,12).flatMap(source=>{
+      if(!source||!SOURCES.has(source.channel)||!field(source.ref,180))return [];
+      return [{channel:source.channel,ref:field(source.ref,180),url:projectLink(source.url)}];
+    });
+    if(!sources.length)continue;
+    revisions.push({id:x.id,title:field(x.title,160),module,projectId,
+      status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",level:PRIORITIES.has(x.level)?x.level:null,
+      reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:activeWork(x.activity,iso(block.created_time)),next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
+  }
+  for(const x of revisions.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
+    const keys=x.sources.map(source=>source.channel+":"+source.ref);
+    const matches=new Set([demands.has(x.id)?x.id:null,...keys.map(key=>seen.get(key))].filter(Boolean));
+    if(matches.size>1)continue; // Do not merge two existing requests automatically.
+    const id=[...matches][0]||x.id, previous=demands.get(id);
+    // Different IDs with the same source confirm a duplicate, not a status change.
+    const current=previous&&id!==x.id?previous:{...x,id};
+    const all=new Map([...previous?.sources||[],...x.sources].map(source=>[source.channel+":"+source.ref,source]));
+    for(const key of all.keys())seen.set(key,id);
+    demands.set(id,{...current,sources:[...all.values()]});
+  }
+  const byPriority={P1:0,P2:1,P3:3};
+  const all=[...demands.values()].sort((a,b)=>(byPriority[a.level]??2)-(byPriority[b.level]??2)||(a.at||"").localeCompare(b.at||"")||a.id.localeCompare(b.id));
+  const moduleProjects=MODULES.map(([id,title])=>({id,title,requests:all.filter(d=>d.module===id)}));
+  for(const p of projects)p.requests=all.filter(d=>d.projectId===p.id);
+  const parents=[];
+  for(const block of blocks){
+    if(block.type!=="paragraph")continue;
+    const link=parse(blockText(block),"PROJECT-MODULE-V1 | ");
+    if(link&&typeof link.projectId==="string"&&knownProjects.has(link.projectId.toLowerCase())&&MODULE_IDS.has(link.module)&&(!link.stage||link.stage==="test"&&test))
+      parents.push({id:link.projectId.toLowerCase(),module:link.module,at:iso(block.created_time)});
+  }
+  const linked=new Map(parents.sort((a,b)=>(a.at||"").localeCompare(b.at||"")).map(p=>[p.id,p.module]));
+  for(const p of projects){if(linked.has(p.id))p.parentModule=linked.get(p.id);else if(p.category==="JONAXI")p.parentModule="architecture";}
+  if(test)moduleProjects[0].example={id:"recette-rattachement",title:"Recette fictive : relier une action à un projet",status:"À valider",owner:"Axicron",level:"P1",reason:"Vérifie une dépendance entre deux modules.",next:"Un seul besoin de recette, signalé depuis deux canaux.",sources:[{channel:"JONAXI",ref:"recette-jonaxi"},{channel:"Onicron",ref:"recette-oni"}]};
+  return moduleProjects;
 }
 function notionText(s){
   const out=[];let chunk="";
@@ -118,10 +207,11 @@ export async function projectsRoute(request,env,reply){
   try{
     if(method==="GET"){
       const x=await scan(headers);
-      const projects=projectRecords(x.blocks);
+      const projects=projectRecords(x.blocks,env.JONAXI_TEST_MODE==="true");
+      const modules=requestRegister(x.blocks,projects,env.JONAXI_TEST_MODE==="true");
       if(new URL(request.url).searchParams.get("view")==="count")
-        return reply({active:projects.filter(project=>project.status!=="Terminé").length,partial:x.partial});
-      return reply({projects,partial:x.partial});
+        return reply({active:1+projects.filter(project=>!project.parentModule&&project.status!=="Terminé").length,partial:x.partial});
+      return reply({projects,modules,partial:x.partial});
     }
     if(new URL(request.url).origin!==request.headers.get("Origin")||request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")return reply({error:"Requête interdite"},403);
     const reader=request.body?.getReader();
