@@ -33,6 +33,18 @@ for(const delimiter of ["\n","\n  ","\u2028"," "]){
 for(const input of ["Veille et agenda","1. Surveille la Road Glide 3. Planifie un rendez-vous vendredi","1. Surveille la Road Glide\n2. Surveille une Street Glide"]){
  const r=await preview(input);assert.equal(r.status,200);assert.notEqual((await r.json()).subjects.mode,"split-proposed");
 }
+
+const quoted="« 1. Surveille la Road Glide », puis « 2. Planifie un rendez-vous vendredi »";
+for(const input of [quoted,"«\u202f1. Surveille la Road Glide\u202f» ; «\u00a02. Planifie un rendez-vous vendredi\u00a0»","« 1. Surveille la Road Glide » puis « 2. Planifie un rendez-vous vendredi »"]){
+ const r=await preview(input);
+ assert.equal(r.status,200);const x=await r.json();assert.equal(x.saved,false);
+ assert.equal(x.subjects.mode,"split-proposed");
+ assert.deepEqual(x.subjects.proposed.map(i=>[i.text,i.destination.module]),[["Surveille la Road Glide","veilles"],["Planifie un rendez-vous vendredi","agenda"]]);
+}
+for(const input of ["Conserve le texte : "+quoted,quoted+" pour me donner un exemple",quoted.replace("2.","3."),quoted.replace("rendez-vous vendredi »","rendez-vous vendredi"),"« 1. Surveille la Road Glide », puis « 2. Surveille la Street Glide »"]){
+ const r=await preview(input);assert.equal(r.status,200);assert.notEqual((await r.json()).subjects.mode,"split-proposed");
+}
+console.log("Aperçu : exemple exact de l’iPhone, espaces typographiques et séparateurs ; cinq cas ambigus non séparés.");
 assert.equal((await preview(message,false)).status,403);
 assert.equal(patches,0);assert.equal(page.length,0);
 console.log("Aperçu : 4 variantes Veilles + Agenda, 3 cas non séparés, refus PROD et aucune écriture.");
