@@ -185,7 +185,7 @@ export function requestRegister(blocks,projects,test=false){
     if(!sources.length)continue;
     revisions.push({id:x.id,title:field(x.title,160),module,projectId,
       status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",level:PRIORITIES.has(x.level)?x.level:null,
-      message:typeof x.message==="string"?x.message.slice(0,1500):null,goal:field(x.goal,500),deliverable:field(x.deliverable,500),reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:x.activity?{...activeWork(x.activity,iso(block.created_time)),stepId:typeof x.activity.stepId==="string"?x.activity.stepId:null}:null,next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
+      sourceText:test&&x.stage==="test"&&typeof x.sourceText==="string"?x.sourceText.slice(0,1500):null,message:typeof x.message==="string"?x.message.slice(0,1500):null,goal:field(x.goal,500),deliverable:field(x.deliverable,500),reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:x.activity?{...activeWork(x.activity,iso(block.created_time)),stepId:typeof x.activity.stepId==="string"?x.activity.stepId:null}:null,next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
   }
   for(const x of revisions.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
     const keys=x.sources.map(source=>source.channel+":"+source.ref);
@@ -260,32 +260,110 @@ export function dialogueDestination(message,projects){
   const value=MODULES.find(m=>m[0]===module)[1];
   return {module,label:module==="dialogue"?"JONAXI → Dialogue (à trier)":"JONAXI → "+value,reason:module==="dialogue"?"Le dossier reste à confirmer ; le texte sera conservé.":hits.length>1?"Demande touchant plusieurs modules JONAXI.":"Repère explicite dans ton texte."};
 }
-async function ingestDialogue(x,headers){
+// Propose only explicit, top-level lists whose independent destinations are clear.
+// A preview is advisory. Keep the submitted wording and never act on it here.
+export function dialogueSubjectPreview(message,projects){
+  const destination=dialogueDestination(message,projects);
+  const lines=message.split(/\r\n|\n|\r/).filter(line=>line.trim());
+  const listItem=/^(?:[-*•]|\d{1,2}[.)])\s+(\S.*)$/u;
+  const items=lines.map(line=>listItem.exec(line)?.[1]);
+  // One goal across modules, ordinary prose, or a list of substeps must not be split.
+  if(items.filter(Boolean).length<2)return {mode:"single",destination};
+  if(items.length>6||items.some(item=>!item))return {mode:"review",destination};
+  const proposed=items.map(text=>({text,destination:dialogueDestination(text,projects)}));
+  const keys=proposed.map(({destination:d})=>d.projectId?"project:"+d.projectId:
+    d.module&&d.module!=="dialogue"&&d.module!=="architecture"?"module:"+d.module:null);
+  if(keys.some(key=>!key)||new Set(keys).size!==keys.length)return {mode:"review",destination};
+  return {mode:"split-proposed",destination,proposed};
+}
+async function dialogueKey(text){
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
+  return "dlg-"+Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("").slice(0,40);
+}
+const dialogueId=(message,test)=>dialogueKey((test?"test-v1:":"live-v1:")+message.trim());
+function dialogueRecords(blocks,test){
+  return blocks.map(b=>parse(blockText(b),"PROJECT-REQUEST-V1 | ")).filter(y=>y&&(test?y.stage==="test":!y.stage));
+}
+async function holdDialogueKey(db,root){
+  if(!db)return async()=>{};
+  const start=Date.now();
+  await db.prepare("CREATE TABLE IF NOT EXISTS jonaxi_dialogue_split_locks (root TEXT PRIMARY KEY, created_at INTEGER)").run();
+  await db.prepare("DELETE FROM jonaxi_dialogue_split_locks WHERE root=? AND created_at<?").bind(root,start-600000).run();
+  const lease=await db.prepare("INSERT OR IGNORE INTO jonaxi_dialogue_split_locks (root,created_at) VALUES (?,?) RETURNING root").bind(root,start).first();
+  return lease?async()=>db.prepare("DELETE FROM jonaxi_dialogue_split_locks WHERE root=? AND created_at=?").bind(root,start).run():null;
+}
+async function ingestDialogue(x,headers,test,db){
   if(!x||typeof x.message!=="string"||!x.message.trim()||x.message.length>1500)return [{error:"Écris une demande de 1 à 1 500 caractères."},400];
   const message=x.message;
-  const bytes=new TextEncoder().encode("test-v1:"+message.trim());
-  const digest=await crypto.subtle.digest("SHA-256",bytes);
-  const id="dlg-"+Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("").slice(0,40);
+  const id=await dialogueId(message,test);
   if(pending.has(id)||pending.size>=20)return [{error:"Enregistrement déjà en cours. Réessaie avec le même texte."},409];
   pending.set(id,true);
+  let release=null,uncertain=false;
   try{
+    release=await holdDialogueKey(test?db:null,id);
+    if(!release)return [{error:"Enregistrement déjà en cours. Ne relance pas le dépôt."},409];
     const c=await scan(headers);
     if(c.partial)return [{error:"Liste incomplète. Rien n’a été enregistré."},503];
-    const projects=projectRecords(c.blocks,true),dest=dialogueDestination(message,projects);
-    const old=c.blocks.map(b=>parse(blockText(b),"PROJECT-REQUEST-V1 | ")).filter(y=>y?.id===id&&y.stage==="test").at(-1);
+    const projects=projectRecords(c.blocks,test),dest=dialogueDestination(message,projects);
+    const registered=dialogueRecords(c.blocks,test);
+    const old=registered.filter(y=>y.id===id).at(-1);
+    if(!old&&registered.some(y=>y.splitRoot===id))return [{error:"Cette saisie a déjà été enregistrée en plusieurs demandes."},409];
     const {label,reason,...target}=dest;
     if(old){
       const name=old.projectId?projects.find(x=>x.id===old.projectId)?.title:MODULES.find(m=>m[0]===old.module)?.[1];
       return [{id,label:name||label,module:old.module||null,projectId:old.projectId||null,replayed:true},200];
     }
     const record={id,...target,title:message.trim().split(/\s+/).slice(0,12).join(" ").slice(0,100),message,status:"À évaluer",
-        owner:"À attribuer",next:"Demande reçue ; prise en charge non confirmée.",sources:[{channel:"JONAXI",ref:id}],stage:"test"};
+        owner:"À attribuer",next:"Demande reçue ; prise en charge non confirmée.",sources:[{channel:"JONAXI",ref:id}],...(test?{stage:"test"}:{})};
+    uncertain=true;
     const r=await fetch(API,{method:"PATCH",headers,body:JSON.stringify({children:[{object:"block",type:"paragraph",paragraph:{rich_text:notionText("PROJECT-REQUEST-V1 | "+JSON.stringify(record))}}]})});
     if(!r.ok)return [{error:"Enregistrement non confirmé. Tu peux réessayer avec le même texte."},502];
     const out=await r.json();
     if(!out.results?.some(b=>parse(blockText(b),"PROJECT-REQUEST-V1 | ")?.id===id))return [{error:"Enregistrement non confirmé. Réessaie avec le même texte."},502];
+    uncertain=false;
     return [{id,label,module:record.module||null,projectId:record.projectId||null,replayed:false},201];
-  }finally{pending.delete(id);}
+  }finally{pending.delete(id);if(release&&!uncertain)await release();}
+}
+async function ingestDialogueSplit(x,headers,env){
+  if(env.JONAXI_TEST_MODE!=="true")return [{error:"Séparation indisponible sur cet environnement."},404];
+  if(!x||typeof x.message!=="string"||!x.message.trim()||x.message.length>1500||x.confirmSplit!==true)
+    return [{error:"Relis et confirme la séparation."},400];
+  const root=await dialogueId(x.message,true);
+  if(pending.has(root)||pending.size>=20)return [{error:"Enregistrement déjà en cours."},409];
+  pending.set(root,true);
+  let release=null,uncertain=false;
+  try{
+    release=await holdDialogueKey(env.AUTH_DB,root);
+    if(!release)return [{error:"Vérification d’une séparation déjà en cours. Ne relance pas le dépôt."},409];
+    const s=await scan(headers);if(s.partial)return [{error:"Liste incomplète. Aucun enregistrement effectué."},503];
+    const records=dialogueRecords(s.blocks,true);
+    if(records.some(y=>y.id===root))return [{error:"Cette saisie est déjà enregistrée en une seule demande."},409];
+    const previous=records.filter(y=>y.splitRoot===root&&Number.isInteger(y.splitIndex));
+    const replay=[...new Map(previous.map(y=>[y.splitIndex,y])).values()].sort((a,b)=>a.splitIndex-b.splitIndex);
+    if(replay.length){
+      if(replay.length!==replay[0].splitCount)return [{error:"Séparation précédente incomplète. Aucun doublon ne sera créé."},409];
+      return [{requests:replay.map(y=>({id:y.id,module:y.module||null,label:y.splitLabel,title:y.title})),replayed:true},200];
+    }
+    const routes=dialogueSubjectPreview(x.message,projectRecords(s.blocks,true));
+    if(routes.mode!=="split-proposed")return [{error:"Séparation non établie. Garde une seule demande ou précise les sujets."},409];
+    const rows=await Promise.all(routes.proposed.map(async ({text,destination},i)=>{
+      const {label,reason,...target}=destination;
+      const id=await dialogueKey(root+":"+String(i+1)+":"+text);
+      return {id,...target,title:text.split(/\s+/).slice(0,12).join(" ").slice(0,100),message:text,sourceText:x.message,
+        status:"À évaluer",owner:"À attribuer",next:"Demande reçue ; prise en charge non confirmée.",sources:[{channel:"JONAXI",ref:root+":"+(i+1)}],
+        stage:"test",splitRoot:root,splitIndex:i+1,splitCount:routes.proposed.length,splitLabel:label};
+    }));
+    uncertain=true;
+    const r=await fetch(API,{method:"PATCH",headers,body:JSON.stringify({children:rows.map(row=>({object:"block",type:"paragraph",paragraph:{rich_text:notionText("PROJECT-REQUEST-V1 | "+JSON.stringify(row))}}))})});
+    if(!r.ok)return [{error:"Enregistrement non confirmé. Ne crée pas une nouvelle demande."},502];
+    const ids=new Set(dialogueRecords((await r.json()).results||[],true).map(y=>y.id));
+    if(rows.some(y=>!ids.has(y.id)))return [{error:"Enregistrement incomplet ou non confirmé. Rien ne sera renvoyé automatiquement."},502];
+    uncertain=false;
+    return [{requests:rows.map(y=>({id:y.id,module:y.module||null,label:y.splitLabel,title:y.title})),replayed:false},201];
+  }finally{
+    pending.delete(root);
+    if(release&&!uncertain)await release();
+  }
 }
 export async function projectsRoute(request,env,reply){
   const method=request.method;
@@ -315,11 +393,20 @@ export async function projectsRoute(request,env,reply){
       if(env.JONAXI_TEST_MODE!=="true")return reply({error:"Le parcours est disponible seulement en TEST."},403);
       if(!x||typeof x.message!=="string"||!x.message.trim()||x.message.length>1500)return reply({error:"Écris une demande de 1 à 1 500 caractères."},400);
       const data=await scan(headers);if(data.partial)return reply({error:"Liste incomplète. Aucun enregistrement effectué."},503);
-      return reply({destination:dialogueDestination(x.message,projectRecords(data.blocks,true)),saved:false});
+      const projects=projectRecords(data.blocks,true);
+      if(x.previewSubjects===true){
+        const {destination,...subjects}=dialogueSubjectPreview(x.message,projects);
+        return reply({destination,subjects,saved:false});
+      }
+      return reply({destination:dialogueDestination(x.message,projects),saved:false});
+    }
+    if(dialogueView==="dialogue-split"){
+      const [data,code]=await ingestDialogueSplit(x,headers,env);
+      return reply(data,code);
     }
     if(dialogueView==="dialogue"){
       if(env.JONAXI_TEST_MODE!=="true")return reply({error:"Le parcours est disponible seulement en TEST."},403);
-      const [data,code]=await ingestDialogue(x,headers);
+      const [data,code]=await ingestDialogue(x,headers,true,env.AUTH_DB);
       return reply(data,code);
     }
     if(!x||!UUID.test(x.id)||!CATEGORIES.has(x.category)||!field(x.title,110)||!field(x.need,3000)||x.title.trim().length>110||x.need.trim().length>3000)return reply({error:"Renseigne un titre, un type et un besoin (3 000 caractères maximum)."},400);
