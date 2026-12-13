@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';import {projectsRoute,dialogueDestination} from '../projects.js';
+assert.equal(dialogueDestination('Surveille la Road Glide CVO',[]).module,'veilles');
+assert.equal(dialogueDestination('Planifie un rendez-vous vendredi',[]).module,'agenda');
+assert.equal(dialogueDestination('Compare les deux devis',[]).module,'dialogue');
+assert.equal(dialogueDestination('Relier Dialogue et Actions dans JONAXI',[]).module,'architecture');
+assert.equal(dialogueDestination('Maison conteneurs : préparer une veille',[{id:'m',title:'Maison conteneurs',category:'Maison et plans'}]).projectId,'m');
+let writes=0;globalThis.fetch=async (u,o={})=>{if(o.method==='PATCH')writes++;return Response.json({results:[],has_more:false})};
+const origin='https://test.example',reply=(x,status=200)=>Response.json(x,{status});
+const request=()=>new Request(origin+'/api/modules/projets?view=dialogue-route',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({message:'Planifie un rendez-vous vendredi'})});
+const t=await projectsRoute(request(),{NOTION_TOKEN:'mock',JONAXI_TEST_MODE:'true'},reply);assert.equal(t.status,200);assert.equal((await t.json()).destination.module,'agenda');assert.equal(writes,0);
+const p=await projectsRoute(request(),{NOTION_TOKEN:'mock'},reply);assert.equal(p.status,403);
+console.log('Dialogue : aperçu sans écriture ; Agenda, Veilles, ambigu et projet explicite.');

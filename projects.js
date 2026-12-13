@@ -216,11 +216,15 @@ const normalize=s=>s.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase(
 export function dialogueDestination(message,projects){
   const words=" "+normalize(message)+" ";
   const named=projects.filter(p=>p.category!=="JONAXI"&&p.status!=="Terminé"&&normalize(p.title).length>=4&&words.includes(" "+normalize(p.title)+" "));
-  if(named.length===1)return {projectId:named[0].id,label:named[0].title};
-  const known={architecture:/\b(architecture|version|fusion)\b/,actions:/\b(actions|brouillon|piece jointe)\b/,projets:/\b(projets|bouton projet)\b/,dialogue:/\bdialogue\b/,veilles:/\b(veille|veilles)\b/,messagerie:/\bmessagerie\b/,agenda:/\bagenda\b/,resume:/\b(resume|briefing)\b/,conseil:/\bconseil jedi\b/};
-  const hits=Object.entries(known).filter(([,re])=>re.test(words)).map(([m])=>m);
-  const module=named.length||!/\bjonaxi\b/.test(words)?"dialogue":hits.length>1?"architecture":hits[0]||"dialogue";
-  return {module,label:module==="dialogue"?"JONAXI → Dialogue (à trier)":"JONAXI → "+MODULES.find(m=>m[0]===module)[1]};
+  if(named.length===1)return {projectId:named[0].id,label:named[0].title,reason:"Projet nommé dans ta demande."};
+  const known={architecture:/\b(architecture|version|fusion)\b/,actions:/\b(actions|brouillon|piece jointe)\b/,projets:/\b(projets|bouton projet)\b/,dialogue:/\bdialogue\b/,veilles:/\b(veille|veilles|surveille|surveiller)\b/,messagerie:/\b(messagerie|icloud mail)\b/,agenda:/\b(agenda|rendez vous|calendrier|planifie|programme un rendez vous)\b/,resume:/\b(resume|briefing)\b/,conseil:/\bconseil jedi\b/};
+  const hits=Object.entries(known).filter(([,re])=>re.test(words)).map(([m])=>m), jonaxi=/\bjonaxi\b/.test(words);
+  const clearly=hits.filter(m=>["veilles","agenda","messagerie","resume"].includes(m));
+  let module="dialogue";
+  if(!named.length&&jonaxi)module=hits.length>1?"architecture":hits[0]||"dialogue";
+  else if(!named.length&&clearly.length===1&&hits.length===1)module=clearly[0];
+  const value=MODULES.find(m=>m[0]===module)[1];
+  return {module,label:module==="dialogue"?"JONAXI → Dialogue (à trier)":"JONAXI → "+value,reason:module==="dialogue"?"Le dossier reste à confirmer ; le texte sera conservé.":hits.length>1?"Demande touchant plusieurs modules JONAXI.":"Repère explicite dans ton texte."};
 }
 async function ingestDialogue(x,headers){
   if(!x||typeof x.message!=="string"||!x.message.trim()||x.message.length>1500)return [{error:"Écris une demande de 1 à 1 500 caractères."},400];
@@ -235,7 +239,7 @@ async function ingestDialogue(x,headers){
     if(c.partial)return [{error:"Liste incomplète. Rien n’a été enregistré."},503];
     const projects=projectRecords(c.blocks,true),dest=dialogueDestination(message,projects);
     const old=c.blocks.map(b=>parse(blockText(b),"PROJECT-REQUEST-V1 | ")).filter(y=>y?.id===id&&y.stage==="test").at(-1);
-    const {label,...target}=dest;
+    const {label,reason,...target}=dest;
     if(old){
       const name=old.projectId?projects.find(x=>x.id===old.projectId)?.title:MODULES.find(m=>m[0]===old.module)?.[1];
       return [{id,label:name||label,module:old.module||null,projectId:old.projectId||null,replayed:true},200];
@@ -272,7 +276,14 @@ export async function projectsRoute(request,env,reply){
     for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>16000){await reader.cancel();return reply({error:"Demande trop longue"},413)}raw+=decoder.decode(value,{stream:true});}
     raw+=decoder.decode();
     let x;try{x=JSON.parse(raw)}catch{return reply({error:"Demande invalide"},400)}
-    if(new URL(request.url).searchParams.get("view")==="dialogue"){
+    const dialogueView=new URL(request.url).searchParams.get("view");
+    if(dialogueView==="dialogue-route"){
+      if(env.JONAXI_TEST_MODE!=="true")return reply({error:"Le parcours est disponible seulement en TEST."},403);
+      if(!x||typeof x.message!=="string"||!x.message.trim()||x.message.length>1500)return reply({error:"Écris une demande de 1 à 1 500 caractères."},400);
+      const data=await scan(headers);if(data.partial)return reply({error:"Liste incomplète. Aucun enregistrement effectué."},503);
+      return reply({destination:dialogueDestination(x.message,projectRecords(data.blocks,true)),saved:false});
+    }
+    if(dialogueView==="dialogue"){
       if(env.JONAXI_TEST_MODE!=="true")return reply({error:"Le parcours est disponible seulement en TEST."},403);
       const [data,code]=await ingestDialogue(x,headers);
       return reply(data,code);
