@@ -2,7 +2,7 @@ const ACTIONS="433c3da5-045b-8141-9889-cc9b4aa87084";
 const MAIL="433c3da5-045b-8104-99a5-cec249b32ddd";
 const BASE="https://api.notion.com/v1/blocks/";
 export const draftFixtureAction="ACT-DRAFT-TEST | Axicron | Relire le brouillon fictif | À valider | Aucun envoi en TEST | Exécutant : Axicron";
-const fixture={actionKey:"ACT-DRAFT-TEST",from:"expediteur@example.test",to:["destinataire@example.test"],subject:"Recette JONAXI — courrier fictif",body:"Bonjour,\n\nCe texte sert uniquement à tester la validation dans JONAXI. Aucun message ne sera envoyé.\n\nCordialement,\nAxicron"};
+const fixture={actionKey:"ACT-DRAFT-TEST",from:"expediteur@example.test",to:["destinataire@example.test"],subject:"Recette JONAXI — courrier fictif",body:"Bonjour,\n\nCe texte sert uniquement à tester la validation dans JONAXI. Tu trouveras le plan de test en pièce jointe. Aucun message ne sera envoyé.\n\nCordialement,\nAxicron"};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const email=/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/;
 const author=x=>["Axicron","Onicron"].includes(x);

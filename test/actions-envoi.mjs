@@ -78,8 +78,9 @@ const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).fi
 const startUi=script.indexOf('function draftReviewCard('),endUi=script.indexOf('function openModule(',startUi);
 const buildCard=script.slice(startUi,endUi);
 class Elem {
-  constructor(tag){this.tag=tag;this.children=[];this.textContent='';this.isConnected=true;this.disabled=false;this.events={};}
+  constructor(tag){this.tag=tag;this.children=[];this.textContent='';this.isConnected=true;this.disabled=false;this.events={};this.style={};}
   append(...els){for(const x of els){x.parent=this;this.children.push(x)}}
+  prepend(...els){for(const x of els)x.parent=this;this.children.unshift(...els);}
   replaceChildren(...els){for(const x of this.children)x.parent=null;this.children=[];this.append(...els)}
   remove(){if(this.parent){this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null}}
   addEventListener(name,fn){this.events[name]=fn}
@@ -95,7 +96,7 @@ async function uiCase({sim,decision,fail=false,changeFolder=false}){
   const after=before.replace('À valider','Approuvé')+' | Révision signée';
   const reads=[];
   const opts={document:{createElement:t=>new Elem(t),createTextNode:t=>Object.assign(new Elem('#text'),{textContent:t})},actionWho:()=>new Elem('p'),refreshActionCount:()=>{},encodeURIComponent,fetch:async(url,request)=>{
-    if(url.startsWith('/api/action-drafts'))return Response.json({draft,sendPlan:{available:true,simulation:sim,folder:'Immobilier',destination:'initial',options:[{label:'Immobilier',id:'initial'},{label:'Appartement',id:'alternative'}],markRead:true}});
+    if(url.startsWith('/api/action-drafts'))return Response.json({draft:changeFolder?draft:{...draft,body:'Bonjour. Voici mon retour.'},sendPlan:{available:true,simulation:sim,folder:'Immobilier',destination:'initial',options:[{label:'Immobilier',id:'initial'},{label:'Appartement',id:'alternative'}],markRead:true}});
     reads.push([url,JSON.parse(request.body)]);
     if(url==='/api/modules/actions')return fail?Response.json({error:'Erreur simulée'},{status:502}):Response.json({ok:true,...(sim?{}:{actionText:after})});
     if(url==='/api/action-send')return fail?Response.json({error:'Erreur simulée'},{status:502}):Response.json({ok:true,simulation:sim,sent:false});
@@ -119,13 +120,17 @@ async function uiCase({sim,decision,fail=false,changeFolder=false}){
     assert.equal(reads[0][1].proposal,'Préciser le délai');return;
   }
   if(changeFolder){const picker=card.querySelectorAll('select')[0];assert.ok(picker);picker.value='alternative';picker.onchange();}
+  assert.equal(card.descendants().some(e=>e.textContent.startsWith('Ce brouillon annonce une pièce jointe.')),sim&&changeFolder);
+  if(sim){const picker=card.querySelectorAll('input')[0];assert.equal(picker.type,'file');assert.ok(button('Joindre un fichier'));picker.files=[{name:'plan-test.pdf'}];picker.onchange();}
+  else assert.equal(button('Joindre un fichier'),undefined);
   await button(label).click();
   assert.ok(card.querySelectorAll('dialog').length);
+  if(sim)assert.ok(card.querySelectorAll('dialog')[0].descendants().some(e=>e.textContent==='Pièce jointe (simulation) : plan-test.pdf'));
   await button('Annuler').click();assert.equal(reads.length,0);
   await button(label).click();
   await button(sim?'Confirmer la simulation':'Confirmer l’envoi et le classement').click();
   assert.equal(reads.length,1);assert.equal(reads[0][0],'/api/action-send');
-  assert.equal(reads[0][1].expected,before);assert.equal(reads[0][1].markRead,true);
+  assert.equal(reads[0][1].expected,before);assert.ok(!JSON.stringify(reads[0][1]).includes('plan-test.pdf'));assert.equal(reads[0][1].markRead,true);
   assert.equal(reads[0][1].folder,changeFolder?'Appartement':'Immobilier');
   assert.equal(reads[0][1].destination,changeFolder?'alternative':'initial');
   if(fail){assert.ok(button('Annuler'));await button('Annuler').click();assert.equal(button(label).disabled,false);}
