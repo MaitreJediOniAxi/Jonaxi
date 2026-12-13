@@ -31,10 +31,10 @@ jobs:
           const para=plain_text=>({type:'paragraph',paragraph:{rich_text:[{plain_text}]}});
           const pdf=id=>({...block,id});
           let calls=0;
-          const pages=[{results:[para('MAIL-ATTACHMENT | A | a.pdf')],has_more:true,next_cursor:'next'},{results:[pdf('a'),pdf('orphan'),para('MAIL-ATTACHMENT | B | b.pdf'),para('unrelated'),pdf('wrong'),para('MAIL-ATTACHMENT | C | c.pdf'),para('file-upload://legacy'),pdf('c')],has_more:false}];
+          const pages=[{results:[para('MAIL-ATTACHMENT | A | a.pdf')],has_more:true,next_cursor:'next'},{results:[pdf('aaaaaaaa-1111-2222-3333-111111111111'),pdf('dddddddd-1111-2222-3333-444444444444'),para('MAIL-ATTACHMENT | B | b.pdf'),para('unrelated'),pdf('eeeeeeee-1111-2222-3333-555555555555'),para('MAIL-ATTACHMENT | C | c.pdf'),para('file-upload://legacy'),pdf('cccccccc-1111-2222-3333-333333333333')],has_more:false}];
           const response=await list(new Request('https://test.example/api/modules/messagerie'),{AUTH_DB:{},NOTION_TOKEN:'mock'},async()=>true,async()=>Response.json(pages[calls++]),'mock');
           assert.equal(response.status,200);
-          assert.deepEqual((await response.json()).items.filter(x=>x.type==='attachment').map(x=>x.blockId),['a','c']);
+          assert.deepEqual((await response.json()).items.filter(x=>x.type==='attachment').map(x=>x.blockId),['aaaaaaaa-1111-2222-3333-111111111111','cccccccc-1111-2222-3333-333333333333']);
           assert.equal(calls,2);
           const overflow=await list(new Request('https://test.example/api/modules/messagerie'),{AUTH_DB:{},NOTION_TOKEN:'mock'},async()=>true,async()=>Response.json({results:[],has_more:true,next_cursor:'next'}),'mock');
           assert.equal(overflow.status,503);
