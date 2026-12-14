@@ -17,5 +17,14 @@
   "keep_vars": true,
   "ai": {
     "binding": "AI"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "P0_TEST_LEDGER",
+        "class_name": "CouncilLedger",
+        "script_name": "jonaxi-council-p0-test"
+      }
+    ]
   }
 }

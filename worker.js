@@ -1,3 +1,4 @@
+import { routeCouncilTest } from "./poc/conseil/iphone-test/jonaxi-test-gateway.mjs";
 import {actionFeedbackRoute,feedbackEnabled} from "./action-feedback-store.js";
 import {FEEDBACK_PATH,feedbackRecipe} from "./feedback-recipe.js";
 import {ATTACHMENT_FIXTURE_PATH,attachmentFixtureEnabled,attachmentFixtureResponse} from "./attachment-fixture-page.js";
@@ -25,6 +26,7 @@ const origin = "https://maitrejedioniaxi.github.io";
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if(url.pathname==="/api/p0/council")return routeCouncilTest(request,env);
     const headers = {"Cache-Control":"no-store","Vary":"Origin"};
     if (request.headers.get("Origin") === origin) {
       headers["Access-Control-Allow-Origin"] = origin;
