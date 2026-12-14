@@ -5,13 +5,22 @@ const roles=new Set(["master","axi","oni","claude","hermes"]);
 
 export function openCouncilClient({
  origin=globalThis.location?.origin, EventStream=globalThis.EventSource, fetchImpl=globalThis.fetch,
- makeId=()=>globalThis.crypto.randomUUID(), onStatus=()=>{}, onMessage=()=>{}, initialCursor=0
+ makeId=()=>globalThis.crypto.randomUUID(), onStatus=()=>{}, onMessage=()=>{}, initialCursor=0,
+ scheduleRetry=(run,ms)=>setTimeout(run,ms), cancelRetry=handle=>clearTimeout(handle)
 }={}){
  if(origin!==testOrigin)throw new Error("test-origin-required");
  if(!Number.isSafeInteger(initialCursor)||initialCursor<0)throw new Error("invalid-cursor");
- let cursor=initialCursor,stream=null,closed=false,inflight=false;
+ let cursor=initialCursor,stream=null,closed=false,inflight=false,retry=null,recoveries=0;
+ function recover(){
+  const previous=stream;
+  stream=null;
+  previous?.close();
+  if(++recoveries>3){onStatus("unavailable");return;}
+  onStatus("reconnecting");
+  retry=scheduleRetry(()=>{retry=null;connect();},400*recoveries);
+ }
  function connect(){
-  if(closed||stream)return;
+  if(closed||stream||retry!==null||recoveries>3)return;
   onStatus("connecting");
   // Native same-origin EventSource reuses the app session and sends Last-Event-ID on retry.
   const source=new EventStream(new URL(route+"?after="+cursor,origin));
@@ -22,12 +31,14 @@ export function openCouncilClient({
    if(closed||stream!==source||!/^\d{1,16}$/.test(event.lastEventId??""))return;
    const seq=Number(event.lastEventId);
    if(!Number.isSafeInteger(seq)||seq<=cursor)return;
-   let m;try{m=JSON.parse(event.data);}catch{return;}
+   if(seq!==cursor+1){recover();return;}
+   let m;try{m=JSON.parse(event.data);}catch{recover();return;}
    if(m?.seq!==seq||!roles.has(m.actor)||typeof m.body!=="string"||
-       new TextEncoder().encode(m.body).length>65536)return;
+       new TextEncoder().encode(m.body).length>65536){recover();return;}
    // Cursor advances only once a validated event is ready for the app. No localStorage of private text.
-   onMessage(Object.freeze({seq,actor:m.actor,body:m.body,createdAt:m.created_at}));
+   try{onMessage(Object.freeze({seq,actor:m.actor,body:m.body,createdAt:m.created_at}));}catch{recover();return;}
    cursor=seq;
+   recoveries=0;
   };
  }
  async function send(text,clientId=makeId()){
@@ -48,6 +59,6 @@ export function openCouncilClient({
   }catch{return {state:"unconfirmed",clientId};}
   finally{inflight=false;}
  }
- function close(){closed=true;const source=stream;stream=null;if(source)source.close();onStatus("closed");}
+ function close(){closed=true;if(retry!==null){cancelRetry(retry);retry=null;}const source=stream;stream=null;if(source)source.close();onStatus("closed");}
  return Object.freeze({connect,send,close,cursor:()=>cursor});
 }

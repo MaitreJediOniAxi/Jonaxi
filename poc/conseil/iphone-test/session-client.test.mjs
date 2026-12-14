@@ -20,7 +20,7 @@ const c=openCouncilClient({origin,EventStream:ES,initialCursor:7,
  }});
 c.connect();
 assert.equal(src.url.href,origin+"/api/p0/council?after=7");
-src.onopen();src.emit(7);src.emit(8);src.emit(8);src.emit(9,"someoneElse");src.emit(9,"axi","19");src.onerror();src.onopen();src.emit(9);
+src.onopen();src.emit(7);src.emit(8);src.emit(8);src.onerror();src.onopen();src.emit(9);
 assert.deepEqual(received,[8,9]);
 assert.equal(c.cursor(),9);
 assert.deepEqual(views,["connecting","connected","reconnecting","connected"]);
@@ -38,3 +38,29 @@ c.close();src.emit(11);assert.deepEqual(received,[8,9,10]);
 assert.equal(src.readyState,2);
 await assert.rejects(c.send("later"),/invalid-or-busy/);
 console.log("18 assertions passed: origin, ordered reconciliation, explicit resend, session and close.");
+
+const gapSeen=[], gapStatus=[], queue=[];
+const g=openCouncilClient({origin,EventStream:ES,
+ scheduleRetry:(run,ms)=>{queue.push({run,ms,canceled:false});return queue.length-1;},
+ cancelRetry:index=>{queue[index].canceled=true;},
+ onMessage:x=>gapSeen.push(x.seq),onStatus:s=>gapStatus.push(s)});
+g.connect();
+src.onopen();src.emit(1);
+const old=src;old.emit(3);old.emit(2);old.emit(3);
+assert.deepEqual(gapSeen,[1]);assert.equal(g.cursor(),1);assert.equal(old.readyState,2);
+assert.equal(queue[0].ms,400);queue[0].run();
+assert.equal(src.url.href,origin+"/api/p0/council?after=1");
+src.onopen();src.emit(2);src.emit(3);src.emit(3);
+assert.deepEqual(gapSeen,[1,2,3]);assert.equal(g.cursor(),3);
+const active=src;active.emit(4,"unknown");assert.equal(g.cursor(),3);
+assert.equal(queue[1].ms,400);queue[1].run();
+src.emit(5);assert.equal(queue[2].ms,800);queue[2].run();
+src.emit(5);assert.equal(queue[3].ms,1200);queue[3].run();
+src.emit(5);
+assert.equal(queue.length,4);assert.equal(gapStatus.at(-1),"unavailable");
+assert.equal(g.cursor(),3);g.close();
+const stoppable=openCouncilClient({origin,EventStream:ES,
+ scheduleRetry:run=>{queue.push({run,canceled:false});return queue.length-1;},
+ cancelRetry:index=>{queue[index].canceled=true;}});
+stoppable.connect();src.emit(2);stoppable.close();assert.equal(queue[4].canceled,true);
+console.log("Sequence 1,3,2 now resumes at 1, replays 2 and 3 once, and bounds persistent retries.");
