@@ -1,0 +1,14 @@
+{
+  "name": "jonaxi-council-p0-test",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "AXI_P0_SYNTHETIC_TEST": "yes"
+  },
+  "durable_objects": {
+    "bindings": [{"name": "P0_TEST_LEDGER", "class_name": "CouncilLedger"}]
+  },
+  "migrations": [{"tag": "p0-test-sqlite-v1", "new_sqlite_classes": ["CouncilLedger"]}]
+}
