@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import {bindCouncilView} from "./council-view.mjs";
+const nodes=[];
+const doc={createElement(type){
+ const node={type,textContent:"",children:[],append(...parts){this.children.push(...parts);}};
+ Object.defineProperty(node,"innerHTML",{set(){throw Error("do not insert message HTML");}});
+ nodes.push(node);return node;
+}};
+const log={...doc.createElement("ol"),ownerDocument:doc};
+const input={value:"bonjour",readOnly:false}, send={}, status={}, feedback={};
+let onSubmit, hook, closed=false;
+const effects=[];
+const form={addEventListener(n,f){assert.equal(n,"submit");onSubmit=f;},removeEventListener(n,f){assert.equal(f,onSubmit);onSubmit=null;}};
+const binding=bindCouncilView({form,input,send,log,status,feedback,clientOptions:{makeId:()=>"unchanged-id"},open(opts){
+ hook=opts;return {connect(){opts.onStatus("connecting");},close(){closed=true;},async send(text,id){effects.push([text,id]);return {state:effects.length===1?"unconfirmed":"committed"};}};
+}});
+let prevented=0;const ev={preventDefault(){prevented++;}};
+assert.equal(send.disabled,true);
+await onSubmit(ev);assert.equal(effects.length,0);
+hook.onStatus("connected");assert.equal(send.disabled,false);
+await onSubmit(ev);
+assert.equal(prevented,2);
+assert.equal(input.value,"bonjour");assert.equal(input.readOnly,true);assert.equal(send.textContent,"Réessayer");
+assert.equal(log.children.length,0);
+await onSubmit(ev);assert.equal(input.value,"");assert.equal(input.readOnly,false);
+assert.deepEqual(effects,[["bonjour","unchanged-id"],["bonjour","unchanged-id"]]);
+assert.equal(log.children.length,0);
+hook.onMessage({actor:"oni",body:"<img src=never>"});
+assert.deepEqual(log.children[0].children.map(n=>n.textContent),["Onicron","<img src=never>"]);
+hook.onStatus("reconnecting");assert.equal(send.disabled,true);
+binding.close();assert.equal(onSubmit,null);assert.equal(closed,true);
+console.log("OK Conseil composer: connection state, idempotent retry, one confirmed stream, safe text, cleanup");
