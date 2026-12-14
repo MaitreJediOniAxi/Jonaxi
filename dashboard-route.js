@@ -3,7 +3,7 @@ import currentProposal from './dashboard-scope-proposal-data.js';
 import {dashboardRequestCatalog} from './dashboard-request-catalog.js';
 import {qualifiedProgressReport} from './dashboard-coverage.js';
 import {dialoguePilotEvidence,dialogueObservationHistory} from './dashboard-pilot-evidence.js';
-import {dashboardBrowserScript} from './dashboard-view.js';
+import {dashboardBrowserScript,proposalMethod} from './dashboard-view.js';
 
 const page='433c3da5-045b-81d4-987b-f6f24177101a';
 const marker='DASHBOARD-BASELINE-V1 | ';
@@ -62,7 +62,8 @@ const labelOf = id => fallbackTitles[id] || id.split('-').map(x=>x[0].toUpperCas
 function proposalFallback(){
   const domains=dashboardScopeProposal(currentProposal.domains.map(x=>[x.domainId]),currentProposal)?.domains||[];
   const items=domains.map(x=>`<details><summary>${escapeHtml(labelOf(x.domainId))}</summary><p>Livrable proposé : ${escapeHtml(x.lot)}</p><p>Test de réussite : ${escapeHtml(x.criterion)}</p><p>Limite : ${escapeHtml(x.reserve)}</p></details>`).join('');
-  return `<section id="pilotage-proposition" class="pilotage-dashboard"><h2>Avancement JONAXI</h2><p>TEST · Cadrage proposé, non approuvé</p><p>Les ${domains.length} domaines ci-dessous restent consultables sans relevé. Aucun score n’est affiché dans cette vue.</p>${items}</section>`;
+  const method=`<details data-proposal-method><summary>${escapeHtml(proposalMethod.title)}</summary>${proposalMethod.notes.map(text=>`<p>${escapeHtml(text)}</p>`).join('')}</details>`;
+  return `<section id="pilotage-proposition" class="pilotage-dashboard"><h2>Avancement JONAXI</h2><p>TEST · Cadrage proposé, non approuvé</p><p>Les ${domains.length} domaines ci-dessous restent consultables sans relevé. Aucun score n’est affiché dans cette vue.</p>${method}${items}</section>`;
 }
 export function pilotagePage(){
   return new Response(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Avancement JONAXI</title><link rel="stylesheet" href="/pilotage.css"></head><body><main><a href="/cockpit?fresh=1">‹ Retour à État des travaux</a><p id="pilotage-status" role="status">Lecture du relevé Projets…</p>${proposalFallback()}<div id="pilotage"></div></main><script src="/pilotage.js" defer></script></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});

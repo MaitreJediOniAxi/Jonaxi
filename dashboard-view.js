@@ -1,3 +1,13 @@
+export const proposalMethod={
+  title:'Comment mesurer l’avancement ?',
+  notes:[
+    'Recommandation : pondérer les livrables par leur utilité, pas par le nombre d’heures passées.',
+    'Proposition de trois niveaux, à valider : essentiel pour utiliser JONAXI, utile pour un usage régulier, amélioration de confort.',
+    'Par exemple, vérifier qu’une consigne devient une fiche exploitable dans Projets est plus important que modifier l’apparence de sa pastille. Les deux travaux restent visibles.',
+    'Avant le premier score : approuver les livrables et leurs poids, puis compter uniquement les étapes prouvées. Code, TEST, PROD et recette restent distincts.',
+    'Aucun poids n’est activé. L’effort peut être suivi séparément et la référence de départ n’est pas un score vérifié.'
+  ]
+};
 const numberFr=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
 const ratio=n=>numberFr.format(n)+' %';
 const observationTime=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'});
@@ -23,11 +33,8 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
   const cov=view.coverage;
   if(opts.referenceOnly){
     const method=attach(shell,'details');
-    attach(method,'summary','Comment mesurer l’avancement ?');
-    attach(method,'p','Recommandation : pondérer les livrables par leur utilité. Un résultat utile et rapide ne compte pas moins parce qu’il a pris moins de temps.');
-    attach(method,'p','Autre lecture : pondérer par l’effort pour mesurer la charge de travail réalisée. Ce n’est pas le même indicateur.');
-    attach(method,'p','Avant le premier score : valider la liste complète des livrables et leurs poids, puis compter uniquement les étapes prouvées. Code, TEST, PROD et recette restent distincts.');
-    attach(method,'small','Aucune méthode n’est activée. La référence estimative de départ n’est pas un score vérifié.');
+    attach(method,'summary',proposalMethod.title);
+    for(const text of proposalMethod.notes)attach(method,'p',text);
   }
 
   if(opts.referenceOnly)attach(shell,'p',opts.pilot?'Avancement global vérifié : non calculé. Un lot pilote ne mesure pas tout JONAXI.':'Avancement vérifié : non calculé. Les preuves ne sont pas encore raccordées.');
@@ -136,6 +143,7 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
 export function dashboardBrowserScript(){
   return "const numberFr=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});\n"+
     "const ratio="+ratio.toString()+";\n"+
+    "const proposalMethod="+JSON.stringify(proposalMethod)+";\n"+
     "const observationTime=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'});\n"+anchor.toString()+"\n"+renderProgressDashboard.toString()+"\n"+
     "const root=document.querySelector('#pilotage');\n"+
     "const notice=document.querySelector('#pilotage-status'),fallback=document.querySelector('#pilotage-proposition');\n"+
