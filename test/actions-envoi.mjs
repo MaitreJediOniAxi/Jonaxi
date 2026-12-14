@@ -75,7 +75,7 @@ for(const [,body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Scrip
 for(const label of ['Simuler l’envoi et le classement','Confirmer la simulation','original marqué lu','Aucun envoi ni changement dans iCloud'])assert.ok(html.includes(label),label);
 // Exercise the exact iPhone sequence reported by the owner: approve text, then open send.
 const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes('function draftReviewCard('));
-const startUi=script.indexOf('function draftReviewCard('),endUi=script.indexOf('function openModule(',startUi);
+const startUi=script.indexOf('function actionFilePicker('),endUi=script.indexOf('function openModule(',startUi);
 const buildCard=script.slice(startUi,endUi);
 class Elem {
   constructor(tag){this.tag=tag;this.children=[];this.textContent='';this.isConnected=true;this.disabled=false;this.events={};this.style={};}
@@ -121,7 +121,7 @@ async function uiCase({sim,decision,fail=false,changeFolder=false}){
   }
   if(changeFolder){const picker=card.querySelectorAll('select')[0];assert.ok(picker);picker.value='alternative';picker.onchange();}
   assert.equal(card.descendants().some(e=>e.textContent.startsWith('Ce brouillon annonce une pièce jointe.')),sim&&changeFolder);
-  if(sim){const picker=card.querySelectorAll('input')[0];assert.equal(picker.type,'file');assert.ok(button('Joindre un fichier'));picker.files=[{name:'plan-test.pdf'}];picker.onchange();}
+  if(sim){const picker=card.querySelectorAll('input')[0];assert.equal(picker.type,'file');assert.ok(button('Joindre un fichier'));picker.files=[{name:'plan-test.pdf',size:1024}];picker.onchange();}
   else assert.equal(button('Joindre un fichier'),undefined);
   await button(label).click();
   assert.ok(card.querySelectorAll('dialog').length);
