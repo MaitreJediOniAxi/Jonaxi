@@ -1,0 +1,3 @@
+# P0 Conseil — transport proof
+
+Local Node 22 experiment, 14 Dec 2026: HTTP POST + SSE, two synthetic clients, 30 messages, p95 6.103655 ms (POST acknowledgment and receipt by both clients), max 11.091369 ms. Replay of 30 records after server restart, duplicate ID retry and conflicting ID rejection passed. Local filesystem append with flush. No actual AI agent, internet, authentication, or Cloudflare deployment tested. This is not a production architecture decision. Next: isolated authenticated TEST transport and durable storage, then real agent integration; do not reuse AUTH_DB or PROD hook. UI frozen: single thread, five avatars, no search button or bottom nav. No secondary development until P0 priority is addressed. No production deployment or purchase.
