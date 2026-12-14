@@ -33,7 +33,16 @@ export default {async fetch(request,env){
  if(request.method!=="POST")return endpoint(request);
  // No caller-supplied content can be persisted by this test entry.
  if(request.headers.get("Origin")!==origin)return opaque(403);
- if(request.body)return opaque(400);
+ if(request.body){
+  const reader=request.body.getReader();
+  try{
+   const first=await reader.read();
+   if(!first.done){
+    void reader.cancel().catch(()=>{});
+    return opaque(400);
+   }
+  }catch{return opaque(400);}
+ }
  const step=url.searchParams.get("step");
  if(!/^[1-9]$/.test(step??""))return opaque(400);
  const kind=url.searchParams.get("kind")??"original";
