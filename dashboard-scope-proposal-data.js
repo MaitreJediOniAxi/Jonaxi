@@ -1,6 +1,6 @@
 // Draft acceptance criteria, not accepted scope or delivery evidence.
 export default {
-  "revision": "jonaxi-cadrage-propose-20261214-01",
+  "revision": "jonaxi-cadrage-propose-20261214-02",
   "state": "proposition-non-approuvee",
   "domains": [
     {
@@ -13,9 +13,9 @@ export default {
     {
       "domainId": "accueil",
       "lot": "Cockpit mobile avec accès et état visibles",
-      "criterion": "Sur petits et grands iPhone simulés, les priorités, l’état de dernière lecture et les accès restent lisibles ; un relevé partiel n’affiche pas d’heure de succès inventée.",
+      "criterion": "Sur petit puis grand écran, ouvrir État des travaux. Simuler ensuite une lecture partielle : l’heure du dernier relevé complet reste correcte, l’état devient « Relevé incomplet » et aucune disponibilité n’est inventée.",
       "reserve": "L’apparence du cockpit est distincte du fonctionnement de chaque module.",
-      "origin": "axi-proposition-de-secours"
+      "origin": "oni-proposition-relue"
     },
     {
       "domainId": "actions",
@@ -48,23 +48,23 @@ export default {
     {
       "domainId": "taches",
       "lot": "Liste des travaux avec responsable, prochaine étape et estimation",
-      "criterion": "Une tâche fictive change de statut au retour d’une preuve ; le temps estimé peut être dépassé sans la marquer faite. Les tâches d’agents restent distinctes des décisions à prendre par l’utilisateur.",
+      "criterion": "Une tâche fictive conserve son responsable, son statut et son échéance propre. Faire dépasser son temps estimé : elle passe à « estimation à réévaluer », sans devenir terminée ni changer d’échéance.",
       "reserve": "Ne pas compter les demandes ouvertes comme des tâches livrées.",
-      "origin": "axi-proposition-de-secours"
+      "origin": "oni-proposition-relue"
     },
     {
       "domainId": "routines",
       "lot": "Fiche distincte pour chaque routine suivie",
-      "criterion": "La fiche d’une routine test affiche dernier passage effectivement vérifié et heure prévue suivante ; un réveil prévu sans exécution n’est pas montré en vert.",
+      "criterion": "Deux contrôles fictifs distinguent une exécution réelle (heure, résultat, prochaine exécution) d’un simple déclenchement planifié. Un résultat manquant ne s’affiche pas comme réussi.",
       "reserve": "À ranger dans le projet Routines indépendant, sans modifier la cadence de test.",
-      "origin": "axi-proposition-de-secours"
+      "origin": "oni-proposition-relue"
     },
     {
       "domainId": "icloud",
       "lot": "Parcours de lecture et préparation d’un classement",
-      "criterion": "Distinguer iCloud Mail et iCloud Drive. Sur une fixture, vérifier source, destination et état lu avant/après un classement simulé ; un cas ambigu reste en réception.",
+      "criterion": "Sur un classement simulé, vérifier le même Message-ID et l’état lu après transfert, l’absence à la source et une seule copie à destination. Recomptage de deux dossiers sans doublon ; cas ambigu laissé en réception. iCloud Drive reste un parcours distinct.",
       "reserve": "Aucune suppression, aucun envoi, aucun droit de partage implicite.",
-      "origin": "axi-proposition-de-secours"
+      "origin": "oni-proposition-relue"
     },
     {
       "domainId": "agenda",
@@ -104,9 +104,9 @@ export default {
     {
       "domainId": "moteur-veille",
       "lot": "Collecte horodatée et dédoublonnée pour une veille pilote",
-      "criterion": "Une même donnée revérifiée n’est pas présentée comme une nouveauté ; un changement réel et sa source apparaissent dans Veilles sans recopier l’historique dans Résumé.",
+      "criterion": "Lancer deux collectes fictives sur une source autorisée. Un résultat inchangé n’est pas republié ; un changement est enregistré une fois dans Veilles, avec source et date de vérification.",
       "reserve": "Le moteur est séparé des veilles Harley, véhicules et immobilier.",
-      "origin": "axi-proposition-de-secours"
+      "origin": "oni-proposition-relue"
     },
     {
       "domainId": "harley",
@@ -146,9 +146,9 @@ export default {
     {
       "domainId": "coordination",
       "lot": "Passation avec responsable et preuve",
-      "criterion": "L’agent destinataire accuse réception du bon lot sans conflit d’identifiant ; l’avancement déclaré et la contre-vérification sont distingués ; aucune décision interne n’encombre Actions.",
+      "criterion": "Un agent attribue un lot fictif avec un identifiant unique. L’autre accuse réception de ce même identifiant puis signe séparément une contre-vérification. Sans cette dernière, le statut reste « déclaré », et rien ne remonte dans Actions.",
       "reserve": "Ne pas attribuer du travail à Oni à partir d’une simple hypothèse.",
-      "origin": "axi-proposition-de-secours"
+      "origin": "oni-proposition-relue"
     },
     {
       "domainId": "autonomie",

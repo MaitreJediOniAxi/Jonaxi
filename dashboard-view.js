@@ -41,6 +41,7 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
     const summary=attach(shell,'p','Périmètre proposé : '+proposals.size+' domaines. Aucun poids approuvé.');
     summary.className='pilotage-baseline';
     if(scopeProposal.pendingReview)attach(shell,'p',scopeProposal.pendingReview+' propositions de secours restent à confronter à la relecture d’Oni.');
+    if(scopeProposal.incorporatedReview)attach(shell,'p',scopeProposal.incorporatedReview+' critères précisés à partir des propositions d’Oni. Le périmètre reste à valider.');
   }
   const estimate=new Map((view.baseline?.domains??[]).map(x=>[x.id,x.estimate]));
   for(const d of view.domains){
@@ -70,6 +71,7 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
       attach(draft,'p','Test de réussite : '+proposed.criterion);
       attach(draft,'p','Limite : '+proposed.reserve);
       if(proposed.origin==='axi-proposition-de-secours')attach(draft,'small','Proposition de secours · relecture en attente.');
+      if(proposed.origin==='oni-proposition-relue')attach(draft,'small','Critère consolidé à partir d’une proposition d’Oni.');
     }
     if(!opts.referenceOnly)bar(section,d.title,d.percent);
     if(!d.defined){attach(section,'p','Étapes pas encore définies.');continue;}

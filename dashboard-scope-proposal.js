@@ -14,5 +14,6 @@ export function dashboardScopeProposal(baseline,proposal=currentProposal){
     domains.push({domainId:p.domainId,lot:p.lot,criterion:p.criterion,reserve:p.reserve,origin:p.origin});
   }
   return {version:proposal.revision,state:'proposition-non-approuvee',domains,
-    pendingReview:domains.filter(x=>x.origin==='axi-proposition-de-secours').length};
+    pendingReview:domains.filter(x=>x.origin==='axi-proposition-de-secours').length,
+    incorporatedReview:domains.filter(x=>x.origin==='oni-proposition-relue').length};
 }
