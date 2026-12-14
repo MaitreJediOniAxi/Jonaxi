@@ -87,7 +87,7 @@ export async function pilotageData(env,reply){
         return reply(baselineView(JSON.parse(hits[0]),blocks));
       }
       cursor=data.next_cursor;
-      if(typeof cursor!=='string'||!cursor||cursors.has(cursor))return reply({error:'Lecture Projets incomplète.',reason:'projects-incomplete'},503);
+      if(typeof cursor!=='string'||!cursor||cursors.has(cursor))return reply({error:'Lecture Projets incomplète.',reason:'projects-incomplete'},502);
       cursors.add(cursor);
     }
     return reply({error:'Lecture Projets incomplète.',reason:'projects-incomplete'},503);
