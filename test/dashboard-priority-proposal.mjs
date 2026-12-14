@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import draft from '../dashboard-scope-proposal-data.js';
+import {proposedReviewGroups} from '../dashboard-priority-proposal.js';
+const domains=draft.domains.map(row=>({id:row.domainId,title:row.domainId}));
+const groups=proposedReviewGroups(domains);
+assert.deepEqual(groups.map(x=>x.items.length),[9,9,6]);
+const mapped=groups.flatMap(x=>x.items.map(y=>y.id));
+assert.deepEqual([...mapped].sort(),domains.map(x=>x.id).sort());
+assert.equal(new Set(mapped).size,24);
+const dup=[...domains];dup[0]=dup[1];
+const invalid=[...domains];invalid[0]={id:invalid[0].id,title:' '};
+const unknown=[...domains];unknown[0]={id:'unlisted',title:'Unlisted'};
+for(const invalidInput of [null,domains.slice(1),dup,invalid,unknown])assert.deepEqual(proposedReviewGroups(invalidInput),[]);
+assert.doesNotMatch(JSON.stringify(groups),/score|verifiedPercent|weight/);
+console.log('24 domains once across 3 proposed tiers; 5 incomplete or invalid scopes rejected; no weight or score.');

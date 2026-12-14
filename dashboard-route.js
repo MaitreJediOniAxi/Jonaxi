@@ -1,3 +1,4 @@
+import {proposedReviewGroups,prioritySummary,priorityNote} from './dashboard-priority-proposal.js';
 import {dashboardScopeProposal} from './dashboard-scope-proposal.js';
 import currentProposal from './dashboard-scope-proposal-data.js';
 import {dashboardRequestCatalog} from './dashboard-request-catalog.js';
@@ -19,7 +20,7 @@ function baselineView(x,blocks){
   const baseline={scopeRevision:x.revision,at:x.at,values:x.domains.map(([domainId,,percent])=>({domainId,percent}))};
   const asOf=new Date().toISOString();
   const view=qualifiedProgressReport(scope,[],{asOf,baseline});
-  return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf),observations:dialogueObservationHistory(asOf),catalog:dashboardRequestCatalog(blocks,x.domains),scopeProposal:dashboardScopeProposal(x.domains)};
+  return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf),observations:dialogueObservationHistory(asOf),catalog:dashboardRequestCatalog(blocks,x.domains),scopeProposal:dashboardScopeProposal(x.domains),priorityProposal:proposedReviewGroups(scope.domains)};
 }
 export async function pilotageData(env,reply){
   const token=env.NOTION_TOKEN?.trim();
@@ -57,12 +58,14 @@ export async function pilotageData(env,reply){
   }catch(e){const reason=signal.aborted?'projects-timeout':e instanceof TypeError?'projects-unavailable':'reference-unverifiable';return reply({error:'Référence d’avancement non vérifiable.',reason},502);}
 }
 const escapeHtml = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const fallbackTitles = {'jonaxi':'JONAXI','icloud':'iCloud','conseil':'Conseil Jedi','etat-des-travaux':'État des travaux'};
+const fallbackTitles = {'jonaxi':'JONAXI','icloud':'iCloud','conseil':'Conseil Jedi','etat-des-travaux':'État des travaux','memoire':'Mémoire centralisée','resume':'Résumé','taches':'Tâches','coordination':'Coordination Axi/Oni','moteur-veille':'Moteur de veille','claude':'Claude'};
 const labelOf = id => fallbackTitles[id] || id.split('-').map(x=>x[0].toUpperCase()+x.slice(1)).join(' ');
 function proposalFallback(){
   const domains=dashboardScopeProposal(currentProposal.domains.map(x=>[x.domainId]),currentProposal)?.domains||[];
   const items=domains.map(x=>`<details><summary>${escapeHtml(labelOf(x.domainId))}</summary><p>Livrable proposé : ${escapeHtml(x.lot)}</p><p>Test de réussite : ${escapeHtml(x.criterion)}</p><p>Limite : ${escapeHtml(x.reserve)}</p></details>`).join('');
-  const method=`<details data-proposal-method><summary>${escapeHtml(proposalMethod.title)}</summary>${proposalMethod.notes.map(text=>`<p>${escapeHtml(text)}</p>`).join('')}</details>`;
+  const groups=proposedReviewGroups(domains.map(x=>({id:x.domainId,title:labelOf(x.domainId)})));
+  const priorities=groups.length?`<details><summary>${escapeHtml(prioritySummary)}</summary><p>${escapeHtml(priorityNote)}</p>${groups.map(group=>`<h4>${escapeHtml(group.label)}</h4><ul>${group.items.map(item=>`<li>${escapeHtml(item.title)}</li>`).join('')}</ul>`).join('')}</details>`:'';
+  const method=`<details data-proposal-method><summary>${escapeHtml(proposalMethod.title)}</summary>${proposalMethod.notes.map(text=>`<p>${escapeHtml(text)}</p>`).join('')}${priorities}</details>`;
   return `<section id="pilotage-proposition" class="pilotage-dashboard"><h2>Avancement JONAXI</h2><p>TEST · Cadrage proposé, non approuvé</p><p>Les ${domains.length} domaines ci-dessous restent consultables sans relevé. Aucun score n’est affiché dans cette vue.</p>${method}${items}</section>`;
 }
 export function pilotagePage(){

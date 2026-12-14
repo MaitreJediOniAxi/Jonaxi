@@ -1,3 +1,4 @@
+import {prioritySummary,priorityNote} from './dashboard-priority-proposal.js';
 export const proposalMethod={
   title:'Comment mesurer l’avancement ?',
   notes:[
@@ -35,6 +36,17 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
     const method=attach(shell,'details');
     attach(method,'summary',proposalMethod.title);
     for(const text of proposalMethod.notes)attach(method,'p',text);
+    const groups=opts.priorityProposal;
+    if(Array.isArray(groups)&&groups.length){
+      const section=attach(method,'details');
+      attach(section,'summary',prioritySummary);
+      attach(section,'p',priorityNote);
+      for(const group of groups){
+        attach(section,'h4',group.label);
+        const items=attach(section,'ul');
+        for(const item of group.items)attach(items,'li',item.title);
+      }
+    }
   }
 
   if(opts.referenceOnly)attach(shell,'p',opts.pilot?'Avancement global vérifié : non calculé. Un lot pilote ne mesure pas tout JONAXI.':'Avancement vérifié : non calculé. Les preuves ne sont pas encore raccordées.');
@@ -144,8 +156,9 @@ export function dashboardBrowserScript(){
   return "const numberFr=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});\n"+
     "const ratio="+ratio.toString()+";\n"+
     "const proposalMethod="+JSON.stringify(proposalMethod)+";\n"+
+    "const prioritySummary="+JSON.stringify(prioritySummary)+",priorityNote="+JSON.stringify(priorityNote)+";\n"+
     "const observationTime=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'});\n"+anchor.toString()+"\n"+renderProgressDashboard.toString()+"\n"+
     "const root=document.querySelector('#pilotage');\n"+
     "const notice=document.querySelector('#pilotage-status'),fallback=document.querySelector('#pilotage-proposition');\n"+
-    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok){const e=new Error();e.http=r.status;try{e.reason=(await r.json())?.reason;}catch{}throw e;}return r.json();}).then(data=>{if(!data?.view||!Array.isArray(data.view.domains)||!data.view.domains.length)throw Error();renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly,pilot:data.pilot,observations:data.observations,catalog:data.catalog,scopeProposal:data.scopeProposal});if(fallback)fallback.hidden=true;if(notice)notice.remove();}).catch(error=>{root.replaceChildren();if(notice){const known={'projects-configuration':'Connexion Projets non configurée.','projects-access':'Accès au relevé Projets non disponible.','projects-busy':'Le service Projets est momentanément trop sollicité.','projects-timeout':'Le relevé Projets n’a pas répondu dans le délai.','projects-incomplete':'La lecture complète du relevé Projets n’a pas abouti.','reference-ambiguous':'Deux références d’avancement se contredisent.','reference-missing':'La référence d’avancement n’a pas été trouvée.','reference-unverifiable':'La référence d’avancement ne peut pas être vérifiée.'};const msg=error.http===401?'Session à rouvrir pour relire les données Projets.':Object.hasOwn(known,error.reason)?known[error.reason]:'Le relevé Projets n’a pas pu être chargé.';notice.textContent=msg+' Aucun score n’a été calculé.';}else{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';}});";
+    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok){const e=new Error();e.http=r.status;try{e.reason=(await r.json())?.reason;}catch{}throw e;}return r.json();}).then(data=>{if(!data?.view||!Array.isArray(data.view.domains)||!data.view.domains.length)throw Error();renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly,pilot:data.pilot,observations:data.observations,catalog:data.catalog,scopeProposal:data.scopeProposal,priorityProposal:data.priorityProposal});if(fallback)fallback.hidden=true;if(notice)notice.remove();}).catch(error=>{root.replaceChildren();if(notice){const known={'projects-configuration':'Connexion Projets non configurée.','projects-access':'Accès au relevé Projets non disponible.','projects-busy':'Le service Projets est momentanément trop sollicité.','projects-timeout':'Le relevé Projets n’a pas répondu dans le délai.','projects-incomplete':'La lecture complète du relevé Projets n’a pas abouti.','reference-ambiguous':'Deux références d’avancement se contredisent.','reference-missing':'La référence d’avancement n’a pas été trouvée.','reference-unverifiable':'La référence d’avancement ne peut pas être vérifiée.'};const msg=error.http===401?'Session à rouvrir pour relire les données Projets.':Object.hasOwn(known,error.reason)?known[error.reason]:'Le relevé Projets n’a pas pu être chargé.';notice.textContent=msg+' Aucun score n’a été calculé.';}else{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';}});";
 }
