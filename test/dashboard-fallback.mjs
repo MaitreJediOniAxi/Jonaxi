@@ -11,7 +11,7 @@ assert.equal((await (await route('/health/version')).json()).dashboardReviewOrde
 assert.equal((await (await route('/health/version',true,false)).json()).dashboardReviewOrder,undefined);
 const response=await route('/pilotage'); assert.equal(response.status,200);
 const html=await response.text();
-assert.equal((html.match(/<summary>/g)||[]).length,26);
+assert.equal((html.match(/<summary>/g)||[]).length,27);
 assert.equal((html.match(/<details data-proposal-method>/g)||[]).length,1);
 assert.match(html,/Comment mesurer l’avancement/);
 assert.match(html,/Aucun poids n’est activé/);

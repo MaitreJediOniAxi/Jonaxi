@@ -1,3 +1,4 @@
+import {proposedWeights,weightingTitle,weightingInstruction,weightingDecision,weightingLines} from './dashboard-weight-proposal.js';
 import {proposedReviewGroups,prioritySummary,priorityNote} from './dashboard-priority-proposal.js';
 import {dashboardScopeProposal} from './dashboard-scope-proposal.js';
 import currentProposal from './dashboard-scope-proposal-data.js';
@@ -20,7 +21,7 @@ function baselineView(x,blocks){
   const baseline={scopeRevision:x.revision,at:x.at,values:x.domains.map(([domainId,,percent])=>({domainId,percent}))};
   const asOf=new Date().toISOString();
   const view=qualifiedProgressReport(scope,[],{asOf,baseline});
-  return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf),observations:dashboardObservationHistory(asOf),catalog:dashboardRequestCatalog(blocks,x.domains),scopeProposal:dashboardScopeProposal(x.domains),priorityProposal:proposedReviewGroups(scope.domains)};
+  return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf),observations:dashboardObservationHistory(asOf),catalog:dashboardRequestCatalog(blocks,x.domains),scopeProposal:dashboardScopeProposal(x.domains),priorityProposal:proposedReviewGroups(scope.domains),weightProposal:proposedWeights(scope.domains)};
 }
 const transient = new Set([502,503,504]);
 const accessDenied = new Set([401,403,404]);
@@ -101,7 +102,9 @@ function proposalFallback(){
   const items=domains.map(x=>`<details><summary>${escapeHtml(labelOf(x.domainId))}</summary><p>Livrable proposé : ${escapeHtml(x.lot)}</p><p>Test de réussite : ${escapeHtml(x.criterion)}</p><p>Limite : ${escapeHtml(x.reserve)}</p></details>`).join('');
   const groups=proposedReviewGroups(domains.map(x=>({id:x.domainId,title:labelOf(x.domainId)})));
   const priorities=groups.length?`<details><summary>${escapeHtml(prioritySummary)}</summary><p>${escapeHtml(priorityNote)}</p>${groups.map(group=>`<h4>${escapeHtml(group.label)}</h4><ul>${group.items.map(item=>`<li>${escapeHtml(item.title)}</li>`).join('')}</ul>`).join('')}</details>`:'';
-  const method=`<details data-proposal-method><summary>${escapeHtml(proposalMethod.title)}</summary>${proposalMethod.notes.map(text=>`<p>${escapeHtml(text)}</p>`).join('')}${priorities}</details>`;
+  const weights=weightingLines(proposedWeights(domains.map(x=>({id:x.domainId,title:labelOf(x.domainId)}))));
+  const example=weights.length?`<details><summary>${escapeHtml(weightingTitle)}</summary><p>${escapeHtml(weightingInstruction)}</p>${weights.map(l=>`<p>${escapeHtml(l)}</p>`).join('')}<p>${escapeHtml(weightingDecision)}</p></details>`:'';
+  const method=`<details data-proposal-method><summary>${escapeHtml(proposalMethod.title)}</summary>${proposalMethod.notes.map(text=>`<p>${escapeHtml(text)}</p>`).join('')}${priorities}${example}</details>`;
   return `<section id="pilotage-proposition" class="pilotage-dashboard"><h2>Avancement JONAXI</h2><p>TEST · Cadrage proposé, non approuvé</p><p>Les ${domains.length} domaines ci-dessous restent consultables sans relevé. Aucun score n’est affiché dans cette vue.</p>${method}${items}</section>`;
 }
 export function pilotagePage(){
