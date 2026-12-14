@@ -89,9 +89,12 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
   const estimate=new Map((view.baseline?.domains??[]).map(x=>[x.id,x.estimate]));
   for(const d of view.domains){
     const section=attach(shell,'details');
-    attach(section,'summary',d.title+' · '+(opts.referenceOnly?'estimation '+ratio(estimate.get(d.id)??0):Number.isFinite(d.percent)?ratio(d.percent)+' vérifié':'non cadré'));
+    const initialEstimate=estimate.get(d.id);
+    const hasEstimate=Number.isFinite(initialEstimate)&&initialEstimate>=0&&initialEstimate<=100;
+    const status=opts.referenceOnly?(hasEstimate?'estimation '+ratio(initialEstimate):'estimation non renseignée'):Number.isFinite(d.percent)?ratio(d.percent)+' vérifié':'non cadré';
+    attach(section,'summary',d.title+' · '+status);
     attach(section,'p','Responsable : '+d.owner);
-    if(estimate.has(d.id))attach(section,'p','Estimation de départ : '+ratio(estimate.get(d.id)));
+    if(hasEstimate)attach(section,'p','Estimation de départ : '+ratio(initialEstimate));
     if(catalog){
       const count=linked[d.id];
       attach(section,'p',count===undefined?'Correspondance avec Projets à définir.':count===0?'Aucune demande rattachée dans le registre.':count+' demande'+(count===1?'':'s')+' repérée'+(count===1?'':'s')+' dans Projets.');
