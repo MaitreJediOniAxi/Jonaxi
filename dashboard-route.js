@@ -1,4 +1,4 @@
-import {proposedWeights,weightingTitle,weightingInstruction,weightingDecision,weightingLines} from './dashboard-weight-proposal.js';
+import {proposedWeights,weightingTitle,weightingInstruction,weightingDecision,weightingLines,proposedDomainWeight} from './dashboard-weight-proposal.js';
 import {proposedReviewGroups,prioritySummary,priorityNote} from './dashboard-priority-proposal.js';
 import {dashboardScopeProposal} from './dashboard-scope-proposal.js';
 import currentProposal from './dashboard-scope-proposal-data.js';
@@ -99,10 +99,15 @@ const fallbackTitles = {'jonaxi':'JONAXI','icloud':'iCloud','conseil':'Conseil J
 const labelOf = id => fallbackTitles[id] || id.split('-').map(x=>x[0].toUpperCase()+x.slice(1)).join(' ');
 function proposalFallback(){
   const domains=dashboardScopeProposal(currentProposal.domains.map(x=>[x.domainId]),currentProposal)?.domains||[];
-  const items=domains.map(x=>`<details><summary>${escapeHtml(labelOf(x.domainId))}</summary><p>Livrable proposé : ${escapeHtml(x.lot)}</p><p>Test de réussite : ${escapeHtml(x.criterion)}</p><p>Limite : ${escapeHtml(x.reserve)}</p></details>`).join('');
-  const groups=proposedReviewGroups(domains.map(x=>({id:x.domainId,title:labelOf(x.domainId)})));
+  const references=domains.map(x=>({id:x.domainId,title:labelOf(x.domainId)}));
+  const groups=proposedReviewGroups(references);
+  const proposal=proposedWeights(references);
+  const items=domains.map(x=>{
+    const weight=proposedDomainWeight(x.domainId,proposal,groups);
+    return `<details><summary>${escapeHtml(labelOf(x.domainId))}</summary><p>Livrable proposé : ${escapeHtml(x.lot)}</p><p>Test de réussite : ${escapeHtml(x.criterion)}</p><p>Limite : ${escapeHtml(x.reserve)}</p>${weight?`<p>${escapeHtml(weight)}</p>`:''}</details>`;
+  }).join('');
   const priorities=groups.length?`<details><summary>${escapeHtml(prioritySummary)}</summary><p>${escapeHtml(priorityNote)}</p>${groups.map(group=>`<h4>${escapeHtml(group.label)}</h4><ul>${group.items.map(item=>`<li>${escapeHtml(item.title)}</li>`).join('')}</ul>`).join('')}</details>`:'';
-  const weights=weightingLines(proposedWeights(domains.map(x=>({id:x.domainId,title:labelOf(x.domainId)}))));
+  const weights=weightingLines(proposal);
   const example=weights.length?`<details><summary>${escapeHtml(weightingTitle)}</summary><p>${escapeHtml(weightingInstruction)}</p>${weights.map(l=>`<p>${escapeHtml(l)}</p>`).join('')}<p>${escapeHtml(weightingDecision)}</p></details>`:'';
   const method=`<details data-proposal-method><summary>${escapeHtml(proposalMethod.title)}</summary>${proposalMethod.notes.map(text=>`<p>${escapeHtml(text)}</p>`).join('')}${priorities}${example}</details>`;
   return `<section id="pilotage-proposition" class="pilotage-dashboard"><h2>Avancement JONAXI</h2><p>TEST · Cadrage proposé, non approuvé</p><p>Les ${domains.length} domaines ci-dessous restent consultables sans relevé. Aucun score n’est affiché dans cette vue.</p>${method}${items}</section>`;

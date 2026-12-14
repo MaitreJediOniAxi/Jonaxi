@@ -22,3 +22,20 @@ export function weightingLines(proposal){
  return [...proposal.rows.map((r,i)=>labels[i]+' : '+r.count+' domaines × '+r.weight+' = '+r.points+' points de poids.'),
   'Total à pondérer : 45 points pour les 18 domaines du socle et des usages réguliers ; 51 si les 6 extensions sont toutes incluses.'];
 }
+
+export function proposedDomainWeight(domainId,proposal,groups){
+ if(!weightingLines(proposal).length||!Array.isArray(groups)||groups.length!==3)return '';
+ const seen=new Set();
+ let selected=0;
+ for(let i=0;i<groups.length;i++){
+  const items=groups[i]?.items;
+  if(!Array.isArray(items)||items.length!==proposal.rows[i].count)return '';
+  for(const item of items){
+   if(typeof item?.id!=='string'||!item.id||seen.has(item.id))return '';
+   seen.add(item.id);
+   if(item.id===domainId)selected=proposal.rows[i].weight;
+  }
+ }
+ if(!selected)return '';
+ return 'Poids proposé : '+selected+' sur 3'+(selected===1?' · inclusion à décider.':' · à confirmer.');
+}

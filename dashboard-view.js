@@ -1,4 +1,4 @@
-import {weightingTitle,weightingInstruction,weightingDecision,weightingLines} from './dashboard-weight-proposal.js';
+import {weightingTitle,weightingInstruction,weightingDecision,weightingLines,proposedDomainWeight} from './dashboard-weight-proposal.js';
 import {prioritySummary,priorityNote} from './dashboard-priority-proposal.js';
 export const proposalMethod={
   title:'Comment mesurer l’avancement ?',
@@ -113,6 +113,8 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
       attach(draft,'p','Livrable : '+proposed.lot);
       attach(draft,'p','Test de réussite : '+proposed.criterion);
       attach(draft,'p','Limite : '+proposed.reserve);
+      const weight=opts.referenceOnly&&proposedDomainWeight(d.id,opts.weightProposal,opts.priorityProposal);
+      if(weight)attach(draft,'p',weight);
       if(proposed.origin==='axi-proposition-de-secours')attach(draft,'small','Proposition de secours · relecture en attente.');
       if(proposed.origin==='oni-proposition-relue')attach(draft,'small','Critère consolidé à partir d’une proposition d’Oni.');
     }
@@ -171,7 +173,7 @@ export function dashboardBrowserScript(){
     "const ratio="+ratio.toString()+";\n"+
     "const proposalMethod="+JSON.stringify(proposalMethod)+";\n"+
     "const prioritySummary="+JSON.stringify(prioritySummary)+",priorityNote="+JSON.stringify(priorityNote)+";\n"+
-    "const weightingTitle="+JSON.stringify(weightingTitle)+",weightingInstruction="+JSON.stringify(weightingInstruction)+",weightingDecision="+JSON.stringify(weightingDecision)+";\n"+weightingLines.toString()+"\n"+
+    "const weightingTitle="+JSON.stringify(weightingTitle)+",weightingInstruction="+JSON.stringify(weightingInstruction)+",weightingDecision="+JSON.stringify(weightingDecision)+";\n"+weightingLines.toString()+"\n"+proposedDomainWeight.toString()+"\n"+
     "const observationTime=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'});\n"+anchor.toString()+"\n"+renderProgressDashboard.toString()+"\n"+
     "const root=document.querySelector('#pilotage');\n"+
     "const notice=document.querySelector('#pilotage-status'),fallback=document.querySelector('#pilotage-proposition');\n"+
