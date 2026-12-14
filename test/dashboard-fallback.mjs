@@ -6,7 +6,7 @@ const route=(path,auth=true,stage=true)=>worker.fetch(new Request('https://candi
 assert.equal((await route('/pilotage',false)).status,401);
 assert.equal((await route('/pilotage',true,false)).status,404);
 assert.equal((await route('/health/version')).status,200);
-assert.equal((await (await route('/health/version')).json()).dashboardPilotage,'proposal-fallback-01');
+assert.equal((await (await route('/health/version')).json()).dashboardPilotage,'proposal-diagnostic-01');
 const response=await route('/pilotage'); assert.equal(response.status,200);
 const html=await response.text();
 assert.equal((html.match(/<summary>/g)||[]).length,24);
