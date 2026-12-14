@@ -1,0 +1,33 @@
+name: P0 Council isolated runtime
+on:
+  push:
+    branches: ['p0/conseil-realtime-poc']
+    paths:
+      - 'poc/conseil/**'
+      - '.github/workflows/p0-council-runtime.yml'
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run isolated SQLite and synthetic access checks
+        working-directory: poc/conseil
+        run: |
+          node council-transport.test.mjs
+          node council-entry-files.test.mjs
+      - name: Run loopback HTTP with simulated Durable Object and private bucket
+        working-directory: poc/conseil
+        env:
+          npm_config_audit: 'false'
+          npm_config_fund: 'false'
+        run: |
+          npm ci --prefix p0-ci --ignore-scripts
+          node council-runtime-http.test.mjs
