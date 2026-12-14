@@ -1,4 +1,5 @@
 import {dashboardScopeProposal} from './dashboard-scope-proposal.js';
+import currentProposal from './dashboard-scope-proposal-data.js';
 import {dashboardRequestCatalog} from './dashboard-request-catalog.js';
 import {qualifiedProgressReport} from './dashboard-coverage.js';
 import {dialoguePilotEvidence,dialogueObservationHistory} from './dashboard-pilot-evidence.js';
@@ -52,10 +53,18 @@ export async function pilotageData(env,reply){
     return reply({error:'Lecture Projets incomplète.'},503);
   }catch{return reply({error:'Référence d’avancement non vérifiable.'},502);}
 }
-export function pilotagePage(){
-  return new Response(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Avancement JONAXI</title><link rel="stylesheet" href="/pilotage.css"></head><body><main><a href="/cockpit?fresh=1">‹ Retour à État des travaux</a><div id="pilotage" aria-live="polite">Lecture de la référence…</div></main><script src="/pilotage.js" defer></script></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+const escapeHtml = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const fallbackTitles = {'jonaxi':'JONAXI','icloud':'iCloud','conseil':'Conseil Jedi','etat-des-travaux':'État des travaux'};
+const labelOf = id => fallbackTitles[id] || id.split('-').map(x=>x[0].toUpperCase()+x.slice(1)).join(' ');
+function proposalFallback(){
+  const domains=dashboardScopeProposal(currentProposal.domains.map(x=>[x.domainId]),currentProposal)?.domains||[];
+  const items=domains.map(x=>`<details><summary>${escapeHtml(labelOf(x.domainId))}</summary><p>Livrable proposé : ${escapeHtml(x.lot)}</p><p>Test de réussite : ${escapeHtml(x.criterion)}</p><p>Limite : ${escapeHtml(x.reserve)}</p></details>`).join('');
+  return `<section id="pilotage-proposition" class="pilotage-dashboard"><h2>Avancement JONAXI</h2><p>TEST · Cadrage proposé, non approuvé</p><p>Les ${domains.length} domaines ci-dessous restent consultables sans relevé. Aucun score n’est affiché dans cette vue.</p>${items}</section>`;
 }
-const css='body{background:#07121e;color:#edfaff;font:16px system-ui;margin:1rem}main{max-width:48rem;margin:auto}a{color:#92e8ff}#pilotage{margin-top:1rem}.pilotage-dashboard{min-width:0;display:grid;gap:.45rem;overflow-wrap:anywhere}.pilotage-dashboard h2,.pilotage-dashboard h3,.pilotage-dashboard h4,.pilotage-dashboard p{margin:.25rem 0}.pilotage-dashboard details{min-width:0;border-bottom:1px solid #2e617d;padding:0 .25rem .25rem}.pilotage-dashboard summary{cursor:pointer;min-height:44px;align-content:center;font-weight:650}.pilotage-dashboard summary:focus-visible,a:focus-visible{outline:2px solid #99e9ff;outline-offset:3px}.pilotage-dashboard progress{width:100%;height:.65rem;accent-color:#5ac8ff}.pilotage-baseline{color:#add0de;font-size:.92em}';
+export function pilotagePage(){
+  return new Response(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Avancement JONAXI</title><link rel="stylesheet" href="/pilotage.css"></head><body><main><a href="/cockpit?fresh=1">‹ Retour à État des travaux</a><p id="pilotage-status" role="status">Lecture du relevé Projets…</p>${proposalFallback()}<div id="pilotage"></div></main><script src="/pilotage.js" defer></script></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+}
+const css='[hidden]{display:none!important}body{background:#07121e;color:#edfaff;font:16px system-ui;margin:1rem}main{max-width:48rem;margin:auto}a{color:#92e8ff}#pilotage{margin-top:1rem}.pilotage-dashboard{min-width:0;display:grid;gap:.45rem;overflow-wrap:anywhere}.pilotage-dashboard h2,.pilotage-dashboard h3,.pilotage-dashboard h4,.pilotage-dashboard p{margin:.25rem 0}.pilotage-dashboard details{min-width:0;border-bottom:1px solid #2e617d;padding:0 .25rem .25rem}.pilotage-dashboard summary{cursor:pointer;min-height:44px;align-content:center;font-weight:650}.pilotage-dashboard summary:focus-visible,a:focus-visible{outline:2px solid #99e9ff;outline-offset:3px}.pilotage-dashboard progress{width:100%;height:.65rem;accent-color:#5ac8ff}.pilotage-baseline{color:#add0de;font-size:.92em}';
 export function pilotageAsset(cssOnly){
   return new Response(cssOnly?css:dashboardBrowserScript(),{headers:{'Content-Type':cssOnly?'text/css; charset=utf-8':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 }
