@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {actionFeedbackPicker} from '../action-feedback-picker.js';
+import {readFile} from 'node:fs/promises';
 import {pilotagePage,pilotageAsset} from '../dashboard-route.js';
 import worker from '../worker.js';
 import vm from 'node:vm';
+const source=await readFile(new URL('../worker.js',import.meta.url),'utf8');
+const scripts=[...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([,s])=>JSON.parse('"'+s+'"'));
+scripts.forEach(s=>new vm.Script(s));
+const cockpitSource=scripts.find(s=>s.includes('function actionFeedbackPicker('));
+const pickerBody=cockpitSource.slice(cockpitSource.indexOf('function actionFeedbackPicker('),cockpitSource.indexOf(')({doc:document,host:panel,note})'));
+const actionFeedbackPicker=vm.runInNewContext('('+pickerBody+')');
 const node=tag=>({tag,children:[],files:[],value:'',append(...x){this.children.push(...x)},setAttribute(){},addEventListener(){},setCustomValidity(v){this.error=v},focus(){this.focused=true},reportValidity(){},click(){this.clicked=true}});
 const note=node('textarea'), host=node('div');
 const picker=actionFeedbackPicker({doc:{createElement:node},host,note});
