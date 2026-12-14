@@ -48,7 +48,7 @@ export class CouncilLedger {
   return reply({error:'not-found'},404);
  }
 }
-export function makeCouncilEndpoint({authenticate,authorize,ledgerFor,origin,councilId,pollMs=250,streamMs=20000}) {
+export function makeCouncilEndpoint({authenticate,authorize,ledgerFor,origin,councilId,pollMs=250,idlePollMs=pollMs,streamMs=20000,heartbeatMs=0,retryMs=0}) {
  const enc=new TextEncoder();
  return async function endpoint(request) {
   const u=new URL(request.url);
@@ -74,9 +74,11 @@ export function makeCouncilEndpoint({authenticate,authorize,ledgerFor,origin,cou
   if(!/^\d{1,16}$/.test(raw)||!Number.isSafeInteger(Number(raw)))return reply({error:'invalid-cursor'},400);
   let cursor=Number(raw), timer, canceled=false;
   const deadline=Date.now()+streamMs;
+  let lastWrite=Date.now();
   const stream=new ReadableStream({
    start(controller){
     controller.enqueue(enc.encode(': connected\n\n'));
+    if(Number.isSafeInteger(retryMs)&&retryMs>0)controller.enqueue(enc.encode('retry: '+retryMs+'\n\n'));
     const tick=async()=>{
       try{
        if(canceled)return;
@@ -88,9 +90,21 @@ export function makeCouncilEndpoint({authenticate,authorize,ledgerFor,origin,cou
        const {events}=await page.json();
        const again=await identity();
        if(canceled)return;
-       if(!again||again.actor!==principal.actor){controller.close();return;}
-       for(const event of events){if(event.seq<=cursor)continue;controller.enqueue(enc.encode('id: '+event.seq+'\ndata: '+JSON.stringify(event)+'\n\n'));cursor=event.seq;}
-       timer=setTimeout(tick,pollMs);
+       if(Date.now()>=deadline||!again||again.actor!==principal.actor){controller.close();return;}
+       let emitted=false;
+       for(const event of events){
+        if(event.seq<=cursor)continue;
+        controller.enqueue(enc.encode('id: '+event.seq+'\ndata: '+JSON.stringify(event)+'\n\n'));
+        cursor=event.seq;emitted=true;lastWrite=Date.now();
+       }
+       if(!emitted&&heartbeatMs>0&&Date.now()-lastWrite>=heartbeatMs){
+        // A comment keeps the response flowing without advancing Last-Event-ID.
+        controller.enqueue(enc.encode(': heartbeat\n\n'));lastWrite=Date.now();
+       }
+       const remaining=deadline-Date.now();
+       if(remaining<=0){controller.close();return;}
+       const interval=events.length>=100?0:(emitted?pollMs:idlePollMs);
+       timer=setTimeout(tick,Math.min(interval,remaining));
       }catch{if(!canceled)controller.close();}
     };
     void tick();

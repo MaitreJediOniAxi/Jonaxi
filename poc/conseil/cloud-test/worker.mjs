@@ -26,7 +26,7 @@ export default {async fetch(request,env){
  const fixture=url.searchParams.get("fixture");
  if(!/^[a-f0-9]{24}$/.test(fixture??""))return opaque(400);
  const councilId="synthetic-"+fixture;
- const endpoint=makeCouncilEndpoint({origin,councilId,pollMs:250,streamMs:6000,
+ const endpoint=makeCouncilEndpoint({origin,councilId,pollMs:250,idlePollMs:500,streamMs:25000,heartbeatMs:4000,retryMs:400,
   authenticate:async()=>({actor}),authorize:()=>true,
   ledgerFor:id=>env.P0_TEST_LEDGER.get(env.P0_TEST_LEDGER.idFromName(id)),
  });
