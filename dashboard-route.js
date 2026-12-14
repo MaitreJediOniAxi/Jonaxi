@@ -22,25 +22,61 @@ function baselineView(x,blocks){
   const view=qualifiedProgressReport(scope,[],{asOf,baseline});
   return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf),observations:dialogueObservationHistory(asOf),catalog:dashboardRequestCatalog(blocks,x.domains),scopeProposal:dashboardScopeProposal(x.domains),priorityProposal:proposedReviewGroups(scope.domains)};
 }
+const transient = new Set([502,503,504]);
+const accessDenied = new Set([401,403,404]);
+const blockLine = block => {
+  const segments = (block.type==='paragraph'||block.type==='code') ? block[block.type]?.rich_text : null;
+  if(!Array.isArray(segments))return null;
+  return segments.map(part=>typeof part?.plain_text==='string'?part.plain_text:'').join('');
+};
+// One extra read per request, only for transient failures. Never retry access or rate-limit denials.
+async function readRegisterPage(url,headers,deadline,retry){
+  for(;;){
+    let response;
+    const perRequest=AbortSignal.timeout(3500);
+    const signal=AbortSignal.any([deadline,perRequest]);
+    try {
+      response=await fetch(url,{headers,signal});
+    } catch (error) {
+      if(!deadline.aborted&&retry.left&&(perRequest.aborted||error instanceof TypeError)){retry.left--;continue;}
+      if(deadline.aborted||perRequest.aborted)return {reason:'projects-timeout'};
+      if(error instanceof TypeError)return {reason:'projects-unavailable'};
+      throw error;
+    }
+    if(!response.ok){
+      if(!deadline.aborted&&transient.has(response.status)&&retry.left){
+        retry.left--;
+        await response.body?.cancel().catch(()=>{});
+        continue;
+      }
+      return {reason:accessDenied.has(response.status)?'projects-access':response.status===429?'projects-busy':'projects-unavailable'};
+    }
+    return {data:await response.json()};
+  }
+}
 export async function pilotageData(env,reply){
-  const token=env.NOTION_TOKEN?.trim();
+  const token=typeof env.NOTION_TOKEN==='string'?env.NOTION_TOKEN.trim():'';
   if(!token)return reply({error:'Connexion Projets absente.',reason:'projects-configuration'},503);
-  const hits=[],blocks=[],cursors=new Set();let cursor='';
-  const signal=AbortSignal.timeout(6000);
+  const hits=[],blocks=[],cursors=new Set(),seenBlocks=new Set();let cursor='';
+  const deadline=AbortSignal.timeout(8000),retry={left:1};
+  const headers={Authorization:'Bearer '+token,'Notion-Version':'2022-06-28'};
   try{
     for(let i=0;i<15;i++){
       const u=new URL(endpoint);
       u.searchParams.set('page_size','100');if(cursor)u.searchParams.set('start_cursor',cursor);
-      const r=await fetch(u,{signal,headers:{Authorization:'Bearer '+token,'Notion-Version':'2022-06-28'}});
-      if(!r.ok){
-        const reason=[401,403,404].includes(r.status)?'projects-access':r.status===429?'projects-busy':'projects-unavailable';
-        return reply({error:'Lecture Projets indisponible.',reason},502);
-      }
-      const data=await r.json();if(!Array.isArray(data.results))throw Error('Page invalide');
-      for(const b of data.results){
-        if(b?.type!=='paragraph'||!Array.isArray(b.paragraph?.rich_text))continue;
-        blocks.push(b);
-        const line=b.paragraph.rich_text.map(t=>t.plain_text??'').join('');
+      const {data,reason}=await readRegisterPage(u,headers,deadline,retry);
+      if(reason)return reply({error:'Lecture Projets indisponible.',reason},502);
+      if(deadline.aborted)return reply({error:'Lecture Projets incomplète.',reason:'projects-timeout'},502);
+      if(!Array.isArray(data?.results)||typeof data.has_more!=='boolean')throw Error('Page invalide');
+      for(const block of data.results){
+        if(!block||typeof block!=='object')continue;
+        if(typeof block.id==='string'&&block.id){
+          if(seenBlocks.has(block.id))return reply({error:'Lecture Projets incomplète.',reason:'projects-incomplete'},503);
+          seenBlocks.add(block.id);
+        }
+        const line=blockLine(block);
+        if(line===null)continue;
+        if(block.type==='paragraph')blocks.push(block);
         if(line.startsWith(marker)){
           if(line.length>7000)throw Error('Bloc invalide');
           hits.push(line.slice(marker.length));
@@ -51,11 +87,11 @@ export async function pilotageData(env,reply){
         return reply(baselineView(JSON.parse(hits[0]),blocks));
       }
       cursor=data.next_cursor;
-      if(typeof cursor!=='string'||!cursor||cursors.has(cursor))throw Error('Pagination invalide');
+      if(typeof cursor!=='string'||!cursor||cursors.has(cursor))return reply({error:'Lecture Projets incomplète.',reason:'projects-incomplete'},503);
       cursors.add(cursor);
     }
     return reply({error:'Lecture Projets incomplète.',reason:'projects-incomplete'},503);
-  }catch(e){const reason=signal.aborted?'projects-timeout':e instanceof TypeError?'projects-unavailable':'reference-unverifiable';return reply({error:'Référence d’avancement non vérifiable.',reason},502);}
+  }catch(e){const reason=deadline.aborted||e?.name==='TimeoutError'?'projects-timeout':e instanceof TypeError?'projects-unavailable':'reference-unverifiable';return reply({error:'Référence d’avancement non vérifiable.',reason},502);}
 }
 const escapeHtml = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const fallbackTitles = {'jonaxi':'JONAXI','icloud':'iCloud','conseil':'Conseil Jedi','etat-des-travaux':'État des travaux','memoire':'Mémoire centralisée','resume':'Résumé','taches':'Tâches','coordination':'Coordination Axi/Oni','moteur-veille':'Moteur de veille','claude':'Claude'};
