@@ -24,6 +24,16 @@ export function dialoguePilotEvidence(asOf) {
     technical:receipts.map(r=>({...r})),recipeStatus:'À revoir',recipeAccepted:false};
 }
 
+const dashboardReceipts=[
+  {id:'dashboard-releve-iphone-initial',lot:'ouverture-tableau',kind:'Recette iPhone',environment:'TEST',title:'Ouverture du relevé : session à rouvrir',status:'À revoir',at:'2026-12-14T10:09:08.568Z',proof:actions},
+  {id:'dashboard-releve-session-rendu',lot:'ouverture-tableau',kind:'Technique',environment:'TEST',title:'Fiche de secours lisible et accès Face ID ajouté',status:'Vérifié',at:'2026-12-14T10:15:41.051Z',proof:repo+'commit/b18f54699628559d816dfdd99932619981ff29f7'},
+  {id:'dashboard-releve-iphone-valide',lot:'ouverture-tableau',kind:'Recette iPhone',environment:'TEST',title:'Ouverture du relevé de référence : recette approuvée',status:'Approuvé',at:'2026-12-14T10:39:33.170Z',proof:actions}
+];
+export function dashboardObservationHistory(asOf) {
+  const technical=receipts.map((r,i)=>({id:'initial-'+r.id,lot:'trace-initiale',kind:'Technique',
+    environment:['Code','TEST','PROD'][i],title:r.label,status:'Vérifié',at:r.at,proof:r.proof}));
+  return observedMilestones([...technical,...later,...dashboardReceipts],asOf);
+}
 export function dialogueObservationHistory(asOf) {
   const technical=receipts.map((r,i)=>({id:'initial-'+r.id,lot:'trace-initiale',kind:'Technique',
     environment:['Code','TEST','PROD'][i],title:r.label,status:'Vérifié',at:r.at,proof:r.proof}));

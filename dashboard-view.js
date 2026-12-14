@@ -31,6 +31,11 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
   attach(shell,'h2','Avancement JONAXI');
   if(opts.test===true)attach(shell,'p',opts.referenceOnly?'TEST · Référence estimative':'TEST · Données de démonstration');
   if(!view||!Array.isArray(view.domains)||!view.domains.length){attach(shell,'p','Aucun périmètre à afficher.');return;}
+  const dashboardProof=opts.observations?.daily?.flatMap(day=>day.entries).find(e=>e.id==='dashboard-releve-iphone-valide');
+  if(opts.referenceOnly&&dashboardProof){
+    const stamp=attach(shell,'p','Ouverture du relevé : recette iPhone approuvée en TEST. Aucun score validé.');
+    stamp.setAttribute('class','pilotage-baseline');
+  }
   const cov=view.coverage;
   if(opts.referenceOnly){
     const method=attach(shell,'details');

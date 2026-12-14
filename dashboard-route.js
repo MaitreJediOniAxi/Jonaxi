@@ -3,7 +3,7 @@ import {dashboardScopeProposal} from './dashboard-scope-proposal.js';
 import currentProposal from './dashboard-scope-proposal-data.js';
 import {dashboardRequestCatalog} from './dashboard-request-catalog.js';
 import {qualifiedProgressReport} from './dashboard-coverage.js';
-import {dialoguePilotEvidence,dialogueObservationHistory} from './dashboard-pilot-evidence.js';
+import {dialoguePilotEvidence,dashboardObservationHistory} from './dashboard-pilot-evidence.js';
 import {dashboardBrowserScript,proposalMethod} from './dashboard-view.js';
 
 const page='433c3da5-045b-81d4-987b-f6f24177101a';
@@ -20,7 +20,7 @@ function baselineView(x,blocks){
   const baseline={scopeRevision:x.revision,at:x.at,values:x.domains.map(([domainId,,percent])=>({domainId,percent}))};
   const asOf=new Date().toISOString();
   const view=qualifiedProgressReport(scope,[],{asOf,baseline});
-  return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf),observations:dialogueObservationHistory(asOf),catalog:dashboardRequestCatalog(blocks,x.domains),scopeProposal:dashboardScopeProposal(x.domains),priorityProposal:proposedReviewGroups(scope.domains)};
+  return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf),observations:dashboardObservationHistory(asOf),catalog:dashboardRequestCatalog(blocks,x.domains),scopeProposal:dashboardScopeProposal(x.domains),priorityProposal:proposedReviewGroups(scope.domains)};
 }
 const transient = new Set([502,503,504]);
 const accessDenied = new Set([401,403,404]);
