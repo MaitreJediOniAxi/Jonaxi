@@ -8,7 +8,29 @@
     "AXI_P0_SYNTHETIC_TEST": "yes"
   },
   "durable_objects": {
-    "bindings": [{"name": "P0_TEST_LEDGER", "class_name": "CouncilLedger"}]
+    "bindings": [
+      {
+        "name": "P0_TEST_LEDGER",
+        "class_name": "CouncilLedger"
+      },
+      {
+        "name": "P0_PRIVATE_ATTACHMENT_TEST",
+        "class_name": "PrivateAttachmentProbe"
+      }
+    ]
   },
-  "migrations": [{"tag": "p0-test-sqlite-v1", "new_sqlite_classes": ["CouncilLedger"]}]
+  "migrations": [
+    {
+      "tag": "p0-test-sqlite-v1",
+      "new_sqlite_classes": [
+        "CouncilLedger"
+      ]
+    },
+    {
+      "tag": "p0-attachments-sqlite-v1",
+      "new_sqlite_classes": [
+        "PrivateAttachmentProbe"
+      ]
+    }
+  ]
 }
