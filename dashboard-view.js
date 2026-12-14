@@ -21,8 +21,18 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
   if(opts.test===true)attach(shell,'p',opts.referenceOnly?'TEST · Référence estimative':'TEST · Données de démonstration');
   if(!view||!Array.isArray(view.domains)||!view.domains.length){attach(shell,'p','Aucun périmètre à afficher.');return;}
   const cov=view.coverage;
+  if(opts.referenceOnly){
+    const method=attach(shell,'details');
+    attach(method,'summary','Comment mesurer l’avancement ?');
+    attach(method,'p','Recommandation : pondérer les livrables par leur utilité. Un résultat utile et rapide ne compte pas moins parce qu’il a pris moins de temps.');
+    attach(method,'p','Autre lecture : pondérer par l’effort pour mesurer la charge de travail réalisée. Ce n’est pas le même indicateur.');
+    attach(method,'p','Avant le premier score : valider la liste complète des livrables et leurs poids, puis compter uniquement les étapes prouvées. Code, TEST, PROD et recette restent distincts.');
+    attach(method,'small','Aucune méthode n’est activée. La référence estimative de départ n’est pas un score vérifié.');
+  }
+
   if(opts.referenceOnly)attach(shell,'p',opts.pilot?'Avancement global vérifié : non calculé. Un lot pilote ne mesure pas tout JONAXI.':'Avancement vérifié : non calculé. Les preuves ne sont pas encore raccordées.');
-  else{attach(shell,'p','Avancement vérifié : '+ratio(view.verifiedPercent));bar(shell,'Avancement vérifié',view.verifiedPercent);}
+  else if(Number.isFinite(view.verifiedPercent)){attach(shell,'p','Avancement vérifié : '+ratio(view.verifiedPercent));bar(shell,'Avancement vérifié',view.verifiedPercent);}
+  else attach(shell,'p','Avancement vérifié : non calculé. Le périmètre et les poids restent à valider.');
   attach(shell,'p',cov.definedDomains+' domaines avec étapes définies sur '+cov.plannedDomains+' ; '+cov.validatedDomains+' entièrement validés.');
   if(view.baseline){
     const baseline=attach(shell,'p','Estimation de départ : '+ratio(view.baseline.equalWeightAverage)+' à poids égaux. Ce n’est pas le résultat vérifié.');
@@ -46,7 +56,7 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
   const estimate=new Map((view.baseline?.domains??[]).map(x=>[x.id,x.estimate]));
   for(const d of view.domains){
     const section=attach(shell,'details');
-    attach(section,'summary',d.title+' · '+(opts.referenceOnly?'estimation '+ratio(estimate.get(d.id)??0):ratio(d.percent)+' vérifié'));
+    attach(section,'summary',d.title+' · '+(opts.referenceOnly?'estimation '+ratio(estimate.get(d.id)??0):Number.isFinite(d.percent)?ratio(d.percent)+' vérifié':'non cadré'));
     attach(section,'p','Responsable : '+d.owner);
     if(estimate.has(d.id))attach(section,'p','Estimation de départ : '+ratio(estimate.get(d.id)));
     if(catalog){
@@ -73,7 +83,7 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
       if(proposed.origin==='axi-proposition-de-secours')attach(draft,'small','Proposition de secours · relecture en attente.');
       if(proposed.origin==='oni-proposition-relue')attach(draft,'small','Critère consolidé à partir d’une proposition d’Oni.');
     }
-    if(!opts.referenceOnly)bar(section,d.title,d.percent);
+    if(!opts.referenceOnly&&Number.isFinite(d.percent))bar(section,d.title,d.percent);
     if(!d.defined){attach(section,'p','Étapes pas encore définies.');continue;}
     const list=attach(section,'ul');
     for(const t of d.tasks){

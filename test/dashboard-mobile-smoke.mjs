@@ -55,6 +55,9 @@ try{for(const width of [320,375,390,430]){
  assert.equal(await page.locator('progress').count(),0);
  assert.equal(await page.getByText('1 demande repérée dans Projets.',{exact:true}).isVisible(),true);
  assert.equal(await page.getByText('Périmètre proposé : 24 domaines. Aucun poids approuvé.',{exact:true}).isVisible(),true);
+ await page.getByText('Comment mesurer l’avancement ?', {exact:true}).click();
+ assert.equal(await page.getByText(/^Recommandation : pondérer les livrables/).isVisible(),true);
+ assert.equal(await page.getByText(/^Aucune méthode n’est activée/).isVisible(),true);
  assert.equal(await page.getByText('6 critères précisés à partir des propositions d’Oni. Le périmètre reste à valider.',{exact:true}).isVisible(),true);
  await page.getByText('Livrable et test proposés',{exact:true}).click();
  assert.equal(await page.getByText(/^Livrable : Déposer une demande/).isVisible(),true);

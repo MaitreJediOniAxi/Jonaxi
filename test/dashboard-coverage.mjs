@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {qualifiedProgressReport} from '../dashboard-coverage.js';
+const at='2026-12-13T21:52:00.000Z';
+const d=(id,tasks)=>({id,title:id,owner:'Axicron',weight:1,tasks});
+const t=(id)=>({id,title:id,weight:1});
+const scope={revision:'scope-1',domains:[d('dialogue',[t('intake')]),d('actions',[])]};
+assert.equal(qualifiedProgressReport(scope,[],{asOf:at}).verifiedPercent,null);
+const covered=qualifiedProgressReport(scope,[],{asOf:at,approvedScopeRevision:'scope-1'});
+assert.equal(covered.verifiedPercent,null);
+assert.equal(covered.globalStatus,'scope-incomplete');
+assert.equal(covered.domains[0].percent,0);
+assert.equal(covered.domains[1].percent,null);
+const scoped={...scope,revision:'scope-2',domains:[scope.domains[0],d('actions',[t('draft')])]};
+assert.equal(qualifiedProgressReport(scoped,[],{asOf:at,approvedScopeRevision:'scope-1'}).verifiedPercent,null);
+assert.equal(qualifiedProgressReport(scoped,[],{asOf:at,approvedScopeRevision:'scope-2'}).verifiedPercent,0);
+assert.throws(()=>qualifiedProgressReport({...scope,domains:[scope.domains[0],d('actions',[t('intake')])]},[],{asOf:at}),/dupliqué|deux domaines/);
+console.log('Périmètre incomplet ou non approuvé : aucun score ; zéro cadré distinct ; anciennes versions non réutilisées.');

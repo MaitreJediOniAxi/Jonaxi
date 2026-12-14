@@ -23,6 +23,8 @@ assert.equal(pages,0);
 const r=await f('/api/modules/pilotage');assert.equal(r.status,200);assert.equal(pages,2);
 assert.match(r.headers.get('cache-control'),/no-store/);
 const x=await r.json();assert.equal(x.referenceOnly,true);assert.equal(x.view.baseline.equalWeightAverage,20);assert.equal(x.view.baseline.zero,12);
+assert.equal(x.view.verifiedPercent,null);assert.equal(x.view.globalStatus,'scope-not-approved');
+assert(x.view.domains.every(row=>row.percent===null));
 assert.equal(x.view.coverage.plannedDomains,24);assert.equal(x.view.coverage.definedDomains,0);assert.deepEqual(x.history,[]);
 for(const [state,status] of [['duplicate',503],['absent',503],['error',502],['cycle',502]]){
  mode=state;const q=await f('/api/modules/pilotage');assert.equal(q.status,status);

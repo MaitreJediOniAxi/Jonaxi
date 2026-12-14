@@ -1,6 +1,6 @@
 import {dashboardScopeProposal} from './dashboard-scope-proposal.js';
 import {dashboardRequestCatalog} from './dashboard-request-catalog.js';
-import {progressDashboard} from './dashboard-progress.js';
+import {qualifiedProgressReport} from './dashboard-coverage.js';
 import {dialoguePilotEvidence,dialogueObservationHistory} from './dashboard-pilot-evidence.js';
 import {dashboardBrowserScript} from './dashboard-view.js';
 
@@ -17,7 +17,7 @@ function baselineView(x,blocks){
   const scope={revision:x.revision,domains:x.domains.map(([id,title])=>({id,title,owner:'À attribuer',weight:1,tasks:[]}))};
   const baseline={scopeRevision:x.revision,at:x.at,values:x.domains.map(([domainId,,percent])=>({domainId,percent}))};
   const asOf=new Date().toISOString();
-  const view=progressDashboard(scope,[],{asOf,baseline});
+  const view=qualifiedProgressReport(scope,[],{asOf,baseline});
   return {view,history:[],referenceOnly:true,pilot:dialoguePilotEvidence(asOf),observations:dialogueObservationHistory(asOf),catalog:dashboardRequestCatalog(blocks,x.domains),scopeProposal:dashboardScopeProposal(x.domains)};
 }
 export async function pilotageData(env,reply){
