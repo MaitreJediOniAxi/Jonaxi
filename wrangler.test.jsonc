@@ -6,7 +6,9 @@
     "JARVIS_FREE_ENABLED": "false",
     "JONAXI_TEST_MODE": "true",
     "P0_COUNCIL_INLINE_FIXTURE": "true",
-    "P0_COUNCIL_PAIRING": "true"
+    "P0_COUNCIL_PAIRING": "true",
+    "P0_COUNCIL_NEW_SEND_TEST": "true",
+    "P0_COUNCIL_NEW_SEND_OPERATOR": "true"
   },
   "workers_dev": true,
   "d1_databases": [

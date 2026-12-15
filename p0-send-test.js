@@ -21,6 +21,17 @@ async function hasNewGrant(env,token){
   .bind(digest,testSendAction,now,now).first();
  return row?.allowed===1;
 }
+// Optional synthetic network-qualification actor; never creates a login session.
+async function hasSyntheticOperator(request,env){
+ if(env.P0_COUNCIL_NEW_SEND_OPERATOR!=='true')return false;
+ const raw=request.headers.get('X-Jonaxi-Test-Operator');
+ if(!raw||!/^[a-f0-9]{64}$/.test(raw)||request.headers.has('Cookie'))return false;
+ const now=clock(),digest=await sha256(raw);
+ const row=await env.P0_COUNCIL_GRANTS.prepare(`SELECT 1 AS allowed
+  FROM council_new_send_operator WHERE digest=? AND issued_at<=? AND expires_at>?
+    AND expires_at<=issued_at+300`).bind(digest,now,now).first();
+ return row?.allowed===1;
+}
 const isEvent=(e,seq,actor,id)=>e?.seq===seq&&e.actor===actor&&e.client_id===id&&typeof e.body==='string';
 async function view(ledger,cursor){
  const res=await ledger.fetch(new Request('https://council.internal/history?after=0'));
@@ -50,33 +61,35 @@ export async function newCouncilSendTest(request,env,token){
     env.P0_COUNCIL_NEW_SEND_TEST!=='true'||!env.P0_COUNCIL_GRANTS||!env.P0_COUNCIL_IPHONE_LEDGER||typeof env.AI?.run!=='function'||
     !['GET','POST'].includes(request.method)||request.headers.get('Sec-Fetch-Site')==='cross-site')return hidden();
  try{
-  if(!await hasNewGrant(env,token))return hidden();
+  const actor=request.headers.has('X-Jonaxi-Test-Operator')?'synthetic-operator':'app-session';
+  const verify=()=>actor==='synthetic-operator'?hasSyntheticOperator(request,env):hasNewGrant(env,token);
+  if(!await verify())return hidden();
   const ledger=env.P0_COUNCIL_IPHONE_LEDGER.get(env.P0_COUNCIL_IPHONE_LEDGER.idFromName(testSendRoom));
   if(request.method==='GET'){
    const raw=url.searchParams.get('after');
    if(!/^[012]$/.test(raw??'')||url.search!=='?after='+raw)return hidden();
    const v=await view(ledger,Number(raw));
-   return await hasNewGrant(env,token)?reply(v):hidden();
+   return await verify()?reply({...v,origin:actor}):hidden();
   }
-  if(url.search||request.headers.get('Origin')!==origin||!await onlyFixedRequest(request)||!await hasNewGrant(env,token))return hidden();
+  if(url.search||request.headers.get('Origin')!==origin||!await onlyFixedRequest(request)||!await verify())return hidden();
   // This durable event is both the displayed request and the one-way budget reservation.
   // Never run the model again after reservation, including if its outcome is uncertain.
   const fixed=await append(ledger,'master',requestId,fixedText);
   if(![200,201].includes(fixed.status))return hidden();
   const {event,replayed}=await fixed.json();
   if(!isEvent(event,1,'master',requestId)||event.body!==fixedText||replayed!==(fixed.status===200))return hidden();
-  if(replayed){const v=await view(ledger,0);return await hasNewGrant(env,token)?reply({...v,replayed:true},v.phase==='answered'?200:202):hidden();}
-  if(!await hasNewGrant(env,token))return hidden();
+  if(replayed){const v=await view(ledger,0);return await verify()?reply({...v,replayed:true,origin:actor},v.phase==='answered'?200:202):hidden();}
+  if(!await verify())return hidden();
   let output;
   try{
    output=await env.AI.run('@cf/google/gemma-4-26b-a4b-it',{messages:[{role:'user',content:fixedText}],max_tokens:28,temperature:0});
   }catch{return reply({fixture:true,phase:'unconfirmed',replayed:false},202);}
   const answer=typeof output?.response==='string'?output.response:output?.choices?.[0]?.message?.content;
   if(typeof answer!=='string'||!answer.trim()||answer.trim().length>400)return reply({fixture:true,phase:'unconfirmed',replayed:false},202);
-  if(!await hasNewGrant(env,token))return hidden();
+  if(!await verify())return hidden();
   const saved=await append(ledger,'axi',responseId,answer.trim());
   if(saved.status!==201)return hidden();
   const result=await view(ledger,0);
-  return await hasNewGrant(env,token)?reply({...result,replayed:false},201):hidden();
+  return await verify()?reply({...result,replayed:false,origin:actor},201):hidden();
  }catch{return hidden();}
 }
