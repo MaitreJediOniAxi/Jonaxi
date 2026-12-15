@@ -5,15 +5,16 @@ export const sha256=async value=>Array.from(new Uint8Array(await crypto.subtle.d
 
 // Called only after WebAuthn has verified the credential and created a new session.
 // This can renew an existing approved TEST enrollment, never create one.
-export async function renewP0Grant(origin,env,credentialId,sessionToken,now=clock()){
- if(origin!=='https://jonaxi-test.damiendethoor.workers.dev'||env.JONAXI_TEST_MODE!=='true'||
+export async function renewP0Grant(origin,env,credentialId,sessionToken,now=clock(),boundedActionId=actionId){
+ if((boundedActionId!==actionId&&(env.P0_COUNCIL_NEW_SEND_TEST!=='true'||boundedActionId!=='ACT-RECETTE-NOUVEL-ENVOI-CONSEIL-TEST-20261216'))||
+    origin!=='https://jonaxi-test.damiendethoor.workers.dev'||env.JONAXI_TEST_MODE!=='true'||
     env.P0_COUNCIL_INLINE_FIXTURE!=='true'||!env.P0_COUNCIL_GRANTS||
     typeof credentialId!=='string'||!credentialId||credentialId.length>1024||!(/^[a-f0-9]{64}$/).test(sessionToken??''))return false;
  const [credentialDigest,sessionDigest]=await Promise.all([sha256(credentialId),sha256(sessionToken)]);
  const r=await env.P0_COUNCIL_GRANTS.prepare(`INSERT INTO council_test_grants(session_digest,action_id,credential_digest,member_id,expires_at,revoked)
  SELECT ?,action_id,credential_digest,member_id,min(expires_at,?),0 FROM council_test_enrollments
  WHERE credential_digest=? AND member_id=? AND action_id=? AND revoked=0 AND expires_at>?
- ON CONFLICT(session_digest,action_id) DO NOTHING`).bind(sessionDigest,now+600,credentialDigest,owner,actionId,now).run();
+ ON CONFLICT(session_digest,action_id) DO NOTHING`).bind(sessionDigest,now+600,credentialDigest,owner,boundedActionId,now).run();
  return r.meta.changes===1;
 }
 

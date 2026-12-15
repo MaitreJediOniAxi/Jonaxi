@@ -1,0 +1,82 @@
+import {validSession} from './passkey-storage.js';
+import {clock,sha256} from './p0-inline-grants.js';
+
+export const testSendPath='/api/actions/council/new-message-test';
+export const testSendAction='ACT-RECETTE-NOUVEL-ENVOI-CONSEIL-TEST-20261216';
+export const testSendRoom='p0-jonaxi-one-new-message-synthetic-20261216';
+const origin='https://jonaxi-test.damiendethoor.workers.dev';
+const requestId='p0-jonaxi-message-001';
+const responseId='p0-jonaxi-reply-001';
+const fixedText='JONAXI TEST : réponds « PONG JONAXI » pour confirmer la réception de ce message fictif.';
+const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+const hidden=()=>new Response(null,{status:404,headers:{'Cache-Control':'private, no-store'}});
+async function hasNewGrant(env,token){
+ if(!await validSession(env.AUTH_DB,token))return false;
+ const now=clock(), digest=await sha256(token);
+ const row=await env.P0_COUNCIL_GRANTS.prepare(`SELECT 1 AS allowed
+  FROM council_test_grants g JOIN council_test_enrollments e
+    ON e.credential_digest=g.credential_digest AND e.action_id=g.action_id AND e.member_id=g.member_id
+  WHERE g.session_digest=? AND g.action_id=? AND g.member_id='maitre-jedi'
+    AND g.revoked=0 AND e.revoked=0 AND g.expires_at>? AND e.expires_at>?`)
+  .bind(digest,testSendAction,now,now).first();
+ return row?.allowed===1;
+}
+const isEvent=(e,seq,actor,id)=>e?.seq===seq&&e.actor===actor&&e.client_id===id&&typeof e.body==='string';
+async function view(ledger,cursor){
+ const res=await ledger.fetch(new Request('https://council.internal/history?after=0'));
+ if(!res.ok)throw Error('history');
+ const {events}=await res.json();
+ if(!Array.isArray(events)||events.length>2||
+   (events.length>0&&(!isEvent(events[0],1,'master',requestId)||events[0].body!==fixedText))||
+   (events.length>1&&(!isEvent(events[1],2,'axi',responseId)||!events[1].body.trim()||events[1].body.length>400)))throw Error('scope');
+ return {fixture:true,model:'Gemma',agentsConnected:false,phase:['ready','unconfirmed','answered'][events.length],
+   items:events.filter(e=>e.seq>cursor).map(e=>({seq:e.seq,role:e.seq===1?'Envoi fictif (TEST)':'Gemma (TEST)',message:e.body}))};
+}
+function append(ledger,actor,clientId,body){
+ return ledger.fetch(new Request('https://council.internal/append',{method:'POST',body:JSON.stringify({actor,clientId,body})}));
+}
+async function onlyFixedRequest(request){
+ if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json'||!request.body)return false;
+ const reader=request.body.getReader(), chunks=[];let total=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>120){await reader.cancel();return false;}chunks.push(value);}
+  const bytes=new Uint8Array(total);let i=0;for(const c of chunks){bytes.set(c,i);i+=c.length;}
+  const b=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  return b&&Object.keys(b).length===1&&b.clientId===requestId;
+ }catch{return false;}
+}
+export async function newCouncilSendTest(request,env,token){
+ const url=new URL(request.url);
+ if(url.origin!==origin||url.pathname!==testSendPath||env.JONAXI_TEST_MODE!=='true'||
+    env.P0_COUNCIL_NEW_SEND_TEST!=='true'||!env.P0_COUNCIL_GRANTS||!env.P0_COUNCIL_IPHONE_LEDGER||typeof env.AI?.run!=='function'||
+    !['GET','POST'].includes(request.method)||request.headers.get('Sec-Fetch-Site')==='cross-site')return hidden();
+ try{
+  if(!await hasNewGrant(env,token))return hidden();
+  const ledger=env.P0_COUNCIL_IPHONE_LEDGER.get(env.P0_COUNCIL_IPHONE_LEDGER.idFromName(testSendRoom));
+  if(request.method==='GET'){
+   const raw=url.searchParams.get('after');
+   if(!/^[012]$/.test(raw??'')||url.search!=='?after='+raw)return hidden();
+   const v=await view(ledger,Number(raw));
+   return await hasNewGrant(env,token)?reply(v):hidden();
+  }
+  if(url.search||request.headers.get('Origin')!==origin||!await onlyFixedRequest(request)||!await hasNewGrant(env,token))return hidden();
+  // This durable event is both the displayed request and the one-way budget reservation.
+  // Never run the model again after reservation, including if its outcome is uncertain.
+  const fixed=await append(ledger,'master',requestId,fixedText);
+  if(![200,201].includes(fixed.status))return hidden();
+  const {event,replayed}=await fixed.json();
+  if(!isEvent(event,1,'master',requestId)||event.body!==fixedText||replayed!==(fixed.status===200))return hidden();
+  if(replayed){const v=await view(ledger,0);return await hasNewGrant(env,token)?reply({...v,replayed:true},v.phase==='answered'?200:202):hidden();}
+  if(!await hasNewGrant(env,token))return hidden();
+  let output;
+  try{
+   output=await env.AI.run('@cf/google/gemma-4-26b-a4b-it',{messages:[{role:'user',content:fixedText}],max_tokens:28,temperature:0});
+  }catch{return reply({fixture:true,phase:'unconfirmed',replayed:false},202);}
+  const answer=typeof output?.response==='string'?output.response:output?.choices?.[0]?.message?.content;
+  if(typeof answer!=='string'||!answer.trim()||answer.trim().length>400)return reply({fixture:true,phase:'unconfirmed',replayed:false},202);
+  if(!await hasNewGrant(env,token))return hidden();
+  const saved=await append(ledger,'axi',responseId,answer.trim());
+  if(saved.status!==201)return hidden();
+  const result=await view(ledger,0);
+  return await hasNewGrant(env,token)?reply({...result,replayed:false},201):hidden();
+ }catch{return hidden();}
+}
