@@ -1,3 +1,4 @@
+import {routeMobileFixture} from "./mobile-fixture.mjs";
 import {CouncilLedger, makeCouncilEndpoint} from "../council-transport.mjs";
 export {CouncilLedger};
 export {PrivateAttachmentProbe} from './private-attachment-probe.mjs';
@@ -17,6 +18,8 @@ export default {async fetch(request,env){
  if(url.origin!==origin||env.AXI_P0_SYNTHETIC_TEST!=="yes"||!env.P0_TEST_LEDGER)return opaque(404);
  if(url.pathname==="/health/version"&&request.method==="GET")
   return Response.json({stage:"TEST",mode:"synthetic-only",storage:"sqlite-do",files:false,privateFixture:!!env.P0_PRIVATE_ATTACHMENT_TEST,agents:false},{headers:header});
+ const mobile=await routeMobileFixture(request,env);
+ if(mobile!==null)return mobile;
  const isFiles=url.pathname==="/api/p0/files-probe";
  if(url.pathname!=="/api/p0/council"&&!isFiles)return opaque(404);
  if(!env.P0_SYNTHETIC_MASTER_KEY||!env.P0_SYNTHETIC_PEER_KEY||env.P0_SYNTHETIC_MASTER_KEY===env.P0_SYNTHETIC_PEER_KEY)return opaque(503);

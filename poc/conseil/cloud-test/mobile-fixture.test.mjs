@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {routeMobileFixture} from "./mobile-fixture.mjs";
+import worker from "./worker.mjs";
 const origin="https://jonaxi-council-p0-test.damiendethoor.workers.dev";
 const path="/api/p0/mobile-thread";
 const token="a".repeat(64), sampleRoom="f".repeat(24);
@@ -40,4 +41,8 @@ assert.equal((await run()).status,403);
 assert.equal(new TextDecoder().decode((await reader.read()).value),"retry: 400\n\n");
 assert.equal((await reader.read()).done,true);
 assert.equal(writes.length,1);
+const offEnv={...e,P0_MOBILE_FIXTURE:undefined};
+assert.equal((await worker.fetch(req(),offEnv)).status,404);
+assert.equal((await worker.fetch(req({path:"/health/version",method:"GET"}),offEnv)).status,200);
+assert.equal((await worker.fetch(req({path:"/api/p0/council",method:"GET"}),offEnv)).status,503);
 console.log("Mobile TEST isolé : cookie distinct, aucun texte libre, chambre fictive et expiration du flux vérifiés.");
