@@ -14,14 +14,24 @@ const str=x=>typeof x==='string'?x.trim():Array.isArray(x)?x.filter(y=>['text','
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const hidden=()=>new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
 const tokenLimit=256;
+class PilotFailure extends Error {constructor(kind){super(kind);this.kind=kind;}}
+const safeReason=e=>e instanceof PilotFailure?e.kind:'internal-unclassified';
 const enable=e=>e.AXI_P0_SYNTHETIC_TEST==='yes'&&e.P0_WORKERS_AI_PILOT==='free-two-turns-v1';
 export function gemmaEngine(ai){
  return {model,async generate({role,input}){
   const before=Date.now();
-  const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+', nouvel agent de recette. Réponds uniquement en français, en deux phrases, sans outil ni action. '+rules},{role:'user',content:input}],max_tokens:tokenLimit,temperature:0.2});
+  let x;
+  try { x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+', nouvel agent de recette. Réponds uniquement en français, en deux phrases, sans outil ni action. '+rules},{role:'user',content:input}],max_completion_tokens:tokenLimit,chat_template_kwargs:{enable_thinking:false},temperature:0.2}); } catch(e) {
+   const msg=String(e?.message??'');
+   throw new PilotFailure(/quota|neuron|rate.limit|429/i.test(msg)?'provider-limit':/permission|access.denied|unauthori[sz]ed|403/i.test(msg)?'provider-access':/timeout|deadline/i.test(msg)?'provider-timeout':'provider-rejected');
+  }
+  const finish=x?.choices?.[0]?.finish_reason??x?.finish_reason;
+  if(finish==='length')throw new PilotFailure('completion-length');
+  if(finish==='content_filter')throw new PilotFailure('completion-filtered');
   const choice=x?.choices?.[0]?.message;
   const answer=[str(x?.response),str(choice?.content),str(x?.output_text)].find(Boolean);
-  if(!answer||new TextEncoder().encode(answer).length>answerLimit)throw Error('missing-output');
+  if(!answer)throw new PilotFailure('empty-output');
+  if(new TextEncoder().encode(answer).length>answerLimit)throw new PilotFailure('oversize-output');
   const usage=x?.usage;
   const i=usage?.prompt_tokens??usage?.input_tokens, o=usage?.completion_tokens??usage?.output_tokens;
   return {answer,ms:Date.now()-before,input:Number.isSafeInteger(i)?i:null,output:Number.isSafeInteger(o)?o:null};
@@ -31,6 +41,7 @@ export class Pilot {
  constructor(state,engine){
   this.storage=state.storage; this.sql=this.storage.sql; this.engine=engine; this.log=new CouncilLog(state);
   this.sql.exec("CREATE TABLE IF NOT EXISTS workers_ai_pilot (actor TEXT PRIMARY KEY, phase TEXT NOT NULL, answer TEXT, generation_ms INTEGER, input_tokens INTEGER, output_tokens INTEGER)");
+  this.sql.exec("CREATE TABLE IF NOT EXISTS workers_ai_diagnostic (actor TEXT PRIMARY KEY, category TEXT NOT NULL)");
   this.sql.exec("CREATE TABLE IF NOT EXISTS workers_ai_rechecks (id INTEGER PRIMARY KEY CHECK(id=1), n INTEGER NOT NULL)");
  }
  row(actor){return this.sql.exec('SELECT * FROM workers_ai_pilot WHERE actor=?',actor).toArray()[0];}
@@ -48,8 +59,11 @@ export class Pilot {
    try{
     const x=await this.engine.generate({role:actor,input});
     this.sql.exec("UPDATE workers_ai_pilot SET phase='settled',answer=?,generation_ms=?,input_tokens=?,output_tokens=? WHERE actor=? AND phase='reserved'",x.answer,x.ms,x.input,x.output,actor).toArray();
-   }catch{
-    this.sql.exec("UPDATE workers_ai_pilot SET phase='stopped' WHERE actor=? AND phase='reserved'",actor).toArray();return false;
+   }catch(e){
+    this.storage.transactionSync(()=>{
+     this.sql.exec("UPDATE workers_ai_pilot SET phase='stopped' WHERE actor=? AND phase='reserved'",actor).toArray();
+     this.sql.exec("INSERT OR REPLACE INTO workers_ai_diagnostic(actor,category) VALUES(?,?)",actor,safeReason(e)).toArray();
+    });return false;
    }
   }
   const done=this.row(actor);
@@ -61,7 +75,7 @@ export class Pilot {
   const rows=this.ordered(),h=async after=>(await this.log.history(after).json()).events;
   const full=await h(0), afterFirst=full.length?await h(full[0].seq):[];
   const valid=full.length===2&&full[0].actor==='axi'&&full[1].actor==='oni'&&afterFirst.length===1&&afterFirst[0].seq===full[1].seq;
-  return {stage:'isolated-test',engine:'workers-ai',model,revision,attempts:rows.length,recorded:rows.filter(r=>r.phase==='recorded').length,rows,ledgerEvents:full.length,sameThreadAndCursor:valid,rechecks:this.sql.exec('SELECT n FROM workers_ai_rechecks WHERE id=1').toArray()[0]?.n??0};
+  return {stage:'isolated-test',engine:'workers-ai',model,revision,attempts:rows.length,recorded:rows.filter(r=>r.phase==='recorded').length,rows,ledgerEvents:full.length,sameThreadAndCursor:valid,diagnostics:this.sql.exec('SELECT actor,category FROM workers_ai_diagnostic ORDER BY actor').toArray(),rechecks:this.sql.exec('SELECT n FROM workers_ai_rechecks WHERE id=1').toArray()[0]?.n??0};
  }
  async run(){
   const hadBoth=this.row('axi')?.phase==='recorded'&&this.row('oni')?.phase==='recorded';
