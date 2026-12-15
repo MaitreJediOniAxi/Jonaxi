@@ -16,6 +16,10 @@
       {
         "name": "P0_PRIVATE_ATTACHMENT_TEST",
         "class_name": "PrivateAttachmentProbe"
+      },
+      {
+        "name": "P0_PREVIEW_STORE",
+        "class_name": "PrivatePreviewStore"
       }
     ]
   },
@@ -30,6 +34,12 @@
       "tag": "p0-attachments-sqlite-v1",
       "new_sqlite_classes": [
         "PrivateAttachmentProbe"
+      ]
+    },
+    {
+      "tag": "p0-preview-sqlite-v1",
+      "new_sqlite_classes": [
+        "PrivatePreviewStore"
       ]
     }
   ]
