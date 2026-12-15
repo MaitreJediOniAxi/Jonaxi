@@ -82,9 +82,12 @@ export async function newCouncilSendTest(request,env,token){
   if(!await verify())return hidden();
   let output;
   try{
-   output=await env.AI.run('@cf/google/gemma-4-26b-a4b-it',{messages:[{role:'user',content:fixedText}],max_tokens:28,temperature:0});
+   output=await env.AI.run('@cf/google/gemma-4-26b-a4b-it',{messages:[{role:'user',content:fixedText}],max_completion_tokens:128,chat_template_kwargs:{enable_thinking:false},temperature:0.2});
   }catch{return reply({fixture:true,phase:'unconfirmed',replayed:false},202);}
-  const answer=typeof output?.response==='string'?output.response:output?.choices?.[0]?.message?.content;
+  const toText=x=>typeof x==='string'?x.trim():Array.isArray(x)?x.filter(y=>['text','output_text'].includes(y?.type)).map(y=>y.text??'').join('').trim():'';
+  const finish=output?.choices?.[0]?.finish_reason??output?.finish_reason;
+  if(finish==='length'||finish==='content_filter')return reply({fixture:true,phase:'unconfirmed',replayed:false},202);
+  const answer=[toText(output?.response),toText(output?.choices?.[0]?.message?.content),toText(output?.output_text)].find(Boolean);
   if(typeof answer!=='string'||!answer.trim()||answer.trim().length>400)return reply({fixture:true,phase:'unconfirmed',replayed:false},202);
   if(!await verify())return hidden();
   const saved=await append(ledger,'axi',responseId,answer.trim());
