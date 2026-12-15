@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs/promises';
+import worker from '../worker.js';
+const origin='https://jonaxi-test.damiendethoor.workers.dev',id='12345678-1234-1234-1234-123456789abc',cookie='__Host-jonaxi='+'a'.repeat(64);
+const tag='ACT-RECETTE-IPHONE-CONSEIL-P0-20261215';
+const source=tag+' | Axicron | iPhone TEST | À valider | Description | Exécutant : Damien | Demande-ID : conseil-realtime-p0-jalon6';
+const fp='bc'.repeat(32);
+let current=source,patches=0,parent='433c3da5-045b-8141-9889-cc9b4aa87084';
+globalThis.fetch=async (url,options={})=>{
+ assert.equal(url,'https://api.notion.com/v1/blocks/'+id);
+ if(options.method==='PATCH'){current=JSON.parse(options.body).paragraph.rich_text[0].text.content;patches++;return Response.json({});}
+ return Response.json({parent:{page_id:parent},type:'paragraph',paragraph:{rich_text:[{plain_text:current}]}});
+};
+const env={JONAXI_TEST_MODE:'true',AUTH_DB:{prepare(){return {bind(){return {first:async()=>({ok:true})}}}}},NOTION_TOKEN:'fixture'};
+const post=(patch={},config={})=>worker.fetch(new Request((config.site??origin)+'/api/modules/actions',{method:'POST',headers:{Origin:config.origin??origin,'Content-Type':'application/json',...(config.auth===false?{}:{Cookie:cookie})},body:JSON.stringify({id,expected:source,status:'À revoir',proposal:fp,...patch})}),env);
+assert.equal((await post({},{auth:false})).status,401);
+assert.equal((await post({},{origin:'https://example.invalid'})).status,403);
+assert.equal((await post({},{site:'https://example.invalid',origin:'https://example.invalid'})).status,403);
+assert.equal((await post({expected:source.replace(tag,'ACT-ANOTHER')})).status,403);
+assert.equal((await post({proposal:'not an imprint'})).status,403);
+assert.equal((await post({status:'Approuvé'})).status,403);
+parent='other';assert.equal((await post()).status,403);parent='433c3da5-045b-8141-9889-cc9b4aa87084';
+current=source.replace('Description','Révision différente');assert.equal((await post()).status,409);current=source;
+assert.equal(patches,0);
+const done=await post();assert.equal(done.status,200);assert.equal(patches,1);
+assert.match(current,new RegExp('Décision Maître Jedi .*Contre-proposition : '+fp+'$'));
+assert.equal((await post()).status,409);assert.equal(patches,1);
+class E {constructor(tag){this.tagName=tag;this.children=[];this.style={};} append(...nodes){this.children.push(...nodes);}setAttribute(k,v){this[k]=v;}remove(){this.removed=true;}}
+let sourceJs=await fs.readFile(new URL('../worker.js',import.meta.url),'utf8');
+let begin=sourceJs.indexOf('function renderCouncilIphoneSetup('),end=sourceJs.indexOf('function renderActionHistory(',begin);
+let calls=0;const cx=vm.createContext({document:{createElement:t=>new E(t)},fetch:async(url,params)=>{calls++;assert.equal(url,'/api/modules/actions');assert.equal(JSON.parse(params.body).proposal,fp);return Response.json({ok:true,actionText:current});}});
+vm.runInContext(JSON.parse('"'+sourceJs.slice(begin,end)+'"'),cx);
+const node=new E('div');assert.equal(cx.renderCouncilIphoneSetup(node,{id,text:source},source.split(' | ')),true);
+assert.equal(node.children[0].children.length,4);assert.equal(node.children[0].children[0].children[0].href,'https://jonaxi-council-p0-test.damiendethoor.workers.dev/p0/prepare');
+const form=node.children[2],field=form.children[0].children[0];
+assert.equal(form.children[1].textContent,'Envoyer la référence');
+field.value='incorrect';await form.onsubmit({preventDefault(){}});assert.equal(calls,0);
+field.value=fp;await form.onsubmit({preventDefault(){}});assert.equal(calls,1);
+assert.equal(field.value,'');assert(form.removed);assert.match(node.children.at(-1).textContent,/Référence transmise/);
+assert.equal(cx.renderCouncilIphoneSetup(new E('div'),{id},['ACT-OTHER','Axicron','','À valider']),false);
+console.log('Une Action exacte, quatre étapes, lien cliquable, retour authentifié TEST uniquement, et une seule écriture.');

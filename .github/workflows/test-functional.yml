@@ -91,6 +91,8 @@ jobs:
         run: node test/actions-draft.mjs
       - name: Exercise send confirmation, without iCloud side effects
         run: node test/actions-envoi.mjs
+      - name: Exercise the exact iPhone Council action on simulated TEST
+        run: node test/actions-council-iphone.mjs
       - name: Exercise automatic project display refresh
         run: node test/projets-affichage.mjs
       - name: Verify the private read-only TEST dashboard
