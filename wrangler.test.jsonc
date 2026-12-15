@@ -5,7 +5,8 @@
   "vars": {
     "JARVIS_FREE_ENABLED": "false",
     "JONAXI_TEST_MODE": "true",
-    "P0_COUNCIL_INLINE_FIXTURE": "true"
+    "P0_COUNCIL_INLINE_FIXTURE": "true",
+    "P0_COUNCIL_PAIRING": "true"
   },
   "workers_dev": true,
   "d1_databases": [
