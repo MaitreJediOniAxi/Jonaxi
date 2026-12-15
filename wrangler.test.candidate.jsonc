@@ -1,0 +1,36 @@
+{
+  "name": "jonaxi-test",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "vars": {
+    "JARVIS_FREE_ENABLED": "false",
+    "JONAXI_TEST_MODE": "true",
+    "P0_COUNCIL_INLINE_FIXTURE": "true"
+  },
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "jonaxi-auth-test",
+      "database_id": "5188a6fe-5cbe-4a9b-ba2a-af297545d528"
+    },
+    {
+      "binding": "P0_COUNCIL_GRANTS",
+      "database_name": "jonaxi-p0-iphone-grants-test",
+      "database_id": "fad8bd24-2cfd-4f85-8e5b-6cc8bb7abdf7"
+    }
+  ],
+  "keep_vars": true,
+  "ai": {
+    "binding": "AI"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "P0_COUNCIL_IPHONE_LEDGER",
+        "class_name": "CouncilLedger",
+        "script_name": "jonaxi-council-p0-test"
+      }
+    ]
+  }
+}
