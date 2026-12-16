@@ -1,3 +1,4 @@
+import {rexAppRoute,routePath as rexAppPath} from "./rex-app-adapter.mjs";
 import {actionFeedbackRoute,feedbackEnabled,feedbackTestScope,actionFeedbackTestState} from "./action-feedback-store.js";
 import {FEEDBACK_PATH,feedbackRecipe} from "./feedback-recipe.js";
 import {ATTACHMENT_FIXTURE_PATH,attachmentFixtureEnabled,attachmentFixtureResponse} from "./attachment-fixture-page.js";
@@ -34,7 +35,7 @@ function recipeChecks(parts){
 }
 const origin = "https://maitrejedioniaxi.github.io";
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const headers = {"Cache-Control":"no-store","Vary":"Origin"};
     if (request.headers.get("Origin") === origin) {
@@ -48,6 +49,7 @@ export default {
     const token=(request.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-jonaxi=([a-f0-9]{64})(?:;|$)/)?.[1];
     if(url.pathname===inlinePath||url.pathname===modelRepliesPath)return inAppCouncil(request,env,token);
     if(url.pathname===testSendPath||url.pathname===freshIphonePath)return newCouncilSendTest(request,env,token);
+    if(url.pathname===rexAppPath)return rexAppRoute(request,env,ctx,validSession);
     if(['/api/modules/pilotage','/pilotage','/pilotage.js','/pilotage.css'].includes(url.pathname)){
       if(env.JONAXI_TEST_MODE!=='true')return reply({error:"Indisponible"},404);
       if(!await validSession(env.AUTH_DB,token))return reply({error:"Session non autorisée"},401);
