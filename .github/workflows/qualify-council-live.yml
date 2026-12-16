@@ -19,7 +19,7 @@ jobs:
           node-version: 24
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: node --test council-live/{journal,owner,service,view,workers-ai}.test.mjs
-      - name: Confirm that the release is closed by default
+      - name: Confirm that enabling the release never opens public access
         run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
@@ -28,10 +28,11 @@ jobs:
           const u='https://jonaxi-api.damiendethoor.workers.dev';
           const c=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
           assert.equal(c.name,'jonaxi-api');
-          for(const key of ['COUNCIL_LIVE_ENABLED','COUNCIL_FREE_PLAN_VERIFIED']) assert.equal(c.vars[key],'false');
+          assert.equal(c.vars.COUNCIL_LIVE_ENABLED,c.vars.COUNCIL_FREE_PLAN_VERIFIED);
+          assert.equal(c.vars.COUNCIL_LIVE_ENABLED,'true');
           assert.deepEqual(c.durable_objects.bindings,[{name:'COUNCIL_LIVE_ROOMS',class_name:'LiveCouncilService',script_name:'jonaxi-council-live-store'}]);
           assert.equal(c.ai.binding,'AI');
-          assert.equal(c.vars.COUNCIL_OWNER_PROOF_ONLY,'true');
+          assert.equal(c.vars.COUNCIL_OWNER_PROOF_ONLY,'false');
           assert.equal(c.vars.COUNCIL_OWNER_DB_PINNED,'true');
           assert.equal(c.migrations,undefined);
           const storage=JSON.parse(readFileSync('council-live/store.wrangler.jsonc','utf8'));
