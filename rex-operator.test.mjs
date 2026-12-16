@@ -8,7 +8,7 @@ const post=(header=token,headers={})=>create(origin+routePath,'POST',{Origin:ori
 async function sandbox(override={}){
  const call=[],wait=[];const t=Math.floor(Date.now()/1000);const digest=await sha256(token);
  const env={AUTH_DB:{},P0_COUNCIL_GRANTS:{prepare(){assert.fail('user enrollment touched');}},
-  P0_COUNCIL_IPHONE_LEDGER:{idFromName(x){assert.equal(x,'synthetic-rex-event-20261216-v1');return x;},
+  P0_COUNCIL_IPHONE_LEDGER:{idFromName(x){assert.equal(x,'synthetic-rex-event-20261216-v2');return x;},
    get(id){return {fetch:r=>{call.push(r);return Promise.resolve(r.method==='GET'?Response.json({events:[]}):new Response(null,{status:200}));}};}},
   JONAXI_TEST_MODE:'true',P0_COUNCIL_REX_APP:'true',P0_REX_OPERATOR_TEST:digest+':'+(t-10)+':'+(t+50),...override};
  const ctx={waitUntil:p=>wait.push(p)};
