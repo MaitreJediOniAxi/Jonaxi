@@ -27,16 +27,9 @@
     "bindings": [
       {
         "name": "COUNCIL_LIVE_ROOMS",
-        "class_name": "LiveCouncilService"
+        "class_name": "LiveCouncilService",
+        "script_name": "jonaxi-council-live-store"
       }
     ]
-  },
-  "migrations": [
-    {
-      "tag": "council-live-sqlite-v1",
-      "new_sqlite_classes": [
-        "LiveCouncilService"
-      ]
-    }
-  ]
+  }
 }

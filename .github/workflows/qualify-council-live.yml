@@ -29,8 +29,15 @@ jobs:
           const c=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
           assert.equal(c.name,'jonaxi-api');
           for(const key of ['COUNCIL_LIVE_ENABLED','COUNCIL_FREE_PLAN_VERIFIED','COUNCIL_OWNER_DB_PINNED']) assert.equal(c.vars[key],'false');
-          assert.deepEqual(c.durable_objects.bindings,[{name:'COUNCIL_LIVE_ROOMS',class_name:'LiveCouncilService'}]);
+          assert.deepEqual(c.durable_objects.bindings,[{name:'COUNCIL_LIVE_ROOMS',class_name:'LiveCouncilService',script_name:'jonaxi-council-live-store'}]);
           assert.equal(c.ai.binding,'AI');
+          assert.equal(c.migrations,undefined);
+          const storage=JSON.parse(readFileSync('council-live/store.wrangler.jsonc','utf8'));
+          assert.equal(storage.workers_dev,false);
+          assert.equal(storage.preview_urls,false);
+          assert.equal(storage.routes,undefined);
+          assert.equal(storage.d1_databases,undefined);
+          assert.equal(storage.migrations[0].new_sqlite_classes[0],'LiveCouncilService');
           for(const p of ['/api/council/live?after=0','/conseil/direct','/conseil/direct/status']){
             assert.equal((await worker.fetch(new Request(u+p),c.vars)).status,404,p);
           }

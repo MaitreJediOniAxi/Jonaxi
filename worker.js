@@ -1,7 +1,7 @@
-import {productionGateway,path as liveCouncilPath,LiveCouncilService} from "./council-live/service.mjs";
+import {productionGateway,path as liveCouncilPath} from "./council-live/service.mjs";
 import {enabled as liveCouncilEnabled,verifiedOwner} from "./council-live/owner.mjs";
 import {liveView,liveViewPath} from "./council-live/view.mjs";
-export {LiveCouncilService};
+
 import {projectsRoute} from "./projects.js";
 import {actionDraftRoute,draftFromCard,draftFixtureAction,fixtureDraft,isDraftActionKey} from "./action-drafts.js";
 import {prodRelayRoute,relayReady,lockDraftRevision} from "./prod-mail-relay.js";
