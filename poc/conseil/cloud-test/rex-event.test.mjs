@@ -57,14 +57,14 @@ test('unauthorized fixture, foreign room content, arbitrary input and read reque
 import publicWorker,{CouncilLedger as RexLedger} from './rex-ledger.mjs';
 import {roleObject,roleBase} from './rex-role.mjs';
 test('the fixed private fixture dispatches to two distinct service objects; no public trigger or extra inference',async()=>{
- const room={...state(),id:'synthetic-rex-event-20261216-v3'};
+ const room={...state(),id:'synthetic-rex-event-20261216-v4'};
  const states=new Map(), delivered=[], calls=[], inputById=new Map();
  const ns={idFromName(x){return x;},get(id){return {async fetch(req){
   inputById.set(id,await req.clone().text());delivered.push(id); const s=states.get(id)??{...state(),id}; states.set(id,s);
   return new RexLedger(s,e).fetch(req);
  }};}};
  const e={AXI_P0_SYNTHETIC_TEST:'yes',P0_REX_EVENT_TEST:'isolated-one-shot-v1',
-   P0_TEST_LEDGER:ns,AI:{async run(_model,data){assert.equal(data.max_completion_tokens,56);assert.equal(data.chat_template_kwargs.enable_thinking,false);calls.push(data.messages);return {response:'Je reprends la même fiche Actions. Un test local ne remplace pas la recette iPhone.'};}}};
+   P0_TEST_LEDGER:ns,AI:{async run(_model,data){assert.equal(_model,'@cf/ibm-granite/granite-4.0-h-micro');assert.equal(data.max_tokens,66);assert.equal(data.temperature,0);assert.equal(data.chat_template_kwargs,undefined);calls.push(data.messages);return {response:'Je retrouve la même fiche Actions après retour ou actualisation, sans nouvel onglet. Un test local ne remplace pas la recette iPhone.'};}}};
  const make=(role,body='fictif')=>new Request(roleBase+role,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});
  const axId=roleObject(ns,'axi'),onId=roleObject(ns,'oni');
  assert.notEqual(axId,onId);
@@ -78,7 +78,7 @@ test('the fixed private fixture dispatches to two distinct service objects; no p
  assert.equal(accepted.state,'recorded');
  assert.deepEqual(delivered,[axId,onId]);
  assert.equal(states.size,2);
- assert.match(calls[0][0].content,/Tu es axi/);assert.match(calls[0][0].content,/20 mots/);assert.match(calls[1][0].content,/Tu es oni/);
+ assert.match(calls[0][0].content,/Tu es axi/);assert.match(calls[0][0].content,/retour et actualisation/);assert.match(calls[1][0].content,/Tu es oni/);
  assert.match(calls[1][1].content,/deux règles REX/);assert.match(calls[1][1].content,/Un test local ne remplace/);
  assert.deepEqual((await (await new RexLedger(room,e).fetch(trigger())).json()).sequence,accepted.sequence);
  assert.deepEqual(delivered,[axId,onId]);
@@ -106,4 +106,14 @@ test('provider empty output stops once and records only a safe diagnostic',async
  assert.deepEqual(await once.json(),{state:'stopped',reason:'empty-output'});
  const replay=await new RexLedger(s,env).fetch(make());assert.equal(replay.status,409);
  assert.deepEqual(await replay.json(),{state:'stopped',reason:'empty-output'});assert.equal(n,1);
+});
+
+test('short response omitting return and tab is not accepted as complete REX',async()=>{
+ const ns={idFromName:s=>s};const s={...state(),id:roleObject(ns,'oni')};let n=0;
+ const env={AI:{async run(){n++;return {response:"Même fiche Actions après actualisation. Un essai local ne valide pas la recette iPhone."};}},P0_TEST_LEDGER:ns,
+  AXI_P0_SYNTHETIC_TEST:'yes',P0_REX_EVENT_TEST:'isolated-one-shot-v1'};
+ const make=()=>new Request(roleBase+'oni',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:'Fictif'});
+ const once=await new RexLedger(s,env).fetch(make());assert.equal(once.status,503);
+ assert.deepEqual(await once.json(),{state:'stopped',reason:'rex-incomplete'});
+ const twice=await new RexLedger(s,env).fetch(make());assert.equal(twice.status,409);assert.equal(n,1);
 });

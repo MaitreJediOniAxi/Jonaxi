@@ -1,9 +1,9 @@
-const model='@cf/google/gemma-4-26b-a4b-it';
+const model='@cf/ibm-granite/granite-4.0-h-micro';
 const rex='REX de recette : 1. Retrouver la même fiche Actions après retour ou actualisation, sans onglet séparé. 2. Un essai local ne valide pas la recette iPhone.';
 const toText=x=>typeof x==='string'?x.trim():Array.isArray(x)?x.filter(y=>['text','output_text'].includes(y?.type)).map(y=>y.text??'').join('').trim():'';
 function normalizedError(e){
  const s=String(e?.message??'');
- if(['empty-output','completion-length','completion-filtered','oversize-output'].includes(s))return s;
+ if(['empty-output','completion-length','completion-filtered','oversize-output','rex-incomplete'].includes(s))return s;
  if(/quota|neuron|rate.limit|429/i.test(s))return 'provider-limit';
  if(/permission|access.denied|unauthori[sz]ed|403/i.test(s))return 'provider-access';
  if(/timeout|deadline/i.test(s))return 'provider-timeout';
@@ -11,17 +11,21 @@ function normalizedError(e){
 }
 async function generate(ai,role,input){
  const start=Date.now();
- const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+'. Résume les 2 règles en 2 phrases françaises, 20 mots au total maximum. Aucun outil. '+rex},{role:'user',content:input}],max_completion_tokens:56,chat_template_kwargs:{enable_thinking:false},temperature:0.2});
+ const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+'. Réponds en 2 phrases françaises brèves. Mentionne explicitement même fiche Actions, retour et actualisation, sans nouvel onglet et qu’un essai local ne valide pas la recette iPhone. Aucun outil. '+rex},{role:'user',content:input}],max_tokens:66,temperature:0});
  const finish=x?.choices?.[0]?.finish_reason??x?.finish_reason;
  if(finish==='length')throw Error('completion-length');
  if(finish==='content_filter')throw Error('completion-filtered');
  const answer=[toText(x?.response),toText(x?.choices?.[0]?.message?.content),toText(x?.output_text)].find(Boolean);
  if(!answer)throw Error('empty-output');
+ const literal=answer.normalize('NFD').replace(/\p{Mark}/gu,'').toLowerCase();
+ if(!/meme fiche actions/.test(literal)||!/retour|revenant/.test(literal)||
+    !/actualis|recharg/.test(literal)||!/sans (?:ouvrir )?(?:(?:un|de) )?(?:(?:nouvel|nouveau) onglet|onglet (?:separe|supplementaire))/.test(literal)||
+    !/(?:essai|test|controle) local.{0,30}(?:ne |n’|n').{0,30}(?:pas|jamais).{0,30}iphone/.test(literal))throw Error('rex-incomplete');
  if(size(answer)>1400)throw Error('oversize-output');
  const i=x?.usage?.prompt_tokens??x?.usage?.input_tokens, o=x?.usage?.completion_tokens??x?.usage?.output_tokens;
  return {answer,ms:Date.now()-start,input:Number.isSafeInteger(i)?i:null,output:Number.isSafeInteger(o)?o:null};
 }
-const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v3',oni:'synthetic-rex-oni-service-v3'});
+const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v4',oni:'synthetic-rex-oni-service-v4'});
 export const roleBase='https://council.internal/rex-agent/';
 const roleURL=role=>roleBase+role;
 const maxBytes=4096;
