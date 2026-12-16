@@ -57,14 +57,14 @@ test('unauthorized fixture, foreign room content, arbitrary input and read reque
 import publicWorker,{CouncilLedger as RexLedger} from './rex-ledger.mjs';
 import {roleObject,roleBase} from './rex-role.mjs';
 test('the fixed private fixture dispatches to two distinct service objects; no public trigger or extra inference',async()=>{
- const room={...state(),id:'synthetic-rex-event-20261216-v6'};
+ const room={...state(),id:'synthetic-rex-event-20261216-v7'};
  const states=new Map(), delivered=[], calls=[], inputById=new Map();
  const ns={idFromName(x){return x;},get(id){return {async fetch(req){
   inputById.set(id,await req.clone().text());delivered.push(id); const s=states.get(id)??{...state(),id}; states.set(id,s);
   return new RexLedger(s,e).fetch(req);
  }};}};
  const e={AXI_P0_SYNTHETIC_TEST:'yes',P0_REX_EVENT_TEST:'isolated-one-shot-v1',
-   P0_TEST_LEDGER:ns,AI:{async run(_model,data){assert.equal(_model,'@cf/google/gemma-3-12b-it');assert.equal(data.max_completion_tokens,64);assert.equal(data.temperature,0);assert.deepEqual(data.chat_template_kwargs,{enable_thinking:false});calls.push(data.messages);return {response:'1) La fiche Actions reste identique après retour ou rechargement, dans le même onglet.\n2) Un test local ne remplace pas la recette iPhone.'};}}};
+   P0_TEST_LEDGER:ns,AI:{async run(_model,data){assert.equal(_model,'@cf/google/gemma-4-26b-a4b-it');assert.equal(data.max_completion_tokens,56);assert.equal(data.temperature,0.2);assert.deepEqual(data.chat_template_kwargs,{enable_thinking:false});calls.push(data.messages);return {response:'1) La fiche Actions reste identique après retour ou rechargement, dans le même onglet.\n2) Un test local ne remplace pas la recette iPhone.'};}}};
  const make=(role,body='fictif')=>new Request(roleBase+role,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});
  const axId=roleObject(ns,'axi'),onId=roleObject(ns,'oni');
  assert.notEqual(axId,onId);
@@ -122,6 +122,7 @@ test('ordered lines reject a missing tab and a positive iPhone claim; retain no 
  const ns={idFromName:s=>s};
  const make=()=>new Request(roleBase+'axi',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:'Fictif'});
  const cases=[
+  ['1) Après retour ou actualisation, ne pas reprendre la même fiche Actions dans le même onglet.\n2) Un essai local ne valide pas la recette iPhone.','rex-same-card'],
   ['1) Même fiche Actions après retour et actualisation.\n2) Un essai local ne valide pas la recette iPhone.','rex-tab'],
   ['1) Même fiche Actions après retour et actualisation dans le même onglet.\n2) Un essai local valide la recette iPhone.','rex-iphone'],
   ['Message incomplet et non destiné au journal.','rex-format'],

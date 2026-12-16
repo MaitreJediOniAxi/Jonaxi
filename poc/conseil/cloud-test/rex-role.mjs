@@ -1,4 +1,4 @@
-const model='@cf/google/gemma-3-12b-it';
+const model='@cf/google/gemma-4-26b-a4b-it';
 const rex='REX 1 : retour, actualisation, même fiche Actions, même onglet. REX 2 : essai local distinct de la recette iPhone, qu’il ne valide pas.';
 const missingRules = new Set(['rex-format','rex-same-card','rex-back','rex-refresh','rex-tab','rex-iphone']);
 function missingRule(answer){
@@ -7,7 +7,8 @@ function missingRule(answer){
  if(!rows)return 'rex-format';
  const [,first,second]=rows;
  if(!/(?:meme|identique).{0,14}fiche actions|fiche actions.{0,14}identique/.test(first))return 'rex-same-card';
- if(!/retour|revenant|revenir/.test(first))return 'rex-back';
+ if(!/retour|revenant|revenir|revenu/.test(first))return 'rex-back';
+ if(/\b(?:ne pas|ne jamais|pas la|pas de|exclure|eviter)\b.{0,32}\b(?:reprendre|retrouver|revenir|meme fiche actions)\b/.test(first))return 'rex-same-card';
  if(!/actualis|recharg/.test(first))return 'rex-refresh';
  if(!/sans (?:(?:ouvrir|lancer) )?(?:(?:un|de) )?(?:(?:nouvel|nouveau) onglet|onglet (?:separe|supplementaire))|dans (?:le )?meme onglet/.test(first))return 'rex-tab';
  if(!/(?:essai|test|controle) local.{0,12}(?:ne |n').{0,22}(?:pas|jamais).{0,30}iphone/.test(second))return 'rex-iphone';
@@ -29,7 +30,7 @@ function normalizedError(e){
 async function generate(ai,role,input){
  const start=Date.now();
  const action=role==='axi'?'Reformule le REX complet.':'Contrôle la réponse d’Axi ; énonce les deux règles vérifiées.';
- const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+'. '+action+' Deux seules lignes françaises : 1) navigation complète ; 2) limite du test local. '+rex},{role:'user',content:'Contrôle REX fictif : '+input}],max_completion_tokens:64,temperature:0,chat_template_kwargs:{enable_thinking:false}});
+ const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+'. '+action+' Deux seules lignes françaises numérotées 1) et 2), 20 mots au total maximum. '+rex},{role:'user',content:'Contrôle REX fictif : '+input}],max_completion_tokens:56,temperature:0.2,chat_template_kwargs:{enable_thinking:false}});
  const ms=Date.now()-start;
  const finish=x?.choices?.[0]?.finish_reason??x?.finish_reason;
  if(finish==='length')throw inferenceFailure('completion-length',ms);
@@ -42,7 +43,7 @@ async function generate(ai,role,input){
  const i=x?.usage?.prompt_tokens??x?.usage?.input_tokens, o=x?.usage?.completion_tokens??x?.usage?.output_tokens;
  return {answer,ms,input:Number.isSafeInteger(i)?i:null,output:Number.isSafeInteger(o)?o:null};
 }
-const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v6',oni:'synthetic-rex-oni-service-v6'});
+const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v7',oni:'synthetic-rex-oni-service-v7'});
 export const roleBase='https://council.internal/rex-agent/';
 const roleURL=role=>roleBase+role;
 const maxBytes=4096;
