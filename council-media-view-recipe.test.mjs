@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mediaRecipe,mediaShell,mediaApi} from './council-media-test.mjs';
+import {mediaShell,mediaApi} from './council-media-test.mjs';
+const {default:worker}=await import(process.env.JONAXI_TEST_BUNDLE||'./worker.js');
 
 test('protected TEST view formats agent emphasis, preserves owner text and only reads the isolated history on reopen', async()=>{
  const origin='https://jonaxi-test.damiendethoor.workers.dev', token='a'.repeat(64);
@@ -8,7 +9,7 @@ test('protected TEST view formats agent emphasis, preserves owner text and only 
  const env={AUTH_DB:db({ok:1}),P0_COUNCIL_GRANTS:db({allowed:1}),P0_COUNCIL_MEDIA_STORE:{},JONAXI_TEST_MODE:'true',P0_COUNCIL_MEDIA_FIXTURE:'true'};
  function make(tag){return {tag,value:'',children:[],dataset:{},style:{setProperty(){}},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},querySelector(){return this;},cloneNode(){return make('image');},addEventListener(){}};}
  for(let reload=0;reload<2;reload++){
-  const page=await mediaRecipe(new Request(origin+mediaShell),env,token);
+  const page=await worker.fetch(new Request(origin+mediaShell,{headers:{Cookie:'__Host-jonaxi='+token}}),env);
   assert.equal(page.status,200);
   const html=await page.text();
   const script=html.match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)?.[1];
@@ -36,5 +37,7 @@ test('protected TEST view formats agent emphasis, preserves owner text and only 
   el.get('back').onclick();
   assert.deepEqual(navigation,['/cockpit?fresh=1']);
  }
- assert.equal((await mediaRecipe(new Request(origin+mediaShell),{...env,P0_COUNCIL_GRANTS:db(null)},token)).status,404);
+ const call=(site,headers,e=env)=>worker.fetch(new Request(site+mediaShell,{headers}),e);
+ const signed={Cookie:'__Host-jonaxi='+token};
+ for(const r of [call(origin,{}),call(origin,signed,{...env,P0_COUNCIL_GRANTS:db(null)}),call(origin,signed,{...env,P0_COUNCIL_MEDIA_FIXTURE:'false'}),call('https://jonaxi-api.damiendethoor.workers.dev',signed)])assert.equal((await r).status,404);
 });
