@@ -40,12 +40,15 @@ test('reopen draws each reply once without sending; return signals the same pare
   const real=new Function('document','fetch','window','parent','location',source);
   real(document,async (url,opts)=>{
    reads.push([url,opts.method??'GET']);
-   return Response.json({items:roles.map((role,i)=>({seq:i+1,role,body:'<fictif>',turn:'same'})),cursor:3,more:false});
+   return Response.json({items:roles.map((role,i)=>({seq:i+1,role,body:i===2?'**<fictif>** passé':i===0?'**Texte de Damien**':'<fictif>',turn:'same'})),cursor:3,more:false});
   },{addEventListener(){}},{postMessage:(v,site)=>back.push([v.type,site])},{origin});
   await new Promise(setImmediate);
   assert.deepEqual(reads,[['/api/council/live?after=0','GET']]);
   assert.equal(elements.get('messages').children.length,3);
-  assert.equal(elements.get('messages').children[2].children[1].children[1].textContent,'<fictif>');
+  assert.equal(elements.get('messages').children[0].children[1].children[1].textContent,'**Texte de Damien**');
+  assert.equal(elements.get('messages').children[1].children[1].children[1].textContent,'<fictif>');
+  const rendered=elements.get('messages').children[2].children[1].children[1].children;
+  assert.deepEqual(rendered.map(el=>[el.tag,el.textContent]),[['strong','<fictif>'],['span',' passé']]);
   elements.get('back').onclick();
   assert.deepEqual(back,[['jonaxi-council-close',origin]]);
  }

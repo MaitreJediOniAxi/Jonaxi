@@ -32,7 +32,16 @@ export const councilViewScript=String.raw`(function(){
    a.className='msg';a.style.setProperty('--c',colors[i]);a.dataset.turn=x.turn;
    const img=agents[i].querySelector('img').cloneNode();img.className='face';
    const section=document.createElement('section'),n=document.createElement('span'),b=document.createElement('div');
-   n.className='name';n.textContent='● '+name[i];b.className='bubble';b.textContent=x.body;
+   n.className='name';n.textContent='● '+name[i];b.className='bubble';
+   if(x.role==='maitre'||!x.body.includes('**'))b.textContent=x.body;
+   else{
+    // Agent emphasis only. Do not interpret links, HTML or user Markdown.
+    const fragments=x.body.split(/\*\*([^*\r\n]+)\*\*/g);
+    fragments.forEach((value,k)=>{
+     if(!value)return;
+     const part=document.createElement(k%2?'strong':'span');part.textContent=value;b.append(part);
+    });
+   }
    section.append(n,b);a.append(img,section);log.append(a);
   }
   cursor=last;

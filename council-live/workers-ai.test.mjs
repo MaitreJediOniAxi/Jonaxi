@@ -20,3 +20,15 @@ test('refuses oversized, missing prior, truncated and provider-less responses',a
  await assert.rejects(m.generate({role:'axi',input:'fictif'}),/incomplete/);
  assert.equal(n,1);
 });
+
+test('loads bounded friendly style only when explicitly enabled, never an archive',async()=>{
+ const calls=[];const b={async run(_,opts){calls.push(opts.messages);return {response:'Avis fictif'};}};
+ await councilWorkersAI(b).generate({role:'axi',input:'Coucou, essai fictif'});
+ await councilWorkersAI(b,{conversationalRex:true,history:'PRIVATE FIXTURE DO NOT FORWARD'}).generate({role:'oni',input:'Coucou, essai fictif',prior:'Avis fictif'});
+ assert.doesNotMatch(calls[0][0].content,/Maître Jedi/);
+ assert.match(calls[1][0].content,/Maître Jedi/);
+ assert.match(calls[1][0].content,/Ne prétends pas te souvenir/);
+ assert.match(calls[1][0].content,/même fiche Actions/);
+ assert.doesNotMatch(JSON.stringify(calls),/PRIVATE FIXTURE DO NOT FORWARD/);
+ assert.deepEqual(JSON.parse(calls[1][1].content),{message:'Coucou, essai fictif',reponse_a_examiner:'Avis fictif'});
+});

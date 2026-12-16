@@ -59,7 +59,7 @@ export function productionGateway({enabled,testMode,ownerSession,rooms,waitUntil
 }
 
 export class LiveCouncilService {
- constructor(state,env){this.state=state;this.env=env;this.engine=env.COUNCIL_ENGINE??councilWorkersAI(env.AI);this.log=new LiveCouncilJournal(state.storage);}
+ constructor(state,env){this.state=state;this.env=env;this.engine=env.COUNCIL_ENGINE??councilWorkersAI(env.AI,{conversationalRex:env.COUNCIL_REX_STYLE==='true'});this.log=new LiveCouncilJournal(state.storage);}
  async fetch(request){
   const u=new URL(request.url),env=this.env;
   if(u.origin!==bindingURL||env.COUNCIL_LIVE_ENABLED!=='true'||env.JONAXI_TEST_MODE==='true')return hidden();
