@@ -55,19 +55,38 @@ test('unauthorized fixture, foreign room content, arbitrary input and read reque
  assert.equal((await receiveRexEvent(trigger(),env)).status,409);
 });
 import publicWorker,{CouncilLedger as RexLedger} from './rex-ledger.mjs';
-test('the bound ledger accepts only the opted-in, dedicated TEST object; public fetch cannot trigger it',async()=>{
- const s={...state(),id:'synthetic-rex-event-20261216-v1'};
- let n=0;
+import {roleObject,roleBase} from './rex-role.mjs';
+test('the fixed private fixture dispatches to two distinct service objects; no public trigger or extra inference',async()=>{
+ const room={...state(),id:'synthetic-rex-event-20261216-v1'};
+ const states=new Map(), delivered=[], calls=[], inputById=new Map();
+ const ns={idFromName(x){return x;},get(id){return {async fetch(req){
+  inputById.set(id,await req.clone().text());delivered.push(id); const s=states.get(id)??{...state(),id}; states.set(id,s);
+  return new RexLedger(s,e).fetch(req);
+ }};}};
  const e={AXI_P0_SYNTHETIC_TEST:'yes',P0_REX_EVENT_TEST:'isolated-one-shot-v1',
-   P0_TEST_LEDGER:{idFromName(x){return x;}},AI:{async run(){n++;return {response:'Réponse fictive.'};}}};
- assert.notEqual((await publicWorker.fetch(trigger(),e)).status,200);
- assert.equal((await new RexLedger(s,{...e,P0_REX_EVENT_TEST:'off'}).fetch(trigger())).status,404);
- assert.equal((await new RexLedger({...s,id:'foreign'},e).fetch(trigger())).status,404);
- assert.equal(n,0);
- const accepted=await (await new RexLedger(s,e).fetch(trigger())).json();
- assert.equal(accepted.state,'recorded');assert.equal(n,2);
+   P0_TEST_LEDGER:ns,AI:{async run(_model,data){calls.push(data.messages);return {response:'Je reprends la même fiche Actions. Un test local ne remplace pas la recette iPhone.'};}}};
+ const make=(role,body='fictif')=>new Request(roleBase+role,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});
+ const axId=roleObject(ns,'axi'),onId=roleObject(ns,'oni');
+ assert.notEqual(axId,onId);
+ assert.equal((await publicWorker.fetch(trigger(),e)).status,404);
+ assert.equal((await publicWorker.fetch(make('axi'),e)).status,404);
+ assert.equal((await new RexLedger(room,{...e,P0_REX_EVENT_TEST:'off'}).fetch(trigger())).status,404);
+ assert.equal((await new RexLedger({...room,id:'foreign'},e).fetch(trigger())).status,404);
+ assert.equal((await new RexLedger({...state(),id:axId},e).fetch(make('oni'))).status,404);
+ assert.equal(calls.length,0);
+ const accepted=await (await new RexLedger(room,e).fetch(trigger())).json();
+ assert.equal(accepted.state,'recorded');
+ assert.deepEqual(delivered,[axId,onId]);
+ assert.equal(states.size,2);
+ assert.match(calls[0][0].content,/Tu es axi/);assert.match(calls[1][0].content,/Tu es oni/);
+ assert.match(calls[1][1].content,/deux règles REX/);assert.match(calls[1][1].content,/Un test local ne remplace/);
+ assert.deepEqual((await (await new RexLedger(room,e).fetch(trigger())).json()).sequence,accepted.sequence);
+ assert.deepEqual(delivered,[axId,onId]);
+ assert.equal((await new RexLedger(states.get(axId),e).fetch(make('axi'))).status,409);
+ const replay=await (await new RexLedger(states.get(axId),e).fetch(make('axi',inputById.get(axId)))).json();
+ assert.equal(replay.role,'axi');assert.equal(replay.service,axId);
+ assert.equal(calls.length,2);
 });
-
 test('a closed POST stream from the Worker binding is equivalent to no body',async()=>{
  const s=state();let n=0;
  const env={state:s,authorizedFixture:true,engine:{async generate(){n++;return {answer:'Fictif',ms:1,input:1,output:1};}}};
