@@ -1,3 +1,4 @@
+import {registerVerifiedOwner} from "./council-live/owner.mjs";
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from "@simplewebauthn/server";
 import {initialize,saveChallenge,consumeChallenge,createSession} from "./passkey-storage.js";
 const encode=bytes=>btoa(String.fromCharCode(...bytes));
@@ -42,6 +43,7 @@ export async function passkey(request,env,authorized) {
  const update=await db.prepare("UPDATE passkeys SET counter=? WHERE id=? AND counter=?").bind(result.authenticationInfo.newCounter,c.id,c.counter).run();
  if(update.meta.changes!==1)return reply({error:"Retry authentication"},409);
  const token=await createSession(db);
+ try{await registerVerifiedOwner(env,c.id,token);}catch{/* Independent feature: normal sign-in remains unchanged. */}
  return reply({authenticated:true},200,{"Set-Cookie":"__Host-jonaxi="+token+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=3600"});
  }
  return reply({error:"Not found"},404);

@@ -1,3 +1,6 @@
+import {productionGateway,path as liveCouncilPath,LiveCouncilService} from "./council-live/service.mjs";
+import {enabled as liveCouncilEnabled,verifiedOwner} from "./council-live/owner.mjs";
+export {LiveCouncilService};
 import {projectsRoute} from "./projects.js";
 import {actionDraftRoute,draftFromCard,draftFixtureAction,fixtureDraft,isDraftActionKey} from "./action-drafts.js";
 import {prodRelayRoute,relayReady,lockDraftRevision} from "./prod-mail-relay.js";
@@ -30,6 +33,7 @@ export default {
     if(url.pathname==="/health/version"&&request.method==="GET")return reply({version:"V1.49.27",build:"mobile-work-review-01",dialoguePickupProof:"council-exact-01",cockpitClock:"verified-next-refresh-01",cockpitRecent:"verified-work-01",dialogueMulti:"explicit-choice-01",dialoguePreviewInput:"ios-quoted-list-03",mailAttachmentBinding:"exact-id-01",routinesProject:"compact-subprojects-01",...(env.JONAXI_RELAY_ENROLLMENT==="true"?{mailDraftEnrollment:"exact-card-01"}:{}),dialogueIntake:"project-receipt-01",dialogueRouting:"module-queue-01",mailFollowup:"separate-receipts-01",actionsHistory:"compact-01",projectsLive:"verified-auto-01",projectsHierarchy:"root-project-01",projectsPriority:"triage-01",projectsRegister:"module-register-01",projectsDeadline:"dates-01",projectsModuleRows:"one-line-01",projectsActivityDot:"live-signal-01",projectsSubactions:"leaf-status-01",projectStateRollup:"verified-leaves-01",cockpitStatus:"active-waiting-owner-01",cockpitLayout:"below-board-01",projectsTestingColor:"orange-01",projectsRequestDetail:"request-fiche-01",projectsStepFold:"compact-01",projectUserActions:"jonaxi-scope-01",actionsDirectReview:"recipe-one-tap-01",actionsRecipe:"five-checks-01",...(relayReady(env)?{mailRelay:"queue-01",actionsAttachment:"bound-01",actionsBadge:"live-01"}:{})});
     if (url.pathname === "/auth" && request.method === "OPTIONS" && request.headers.get("Origin") === origin) return new Response(null,{status:204,headers});
     const token=(request.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-jonaxi=([a-f0-9]{64})(?:;|$)/)?.[1];
+    if(url.pathname===liveCouncilPath) return productionGateway({enabled:liveCouncilEnabled(env),testMode:env.JONAXI_TEST_MODE==="true",rooms:env.COUNCIL_LIVE_ROOMS,ownerSession:()=>verifiedOwner(env,token)})(request);
     if (url.pathname === "/api/jarvis/chat") {
       if(!await validSession(env.AUTH_DB,token)) return reply({error:"Session non autorisée"},401);
       if(request.method!=="POST") return reply({error:"Méthode interdite"},405);
