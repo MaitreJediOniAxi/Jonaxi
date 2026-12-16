@@ -1,0 +1,14 @@
+{
+  "vars": {
+    "COUNCIL_LIVE_ENABLED": "false",
+    "COUNCIL_FREE_PLAN_VERIFIED": "false"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "COUNCIL_LIVE_ROOMS", "class_name": "LiveCouncilService" }
+    ]
+  },
+  "migrations": [
+    { "tag": "council-live-sqlite-v1", "new_sqlite_classes": ["LiveCouncilService"] }
+  ]
+}
