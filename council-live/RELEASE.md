@@ -13,3 +13,5 @@ Local candidate only. Do not copy TEST routes, bindings, sample records, tempora
 - First test a synthetic exchange with POST limited to a clear human submit, 404 outside the owner session and on wrong origin, visibly one message and two replies, max 15 seconds, resume without duplicate or re-generation, no other app side effects.
 - Stop sending on a partial pair and show a readable status; never regenerate an indeterminate request by changing its identifier. Do not make a best-case time or an API timestamp pass for real iPhone render.
 - Deployment: verify the exact version is actually served and test read-only parity. If a check fails, disable the isolated live feature first; then restore the pinned official version, leaving all registers intact.
+
+The checked-in `wrangler-additions.json` is a narrow patch, not a deployable configuration. Merge the names into the latest pinned configuration without replacing existing bindings or settings. The migration is additive. Keep the two flags off during the first release stage.
