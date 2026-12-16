@@ -1,0 +1,19 @@
+{
+  "name": "jonaxi-council-media-test-store",
+  "main": "council-media-test-store.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "JONAXI_TEST_MODE": "true",
+    "P0_COUNCIL_MEDIA_FIXTURE": "true"
+  },
+  "durable_objects": {
+    "bindings": [
+      {"name":"P0_COUNCIL_MEDIA_STORE","class_name":"CouncilMediaTest"}
+    ]
+  },
+  "migrations": [
+    {"tag":"pr49-media-fixture-sqlite-v1","new_sqlite_classes":["CouncilMediaTest"]}
+  ]
+}
