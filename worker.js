@@ -37,9 +37,9 @@ export default {
     if(url.pathname===liveViewPath||url.pathname===liveViewPath+"/status"){
       const permitted=url.origin==="https://jonaxi-api.damiendethoor.workers.dev"&&request.method==="GET"&&!url.search&&request.headers.get("Sec-Fetch-Site")!=="cross-site"&&await verifiedOwner(env,token);
       if(!permitted||url.pathname.endsWith("/status"))return new Response(null,{status:permitted?204:404,headers:{"Cache-Control":"private, no-store"}});
-      return liveView();
+      return liveView({attachmentsEnabled:env.COUNCIL_FREE_PLAN_VERIFIED==="true"&&env.COUNCIL_ATTACHMENTS_ENABLED==="true",dictationEnabled:env.COUNCIL_DICTATION_ENABLED==="true"});
     }
-    if(url.pathname===liveCouncilPath) return productionGateway({enabled:liveCouncilEnabled(env),testMode:env.JONAXI_TEST_MODE==="true",rooms:env.COUNCIL_LIVE_ROOMS,ownerSession:()=>verifiedOwner(env,token),waitUntil:ctx?.waitUntil?.bind(ctx)})(request);
+    if(url.pathname===liveCouncilPath) return productionGateway({enabled:liveCouncilEnabled(env),testMode:env.JONAXI_TEST_MODE==="true",rooms:env.COUNCIL_LIVE_ROOMS,attachmentsEnabled:env.COUNCIL_FREE_PLAN_VERIFIED==="true"&&env.COUNCIL_ATTACHMENTS_ENABLED==="true",ownerSession:()=>verifiedOwner(env,token),waitUntil:ctx?.waitUntil?.bind(ctx)})(request);
     if (url.pathname === "/api/jarvis/chat") {
       if(!await validSession(env.AUTH_DB,token)) return reply({error:"Session non autorisée"},401);
       if(request.method!=="POST") return reply({error:"Méthode interdite"},405);

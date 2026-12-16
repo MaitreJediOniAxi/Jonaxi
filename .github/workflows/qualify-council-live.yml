@@ -18,12 +18,16 @@ jobs:
         with:
           node-version: 24
       - run: npm install --ignore-scripts --no-audit --no-fund
-      - run: node --test council-live/{journal,owner,service,view,workers-ai}.test.mjs
+      - run: node --test council-live/{attachments,journal,owner,service,view,view-dictation,workers-ai}.test.mjs
       - name: Execute the shipped Council script after the Wrangler bundle
         run: |
           npx --yes wrangler@4.175.0 deploy --dry-run --outdir /tmp/jonaxi-council-bundle
           cp /tmp/jonaxi-council-bundle/worker.js /tmp/jonaxi-council-bundle/worker.mjs
           JONAXI_WORKER_BUNDLE=/tmp/jonaxi-council-bundle/worker.mjs node --test council-live/view.test.mjs
+      - name: Qualify private media in the local Worker runtime
+        run: |
+          npm install --prefix /tmp/jonaxi-qualification --no-audit --no-fund miniflare@4.20260730.0
+          JONAXI_MINIFLARE=/tmp/jonaxi-qualification/node_modules/miniflare/dist/src/index.js node --test council-live/workerd.test.mjs
       - name: Confirm that enabling the release never opens public access
         run: |
           node --input-type=module <<'JS'
@@ -38,6 +42,8 @@ jobs:
           assert.deepEqual(c.durable_objects.bindings,[{name:'COUNCIL_LIVE_ROOMS',class_name:'LiveCouncilService',script_name:'jonaxi-council-live-store'}]);
           assert.equal(c.ai.binding,'AI');
           assert.equal(c.vars.COUNCIL_OWNER_PROOF_ONLY,'false');
+          assert.notEqual(c.vars.COUNCIL_ATTACHMENTS_ENABLED,'true');
+          assert.notEqual(c.vars.COUNCIL_DICTATION_ENABLED,'true');
           assert.equal(c.vars.COUNCIL_OWNER_DB_PINNED,'true');
           assert.equal(c.migrations,undefined);
           const storage=JSON.parse(readFileSync('council-live/store.wrangler.jsonc','utf8'));
