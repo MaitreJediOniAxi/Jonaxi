@@ -1,3 +1,4 @@
+import {rexAction} from './rex-app-adapter.mjs';
 import {actionId} from './inapp-contract/resume.mjs';
 export const freshIphoneAction='ACT-RECETTE-IPHONE-ENVOI-P0-20261216';
 export const owner='maitre-jedi';
@@ -7,7 +8,7 @@ export const sha256=async value=>Array.from(new Uint8Array(await crypto.subtle.d
 // Called only after WebAuthn has verified the credential and created a new session.
 // This can renew an existing approved TEST enrollment, never create one.
 export async function renewP0Grant(origin,env,credentialId,sessionToken,now=clock(),boundedActionId=actionId){
- if((boundedActionId!==actionId&&(env.P0_COUNCIL_NEW_SEND_TEST!=='true'||boundedActionId!=='ACT-RECETTE-NOUVEL-ENVOI-CONSEIL-TEST-20261216')&&(env.P0_COUNCIL_FRESH_IPHONE!=='true'||boundedActionId!==freshIphoneAction))||
+ if((boundedActionId!==actionId&&(env.P0_COUNCIL_NEW_SEND_TEST!=='true'||boundedActionId!=='ACT-RECETTE-NOUVEL-ENVOI-CONSEIL-TEST-20261216')&&(env.P0_COUNCIL_FRESH_IPHONE!=='true'||boundedActionId!==freshIphoneAction)&&(env.P0_COUNCIL_REX_APP!=='true'||boundedActionId!==rexAction))||
     origin!=='https://jonaxi-test.damiendethoor.workers.dev'||env.JONAXI_TEST_MODE!=='true'||
     env.P0_COUNCIL_INLINE_FIXTURE!=='true'||!env.P0_COUNCIL_GRANTS||
     typeof credentialId!=='string'||!credentialId||credentialId.length>1024||!(/^[a-f0-9]{64}$/).test(sessionToken??''))return false;
