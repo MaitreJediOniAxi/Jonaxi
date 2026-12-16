@@ -1,8 +1,25 @@
 const model='@cf/ibm-granite/granite-4.0-h-micro';
-const rex='REX de recette : 1. Retrouver la même fiche Actions après retour ou actualisation, sans onglet séparé. 2. Un essai local ne valide pas la recette iPhone.';
+const rex='REX : 1) Après retour arrière ou actualisation, retrouver la même fiche Actions sans ouvrir de nouvel onglet. 2) Un essai local ne valide pas la recette iPhone.';
+const missingRules = new Set(['rex-format','rex-same-card','rex-back','rex-refresh','rex-tab','rex-iphone']);
+function missingRule(answer){
+ const normalized=answer.normalize('NFD').replace(/\p{Mark}/gu,'').toLowerCase().replace(/[’‘]/g,"'");
+ const rows=normalized.match(/^1[.)] +([^\n]+)\r?\n2[.)] +([^\n]+)$/u);
+ if(!rows)return 'rex-format';
+ const [,first,second]=rows;
+ if(!/(?:meme|identique).{0,14}fiche actions|fiche actions.{0,14}identique/.test(first))return 'rex-same-card';
+ if(!/retour|revenant|revenir/.test(first))return 'rex-back';
+ if(!/actualis|recharg/.test(first))return 'rex-refresh';
+ if(!/sans (?:(?:ouvrir|lancer) )?(?:(?:un|de) )?(?:(?:nouvel|nouveau) onglet|onglet (?:separe|supplementaire))|dans (?:le )?meme onglet/.test(first))return 'rex-tab';
+ if(!/(?:essai|test|controle) local.{0,12}(?:ne |n').{0,22}(?:pas|jamais).{0,30}iphone/.test(second))return 'rex-iphone';
+ return null;
+}
+function inferenceFailure(reason,ms){
+ return Object.assign(Error(reason),{diagnosticMs:ms});
+}
 const toText=x=>typeof x==='string'?x.trim():Array.isArray(x)?x.filter(y=>['text','output_text'].includes(y?.type)).map(y=>y.text??'').join('').trim():'';
 function normalizedError(e){
  const s=String(e?.message??'');
+ if(missingRules.has(s))return s;
  if(['empty-output','completion-length','completion-filtered','oversize-output','rex-incomplete'].includes(s))return s;
  if(/quota|neuron|rate.limit|429/i.test(s))return 'provider-limit';
  if(/permission|access.denied|unauthori[sz]ed|403/i.test(s))return 'provider-access';
@@ -11,21 +28,21 @@ function normalizedError(e){
 }
 async function generate(ai,role,input){
  const start=Date.now();
- const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+'. Réponds en 2 phrases françaises brèves. Mentionne explicitement même fiche Actions, retour et actualisation, sans nouvel onglet et qu’un essai local ne valide pas la recette iPhone. Aucun outil. '+rex},{role:'user',content:input}],max_tokens:66,temperature:0});
+ const action=role==='axi'?'Reformule les deux règles.':'Vérifie la réponse d’Axi avec les deux règles, puis donne les deux règles vérifiées.';
+ const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+'. '+action+' Français, deux lignes seulement : 1) navigation ; 2) recette iPhone. Pas de titre ni de puces. '+rex},{role:'user',content:'Contrôle REX fictif : '+input}],max_tokens:66,temperature:0});
+ const ms=Date.now()-start;
  const finish=x?.choices?.[0]?.finish_reason??x?.finish_reason;
- if(finish==='length')throw Error('completion-length');
- if(finish==='content_filter')throw Error('completion-filtered');
+ if(finish==='length')throw inferenceFailure('completion-length',ms);
+ if(finish==='content_filter')throw inferenceFailure('completion-filtered',ms);
  const answer=[toText(x?.response),toText(x?.choices?.[0]?.message?.content),toText(x?.output_text)].find(Boolean);
- if(!answer)throw Error('empty-output');
- const literal=answer.normalize('NFD').replace(/\p{Mark}/gu,'').toLowerCase();
- if(!/meme fiche actions/.test(literal)||!/retour|revenant/.test(literal)||
-    !/actualis|recharg/.test(literal)||!/sans (?:ouvrir )?(?:(?:un|de) )?(?:(?:nouvel|nouveau) onglet|onglet (?:separe|supplementaire))/.test(literal)||
-    !/(?:essai|test|controle) local.{0,30}(?:ne |n’|n').{0,30}(?:pas|jamais).{0,30}iphone/.test(literal))throw Error('rex-incomplete');
- if(size(answer)>1400)throw Error('oversize-output');
+ if(!answer)throw inferenceFailure('empty-output',ms);
+ if(size(answer)>1400)throw inferenceFailure('oversize-output',ms);
+ const missing=missingRule(answer);
+ if(missing)throw inferenceFailure(missing,ms);
  const i=x?.usage?.prompt_tokens??x?.usage?.input_tokens, o=x?.usage?.completion_tokens??x?.usage?.output_tokens;
- return {answer,ms:Date.now()-start,input:Number.isSafeInteger(i)?i:null,output:Number.isSafeInteger(o)?o:null};
+ return {answer,ms,input:Number.isSafeInteger(i)?i:null,output:Number.isSafeInteger(o)?o:null};
 }
-const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v4',oni:'synthetic-rex-oni-service-v4'});
+const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v5',oni:'synthetic-rex-oni-service-v5'});
 export const roleBase='https://council.internal/rex-agent/';
 const roleURL=role=>roleBase+role;
 const maxBytes=4096;
@@ -33,7 +50,6 @@ const hidden=()=>new Response(null,{status:404,headers:{'Cache-Control':'no-stor
 const reply=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 const isRole=role=>Object.hasOwn(roleNames,role);
 const size=s=>new TextEncoder().encode(s).length;
-const prompt='Reformule les deux règles REX sans introduction.';
 export function roleObject(ns,role){if(!isRole(role))throw Error('wrong-role');return ns.idFromName(roleNames[role]);}
 export function rexRoleEngine(ns){
  return {async generate({role,input}){
@@ -70,7 +86,7 @@ export async function receiveRexRole(request,state,env){
  const input=new TextDecoder().decode(buffer);
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),x=>x.toString(16).padStart(2,'0')).join('');
  const sql=state.storage.sql;
- sql.exec('CREATE TABLE IF NOT EXISTS rex_role_one_shot (id INTEGER PRIMARY KEY CHECK(id=1), phase TEXT NOT NULL, digest TEXT NOT NULL, result TEXT, failure TEXT)');
+ sql.exec('CREATE TABLE IF NOT EXISTS rex_role_one_shot (id INTEGER PRIMARY KEY CHECK(id=1), phase TEXT NOT NULL, digest TEXT NOT NULL, result TEXT, failure TEXT, diagnostic_ms INTEGER)');
  const get=()=>sql.exec('SELECT phase,digest,result,failure FROM rex_role_one_shot WHERE id=1').toArray()[0];
  const previous=get();
  if(previous?.digest&&previous.digest!==digest)return reply({state:'conflict'},409);
@@ -78,13 +94,13 @@ export async function receiveRexRole(request,state,env){
  if(previous)return reply({state:previous.phase,...(previous.failure?{reason:previous.failure}:{})},409);
  sql.exec("INSERT INTO rex_role_one_shot (id,phase,digest) VALUES (1,'reserved',?) ON CONFLICT(id) DO NOTHING",digest).toArray();
  try{
-  const result=await generate(env.AI,role,prompt+'\nDonnée fictive : '+input);
+  const result=await generate(env.AI,role,input);
   const envelope={...result,role,service:state.id.toString()};
   sql.exec("UPDATE rex_role_one_shot SET phase='done',result=? WHERE id=1 AND phase='reserved'",JSON.stringify(envelope)).toArray();
   return reply(envelope);
  }catch(error){
   const reason=normalizedError(error);
-  sql.exec("UPDATE rex_role_one_shot SET phase='stopped',failure=? WHERE id=1 AND phase='reserved'",reason).toArray();
+  sql.exec("UPDATE rex_role_one_shot SET phase='stopped',failure=?,diagnostic_ms=? WHERE id=1 AND phase='reserved'",reason,Number.isSafeInteger(error?.diagnosticMs)?error.diagnosticMs:null).toArray();
   return reply({state:'stopped',reason},503);
  }
 }
