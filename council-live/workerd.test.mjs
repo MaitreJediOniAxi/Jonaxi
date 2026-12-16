@@ -30,7 +30,7 @@ test('real local workerd: verified owner, SQLite object, one sequential pair and
   {...common,name:'api',modules:[{type:'ESModule',path:'api.mjs',contents:api},...modules],
     durableObjects:{COUNCIL_LIVE_ROOMS:{className:'FakeDeployedCouncil',scriptName:'private-store'}},
     d1Databases:{AUTH_DB:'jonaxi-local-council-auth'},
-    bindings:{...common.bindings,COUNCIL_OWNER_DB_PINNED:'true'}},
+    bindings:{...common.bindings,COUNCIL_OWNER_DB_PINNED:'true',COUNCIL_OWNER_PROOF_ONLY:'true'}},
   {...common,name:'private-store',modules:[{type:'ESModule',path:'store.mjs',contents:store},...modules],
     durableObjects:{COUNCIL_LIVE_ROOMS:{className:'FakeDeployedCouncil',useSQLite:true}}}
  ]});

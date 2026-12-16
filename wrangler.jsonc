@@ -20,7 +20,8 @@
     "JONAXI_RELAY_CANARY_KEY_SHA256": "2904f728d2281d6f15205a119c93dc1f9b82b373b42e055d5d5eb9b4367efbf7",
     "COUNCIL_LIVE_ENABLED": "false",
     "COUNCIL_FREE_PLAN_VERIFIED": "false",
-    "COUNCIL_OWNER_DB_PINNED": "false"
+    "COUNCIL_OWNER_DB_PINNED": "true",
+    "COUNCIL_OWNER_PROOF_ONLY": "true"
   },
   "keep_vars": true,
   "durable_objects": {

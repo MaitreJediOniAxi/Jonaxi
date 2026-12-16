@@ -6,7 +6,8 @@ export function enabled(env){
 }
 const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data))), x=>x.toString(16).padStart(2,'0')).join('');
 export async function registerVerifiedOwner(env,credentialId,token,now=Math.floor(Date.now()/1000)){
- if(!enabled(env)||typeof credentialId!=='string'||!credentialId||credentialId.length>1024||!hex.test(token??''))return false;
+ const proveOnly=env.JONAXI_TEST_MODE!=='true'&&env.COUNCIL_OWNER_PROOF_ONLY==='true'&&env.COUNCIL_OWNER_DB_PINNED==='true'&&!!env.AUTH_DB&&!!env.COUNCIL_LIVE_ROOMS;
+ if((!enabled(env)&&!proveOnly)||typeof credentialId!=='string'||!credentialId||credentialId.length>1024||!hex.test(token??''))return false;
  const db=env.AUTH_DB;
  if(env.COUNCIL_OWNER_DB_PINNED==='true'){
   const pin=await db.prepare(`SELECT 1 FROM council_live_owner_credential p JOIN passkeys a ON a.id=p.credential_id WHERE p.slot=1 AND p.credential_id=?`).bind(credentialId).first();

@@ -28,3 +28,16 @@ test('off in TEST, without owner binding, or when zero-cost configuration is unv
  assert.equal(enabled(env),true);
  for(const patch of [{JONAXI_TEST_MODE:'true'},{COUNCIL_OWNER_CREDENTIAL_SHA256:''},{COUNCIL_FREE_PLAN_VERIFIED:'false'},{COUNCIL_LIVE_ROOMS:null},{COUNCIL_LIVE_ENABLED:'false'}])assert.equal(enabled({...env,...patch}),false);
 });
+
+test('prove-only login records the fixed owner without opening the Council',async()=>{
+ const {db,env}=setup();Object.assign(env,{COUNCIL_LIVE_ENABLED:'false',COUNCIL_OWNER_PROOF_ONLY:'true',COUNCIL_OWNER_DB_PINNED:'true'});
+ const token='2'.repeat(64);
+ db.exec("CREATE TABLE passkeys(id TEXT PRIMARY KEY);INSERT INTO passkeys VALUES ('fictif-owner');");
+ db.exec(readFileSync(new URL('./owner-pin.sql',import.meta.url),'utf8'));
+ db.prepare('INSERT INTO auth_sessions VALUES (?,?)').run(hash(token),1140);
+ assert.equal(await registerVerifiedOwner(env,'stranger',token,1000),false);
+ assert.equal(await registerVerifiedOwner(env,'fictif-owner',token,1000),true);
+ assert.equal(enabled(env),false);
+ assert.equal(await verifiedOwner(env,token,1000),false);
+ assert.equal(await registerVerifiedOwner({...env,JONAXI_TEST_MODE:'true'},'fictif-owner',token,1001),false);
+});

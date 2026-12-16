@@ -28,9 +28,11 @@ jobs:
           const u='https://jonaxi-api.damiendethoor.workers.dev';
           const c=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
           assert.equal(c.name,'jonaxi-api');
-          for(const key of ['COUNCIL_LIVE_ENABLED','COUNCIL_FREE_PLAN_VERIFIED','COUNCIL_OWNER_DB_PINNED']) assert.equal(c.vars[key],'false');
+          for(const key of ['COUNCIL_LIVE_ENABLED','COUNCIL_FREE_PLAN_VERIFIED']) assert.equal(c.vars[key],'false');
           assert.deepEqual(c.durable_objects.bindings,[{name:'COUNCIL_LIVE_ROOMS',class_name:'LiveCouncilService',script_name:'jonaxi-council-live-store'}]);
           assert.equal(c.ai.binding,'AI');
+          assert.equal(c.vars.COUNCIL_OWNER_PROOF_ONLY,'true');
+          assert.equal(c.vars.COUNCIL_OWNER_DB_PINNED,'true');
           assert.equal(c.migrations,undefined);
           const storage=JSON.parse(readFileSync('council-live/store.wrangler.jsonc','utf8'));
           assert.equal(storage.workers_dev,false);
