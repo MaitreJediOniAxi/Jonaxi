@@ -9,7 +9,19 @@ const json = (v, s=200) => Response.json(v,{status:s,headers:{'Cache-Control':'n
 export async function receiveRexEvent(request,{state,engine,authorizedFixture=false}={}){
   // Private handler only; the worker's existing TEST gate must authorize the dedicated object.
   if (!authorizedFixture || !state || !engine || request.method !== 'POST' ||
-      request.url !== triggerURL || request.body !== null) return json({error:'not-found'},404);
+      request.url !== triggerURL) return json({error:'not-found'},404);
+  // A bodyless POST may arrive as a closed stream through the Worker binding.
+  if (request.body !== null) {
+    try {
+      const reader=request.body.getReader();
+      try {
+        if (!(await reader.read()).done) {
+          void reader.cancel().catch(()=>{});
+          return json({error:'not-found'},404);
+        }
+      } finally { reader.releaseLock(); }
+    } catch { return json({error:'not-found'},404); }
+  }
   const p = new Pilot(state,engine);
   const history = async cursor => (await p.log.history(cursor).json()).events;
   const before = await history(0);
