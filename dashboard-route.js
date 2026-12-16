@@ -1,3 +1,4 @@
+import {readProjectedMailReceipt} from './dashboard-mail-receipts.js';
 import {approvedDashboardScope} from './dashboard-approved-scope.js';
 import {proposedWeights,weightingTitle,weightingInstruction,weightingDecision,weightingLines,proposedDomainWeight} from './dashboard-weight-proposal.js';
 import {proposedReviewGroups,prioritySummary,priorityNote} from './dashboard-priority-proposal.js';
@@ -13,7 +14,7 @@ const marker='DASHBOARD-BASELINE-V1 | ';
 const slug=/^[a-z0-9][a-z0-9-]{0,69}$/;
 const endpoint='https://api.notion.com/v1/blocks/'+page+'/children';
 
-function baselineView(x,blocks,approvals){
+function baselineView(x,blocks,approvals,routineLines){
   if(!x||!slug.test(x.revision??'')||!Array.isArray(x.domains)||x.domains.length!==24)throw Error('Périmètre incomplet');
   if(x.domains.some(d=>!Array.isArray(d)||d.length!==3||!slug.test(d[0]??'')||typeof d[1]!=='string'||!d[1].trim()
     ||d[1].length>70||!Number.isInteger(d[2])||d[2]<0||d[2]>100))throw Error('Référence invalide');
@@ -22,7 +23,7 @@ function baselineView(x,blocks,approvals){
   const baseline={scopeRevision:x.revision,at:x.at,values:x.domains.map(([domainId,,percent])=>({domainId,percent}))};
   const asOf=new Date().toISOString();
   const view=qualifiedProgressReport(scope,[],{asOf,baseline});
-  return {view,history:[],referenceOnly:true,approvedScope:approvedDashboardScope(approvals,scope.domains),pilot:dialoguePilotEvidence(asOf),observations:dashboardObservationHistory(asOf),catalog:dashboardRequestCatalog(blocks,x.domains),scopeProposal:dashboardScopeProposal(x.domains),priorityProposal:proposedReviewGroups(scope.domains),weightProposal:proposedWeights(scope.domains)};
+  return {view,history:[],mailRoutine:readProjectedMailReceipt(routineLines,Date.parse(asOf)),referenceOnly:true,approvedScope:approvedDashboardScope(approvals,scope.domains),pilot:dialoguePilotEvidence(asOf),observations:dashboardObservationHistory(asOf),catalog:dashboardRequestCatalog(blocks,x.domains),scopeProposal:dashboardScopeProposal(x.domains),priorityProposal:proposedReviewGroups(scope.domains),weightProposal:proposedWeights(scope.domains)};
 }
 const transient = new Set([502,503,504]);
 const accessDenied = new Set([401,403,404]);
@@ -59,7 +60,7 @@ async function readRegisterPage(url,headers,deadline,retry){
 export async function pilotageData(env,reply){
   const token=typeof env.NOTION_TOKEN==='string'?env.NOTION_TOKEN.trim():'';
   if(!token)return reply({error:'Connexion Projets absente.',reason:'projects-configuration'},503);
-  const hits=[],blocks=[],approvals=[],cursors=new Set(),seenBlocks=new Set();let cursor='';
+  const hits=[],blocks=[],approvals=[],routineLines=[],cursors=new Set(),seenBlocks=new Set();let cursor='';
   const deadline=AbortSignal.timeout(8000),retry={left:1};
   const headers={Authorization:'Bearer '+token,'Notion-Version':'2022-06-28'};
   try{
@@ -80,6 +81,7 @@ export async function pilotageData(env,reply){
         if(line===null)continue;
         if(block.type==='paragraph')blocks.push(block);
         if(line.startsWith('PROJECT-REQUEST-STEP-V1 | '))approvals.push(line);
+        if(line.startsWith('PROJECT-REQUEST-STEP-V1 | ') && line.includes('routine-axi-mail'))routineLines.push(line);
         if(line.startsWith(marker)){
           if(line.length>7000)throw Error('Bloc invalide');
           hits.push(line.slice(marker.length));
@@ -87,7 +89,7 @@ export async function pilotageData(env,reply){
       }
       if(!data.has_more){
         if(hits.length!==1)return reply({error:hits.length?'Référence ambiguë.':'Référence absente.',reason:hits.length?'reference-ambiguous':'reference-missing'},503);
-        return reply(baselineView(JSON.parse(hits[0]),blocks,approvals));
+        return reply(baselineView(JSON.parse(hits[0]),blocks,approvals,routineLines));
       }
       cursor=data.next_cursor;
       if(typeof cursor!=='string'||!cursor||cursors.has(cursor))return reply({error:'Lecture Projets incomplète.',reason:'projects-incomplete'},502);

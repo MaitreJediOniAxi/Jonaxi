@@ -16,6 +16,14 @@ async function view(groups){
   return pilotageData({NOTION_TOKEN:'fake-scope-recipe'},(body,code=200)=>({body,code}));
 }
 const earlier=patchApproval({status:'En attente',ref:'test-pending'});
+const fixtureReceipt='PROJECT-REQUEST-STEP-V1 | '+JSON.stringify({requestId:'routine-axi-mail',stepId:'MAIL',status:'Vérifié',owner:'Axicron',ref:'AXI-SUIVI-ROUTINE-MAIL',detail:'TEXTE-PRIVÉ-FICTIF',mailReceipt:{version:1,slotParis:'2026-07-16 03:45',at:'2026-07-16T01:47:00.000Z'}});
+const mailGood=(await view([[block(base,0)],[block(approval,1),block(fixtureReceipt,2,'paragraph')]])).body;
+assert.deepEqual(mailGood.mailRoutine,{slotParis:'2026-07-16 03:45',at:'2026-07-16T01:47:00.000Z'});
+assert.equal(mailGood.view.verifiedPercent,null);
+assert(!JSON.stringify(mailGood).includes('TEXTE-PRIVÉ-FICTIF'));
+const mailDuplicate=(await view([[block(base,0),block(fixtureReceipt,2)],[block(approval,1),block(fixtureReceipt,3)]])).body;
+assert.equal(mailDuplicate.mailRoutine,null);
+
 const good=(await view([[block(base,0),block(earlier,3)],[block(approval,1)]])).body;
 assert.equal(good.view.verifiedPercent,null);
 assert.equal(good.history.length,0);
@@ -38,7 +46,7 @@ class N{
  remove(){this.removed=true;}
 }
 let doc={createElement(tag){return new N(tag,doc);}};
-for(const [body,expected] of [[good,true],[{...good,approvedScope:null},false]]){
+for(const [body,expected] of [[good,true],[mailGood,true],[{...good,approvedScope:null},false]]){
  let elements=Object.fromEntries(['#pilotage','#pilotage-status','#pilotage-proposition'].map(x=>[x,new N('div',doc)]));doc.querySelector=x=>elements[x];
  const code=await pilotageAsset(false).text();
  runInContext(code,createContext({document:doc,Intl,URL,fetch:async()=>Response.json(body)}));
@@ -49,6 +57,7 @@ for(const [body,expected] of [[good,true],[{...good,approvedScope:null},false]])
  assert.equal(lines.filter(x=>x==='Extension visible, hors calcul.').length,expected?6:0);
  assert.equal(lines.filter(x=>/^Poids approuvé :/.test(x)).length,expected?18:0);
  assert.equal(elements['#pilotage-proposition'].hidden,true);
+ assert.equal(lines.filter(x=>x.startsWith('Dernier tri iCloud vérifié')).length,body.mailRoutine?1:0);
  assert(lines.some(x=>x.includes('vérifié : non calculé')));
 }
 const offline=await pilotagePage().text();assert(offline.includes('Validation du périmètre non vérifiable hors connexion'));assert(!offline.includes('non approuvé'));
