@@ -57,14 +57,14 @@ test('unauthorized fixture, foreign room content, arbitrary input and read reque
 import publicWorker,{CouncilLedger as RexLedger} from './rex-ledger.mjs';
 import {roleObject,roleBase} from './rex-role.mjs';
 test('the fixed private fixture dispatches to two distinct service objects; no public trigger or extra inference',async()=>{
- const room={...state(),id:'synthetic-rex-event-20261216-v5'};
+ const room={...state(),id:'synthetic-rex-event-20261216-v6'};
  const states=new Map(), delivered=[], calls=[], inputById=new Map();
  const ns={idFromName(x){return x;},get(id){return {async fetch(req){
   inputById.set(id,await req.clone().text());delivered.push(id); const s=states.get(id)??{...state(),id}; states.set(id,s);
   return new RexLedger(s,e).fetch(req);
  }};}};
  const e={AXI_P0_SYNTHETIC_TEST:'yes',P0_REX_EVENT_TEST:'isolated-one-shot-v1',
-   P0_TEST_LEDGER:ns,AI:{async run(_model,data){assert.equal(_model,'@cf/ibm-granite/granite-4.0-h-micro');assert.equal(data.max_tokens,66);assert.equal(data.temperature,0);assert.equal(data.chat_template_kwargs,undefined);calls.push(data.messages);return {response:'1) La fiche Actions reste identique après retour ou rechargement, dans le même onglet.\n2) Un test local ne remplace pas la recette iPhone.'};}}};
+   P0_TEST_LEDGER:ns,AI:{async run(_model,data){assert.equal(_model,'@cf/google/gemma-3-12b-it');assert.equal(data.max_completion_tokens,64);assert.equal(data.temperature,0);assert.deepEqual(data.chat_template_kwargs,{enable_thinking:false});calls.push(data.messages);return {response:'1) La fiche Actions reste identique après retour ou rechargement, dans le même onglet.\n2) Un test local ne remplace pas la recette iPhone.'};}}};
  const make=(role,body='fictif')=>new Request(roleBase+role,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});
  const axId=roleObject(ns,'axi'),onId=roleObject(ns,'oni');
  assert.notEqual(axId,onId);
@@ -78,7 +78,7 @@ test('the fixed private fixture dispatches to two distinct service objects; no p
  assert.equal(accepted.state,'recorded');
  assert.deepEqual(delivered,[axId,onId]);
  assert.equal(states.size,2);
- assert.match(calls[0][0].content,/Tu es axi/);assert.match(calls[0][0].content,/retour arrière ou actualisation/);assert.match(calls[1][0].content,/Tu es oni/);
+ assert.match(calls[0][0].content,/Tu es axi/);assert.match(calls[0][0].content,/retour, actualisation/);assert.match(calls[1][0].content,/Tu es oni/);
  assert.match(calls[1][1].content,/deux règles REX/);assert.match(calls[1][1].content,/Un test local ne remplace/);
  assert.deepEqual((await (await new RexLedger(room,e).fetch(trigger())).json()).sequence,accepted.sequence);
  assert.deepEqual(delivered,[axId,onId]);

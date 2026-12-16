@@ -1,5 +1,5 @@
-const model='@cf/ibm-granite/granite-4.0-h-micro';
-const rex='REX : 1) Après retour arrière ou actualisation, retrouver la même fiche Actions sans ouvrir de nouvel onglet. 2) Un essai local ne valide pas la recette iPhone.';
+const model='@cf/google/gemma-3-12b-it';
+const rex='REX 1 : retour, actualisation, même fiche Actions, même onglet. REX 2 : essai local distinct de la recette iPhone, qu’il ne valide pas.';
 const missingRules = new Set(['rex-format','rex-same-card','rex-back','rex-refresh','rex-tab','rex-iphone']);
 function missingRule(answer){
  const normalized=answer.normalize('NFD').replace(/\p{Mark}/gu,'').toLowerCase().replace(/[’‘]/g,"'");
@@ -28,8 +28,8 @@ function normalizedError(e){
 }
 async function generate(ai,role,input){
  const start=Date.now();
- const action=role==='axi'?'Reformule les deux règles.':'Vérifie la réponse d’Axi avec les deux règles, puis donne les deux règles vérifiées.';
- const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+'. '+action+' Français, deux lignes seulement : 1) navigation ; 2) recette iPhone. Pas de titre ni de puces. '+rex},{role:'user',content:'Contrôle REX fictif : '+input}],max_tokens:66,temperature:0});
+ const action=role==='axi'?'Reformule le REX complet.':'Contrôle la réponse d’Axi ; énonce les deux règles vérifiées.';
+ const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+'. '+action+' Deux seules lignes françaises : 1) navigation complète ; 2) limite du test local. '+rex},{role:'user',content:'Contrôle REX fictif : '+input}],max_completion_tokens:64,temperature:0,chat_template_kwargs:{enable_thinking:false}});
  const ms=Date.now()-start;
  const finish=x?.choices?.[0]?.finish_reason??x?.finish_reason;
  if(finish==='length')throw inferenceFailure('completion-length',ms);
@@ -42,7 +42,7 @@ async function generate(ai,role,input){
  const i=x?.usage?.prompt_tokens??x?.usage?.input_tokens, o=x?.usage?.completion_tokens??x?.usage?.output_tokens;
  return {answer,ms,input:Number.isSafeInteger(i)?i:null,output:Number.isSafeInteger(o)?o:null};
 }
-const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v5',oni:'synthetic-rex-oni-service-v5'});
+const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v6',oni:'synthetic-rex-oni-service-v6'});
 export const roleBase='https://council.internal/rex-agent/';
 const roleURL=role=>roleBase+role;
 const maxBytes=4096;
