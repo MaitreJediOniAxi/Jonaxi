@@ -8,3 +8,9 @@ Le modèle consomme seulement les jalons fournis par un vérificateur de confian
 Contrôles :
 - `node test/dashboard-progress.mjs` (aucun service nécessaire).
 - Avec Playwright et Chromium installés : `node test/dashboard-mobile-smoke.mjs`. Des chemins installés séparément peuvent être définis avec PLAYWRIGHT_MODULE et CHROMIUM_EXECUTABLE. L’essai utilise des données fictives, ne lit pas Notion et ne déploie rien.
+
+## Périmètre approuvé, candidat TEST
+
+Le périmètre approuvé couvre 18 domaines (45 points de poids). Les 6 extensions restent consultables, sans entrer dans le calcul. Un périmètre approuvé n’est pas une preuve d’avancement : aucun score vérifié n’est affiché. Si la dernière décision manque, se contredit ou ne peut pas être relue, la vue conserve le périmètre proposé et précise que la validation ne peut pas être vérifiée.
+
+La route et les droits restent ceux de JONAXI TEST. Contrôler `node test/dashboard-approved-scope.mjs`, `node test/dashboard-fallback.mjs` et `node test/dashboard-worker-test.mjs`. Ces contrôles utilisent des données fictives et ne remplacent ni une vérification sous session TEST en ligne ni la recette iPhone.
