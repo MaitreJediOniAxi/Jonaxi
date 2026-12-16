@@ -57,14 +57,14 @@ test('unauthorized fixture, foreign room content, arbitrary input and read reque
 import publicWorker,{CouncilLedger as RexLedger} from './rex-ledger.mjs';
 import {roleObject,roleBase} from './rex-role.mjs';
 test('the fixed private fixture dispatches to two distinct service objects; no public trigger or extra inference',async()=>{
- const room={...state(),id:'synthetic-rex-event-20261216-v1'};
+ const room={...state(),id:'synthetic-rex-event-20261216-v2'};
  const states=new Map(), delivered=[], calls=[], inputById=new Map();
  const ns={idFromName(x){return x;},get(id){return {async fetch(req){
   inputById.set(id,await req.clone().text());delivered.push(id); const s=states.get(id)??{...state(),id}; states.set(id,s);
   return new RexLedger(s,e).fetch(req);
  }};}};
  const e={AXI_P0_SYNTHETIC_TEST:'yes',P0_REX_EVENT_TEST:'isolated-one-shot-v1',
-   P0_TEST_LEDGER:ns,AI:{async run(_model,data){calls.push(data.messages);return {response:'Je reprends la même fiche Actions. Un test local ne remplace pas la recette iPhone.'};}}};
+   P0_TEST_LEDGER:ns,AI:{async run(_model,data){assert.equal(data.max_completion_tokens,192);assert.equal(data.chat_template_kwargs.enable_thinking,false);calls.push(data.messages);return {response:'Je reprends la même fiche Actions. Un test local ne remplace pas la recette iPhone.'};}}};
  const make=(role,body='fictif')=>new Request(roleBase+role,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});
  const axId=roleObject(ns,'axi'),onId=roleObject(ns,'oni');
  assert.notEqual(axId,onId);
@@ -95,4 +95,15 @@ test('a closed POST stream from the Worker binding is equivalent to no body',asy
  assert.equal(first.state,'recorded');
  const replay=await (await receiveRexEvent(stream(),env)).json();
  assert.equal(replay.replayed,true);assert.deepEqual(replay.sequence,first.sequence);assert.equal(n,2);
+});
+
+test('provider empty output stops once and records only a safe diagnostic',async()=>{
+ const ns={idFromName:s=>s};const s={...state(),id:roleObject(ns,'axi')};let n=0;
+ const env={AI:{async run(){n++;return {choices:[{message:{content:''}}]};}},P0_TEST_LEDGER:ns,
+  AXI_P0_SYNTHETIC_TEST:'yes',P0_REX_EVENT_TEST:'isolated-one-shot-v1'};
+ const make=()=>new Request(roleBase+'axi',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:'Fictif'});
+ const once=await new RexLedger(s,env).fetch(make());assert.equal(once.status,503);
+ assert.deepEqual(await once.json(),{state:'stopped',reason:'empty-output'});
+ const replay=await new RexLedger(s,env).fetch(make());assert.equal(replay.status,409);
+ assert.deepEqual(await replay.json(),{state:'stopped',reason:'empty-output'});assert.equal(n,1);
 });
