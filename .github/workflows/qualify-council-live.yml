@@ -1,0 +1,37 @@
+name: Private Council release checks
+on:
+  pull_request:
+    paths:
+      - 'council-live/**'
+      - 'worker.js'
+      - 'passkey-service.js'
+      - 'wrangler.jsonc'
+      - '.github/workflows/qualify-council-live.yml'
+permissions:
+  contents: read
+jobs:
+  council:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: node --test council-live/{journal,owner,service,view,workers-ai}.test.mjs
+      - name: Confirm that the release is closed by default
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import worker from './worker.js';
+          const u='https://jonaxi-api.damiendethoor.workers.dev';
+          const c=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
+          assert.equal(c.name,'jonaxi-api');
+          for(const key of ['COUNCIL_LIVE_ENABLED','COUNCIL_FREE_PLAN_VERIFIED','COUNCIL_OWNER_DB_PINNED']) assert.equal(c.vars[key],'false');
+          assert.deepEqual(c.durable_objects.bindings,[{name:'COUNCIL_LIVE_ROOMS',class_name:'LiveCouncilService'}]);
+          assert.equal(c.ai.binding,'AI');
+          for(const p of ['/api/council/live?after=0','/conseil/direct','/conseil/direct/status']){
+            assert.equal((await worker.fetch(new Request(u+p),c.vars)).status,404,p);
+          }
+          JS
