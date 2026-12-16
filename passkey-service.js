@@ -1,3 +1,4 @@
+import {rexAction} from './rex-app-adapter.mjs';
 import {redeemVerifiedPairing} from './pairing.mjs';
 import {renewP0Grant,freshIphoneAction} from './p0-inline-grants.js';
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from "@simplewebauthn/server";
@@ -49,6 +50,7 @@ export async function passkey(request,env,authorized) {
     origin,env,credentialId:c.id,deviceProof:body.councilDeviceProof,now:Math.floor(Date.now()/1000)
   });
   await renewP0Grant(origin,env,c.id,token);
+  if(env.P0_COUNCIL_REX_APP==='true')await renewP0Grant(origin,env,c.id,token,Math.floor(Date.now()/1000),rexAction);
   if(env.P0_COUNCIL_NEW_SEND_TEST==='true')await renewP0Grant(origin,env,c.id,token,Math.floor(Date.now()/1000),'ACT-RECETTE-NOUVEL-ENVOI-CONSEIL-TEST-20261216');
   if(env.P0_COUNCIL_FRESH_IPHONE==='true')await renewP0Grant(origin,env,c.id,token,Math.floor(Date.now()/1000),freshIphoneAction);
  } catch { /* Normal sign-in does not grant Conseil access. */ }
