@@ -10,6 +10,14 @@ const reply=(body,status=200)=>Response.json(body,{status,headers:{
 }});
 const hidden=()=>reply({error:'not-found'},404);
 const maxBody=2048;
+async function within(promise,deadline){
+ let timer;
+ try{
+  return await Promise.race([promise,new Promise((_,reject)=>{
+   timer=setTimeout(()=>reject(Error('inference-timeout')),Math.max(0,deadline-Date.now()));
+  })]);
+ }finally{clearTimeout(timer);}
+}
 async function bodyOf(request){
  const type=request.headers.get('Content-Type')??'';
  if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(type)||!request.body)return null;
@@ -23,7 +31,7 @@ async function bodyOf(request){
  }catch{return null;}finally{rd.releaseLock();}
 }
 
-export function productionGateway({enabled,testMode,ownerSession,rooms}){
+export function productionGateway({enabled,testMode,ownerSession,rooms,waitUntil}){
  return async request=>{
   const u=new URL(request.url);
   if(!enabled||testMode||u.origin!==origin||u.pathname!==path||!rooms||
@@ -39,9 +47,14 @@ export function productionGateway({enabled,testMode,ownerSession,rooms}){
   const x=await bodyOf(request);
   if(!x)return reply({error:'invalid'},400);
   if(!await ownerSession(request))return hidden();
-  return rooms.get(rooms.idFromName(room)).fetch(new Request(bindingURL+'/turn',{
+  const stub=rooms.get(rooms.idFromName(room));
+  const pending=await stub.fetch(new Request(bindingURL+'/turn',{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(x)
   }));
+  if(pending.status===202&&waitUntil)waitUntil(stub.fetch(new Request(bindingURL+'/run',{
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:x.id,text:x.text})
+  })).catch(()=>{}));
+  return pending;
  };
 }
 
@@ -53,19 +66,25 @@ export class LiveCouncilService {
   if(this.state.id.toString()!==env.COUNCIL_LIVE_ROOMS?.idFromName(room).toString())return hidden();
   if(request.method==='GET'&&u.pathname==='/history'&&/^\?after=(0|[1-9][0-9]{0,8})$/.test(u.search))
    return reply(this.log.history(Number(u.searchParams.get('after'))));
-  if(request.method!=='POST'||u.pathname!=='/turn'||u.search||env.COUNCIL_FREE_PLAN_VERIFIED!=='true'||!this.engine)return hidden();
+  if(request.method!=='POST'||!['/turn','/run'].includes(u.pathname)||u.search||env.COUNCIL_FREE_PLAN_VERIFIED!=='true'||!this.engine)return hidden();
   const x=await bodyOf(request);
   if(!x)return reply({error:'invalid'},400);
-  const t=Date.now(),result=this.log.reserve(x.id,x.text,t);
+  const t=Date.now();
+  if(u.pathname==='/run'){
+   const work=this.log.claim(x.id,t);
+   if(!work)return new Response(null,{status:204});
+   await this.run({id:x.id,text:work.body},work.created);
+   return new Response(null,{status:204});
+  }
+  const result=this.log.reserve(x.id,x.text,t);
   if(result.state!=='reserved')return reply(result,({replayed:200,conflict:409,'daily-limit':429,'storage-limit':503})[result.state]??400);
-  this.state.waitUntil(this.run(x,t));
   return reply(result,202);
  }
  async run(x,started){
   try{
-   const first=await this.engine.generate({role:'axi',input:x.text});
+   const first=await within(this.engine.generate({role:'axi',input:x.text}),started+15000);
    if(Date.now()-started>15000||!this.log.appendReply(x.id,'axi',first,Date.now()))throw Error('first-unusable');
-   const second=await this.engine.generate({role:'oni',input:x.text,prior:first});
+   const second=await within(this.engine.generate({role:'oni',input:x.text,prior:first}),started+15000);
    if(Date.now()-started>15000||!this.log.appendReply(x.id,'oni',second,Date.now()))throw Error('second-unusable');
   }catch{this.log.stop(x.id);}
  }

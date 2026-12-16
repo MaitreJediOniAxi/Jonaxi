@@ -22,7 +22,7 @@ function recipeChecks(parts){
 }
 const origin = "https://maitrejedioniaxi.github.io";
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const headers = {"Cache-Control":"no-store","Vary":"Origin"};
     if (request.headers.get("Origin") === origin) {
@@ -39,7 +39,7 @@ export default {
       if(!permitted||url.pathname.endsWith("/status"))return new Response(null,{status:permitted?204:404,headers:{"Cache-Control":"private, no-store"}});
       return liveView();
     }
-    if(url.pathname===liveCouncilPath) return productionGateway({enabled:liveCouncilEnabled(env),testMode:env.JONAXI_TEST_MODE==="true",rooms:env.COUNCIL_LIVE_ROOMS,ownerSession:()=>verifiedOwner(env,token)})(request);
+    if(url.pathname===liveCouncilPath) return productionGateway({enabled:liveCouncilEnabled(env),testMode:env.JONAXI_TEST_MODE==="true",rooms:env.COUNCIL_LIVE_ROOMS,ownerSession:()=>verifiedOwner(env,token),waitUntil:ctx?.waitUntil?.bind(ctx)})(request);
     if (url.pathname === "/api/jarvis/chat") {
       if(!await validSession(env.AUTH_DB,token)) return reply({error:"Session non autorisée"},401);
       if(request.method!=="POST") return reply({error:"Méthode interdite"},405);

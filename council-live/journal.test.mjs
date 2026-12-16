@@ -44,7 +44,7 @@ test('integrated owner route: both mocked services receive correct input, replay
  const rooms={idFromName:v=>v,get(k){assert.equal(k,key);return {fetch:r=>new LiveCouncilService({storage:s,id:key,waitUntil:x=>pending.push(x)},env).fetch(r)};}};
  const env={COUNCIL_LIVE_ROOMS:rooms,COUNCIL_LIVE_ENABLED:'true',COUNCIL_FREE_PLAN_VERIFIED:'true',
   COUNCIL_ENGINE:{async generate(x){calls.push(x);return x.role==='axi'?'Avis Axi fictif':'Avis Oni fictif';}}};
- const g=productionGateway({enabled:true,rooms,ownerSession:async()=>true});
+ const g=productionGateway({enabled:true,rooms,ownerSession:async()=>true,waitUntil:x=>pending.push(x)});
  const send=()=>new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({id:id(21),text:'Message fictif'})});
  env.COUNCIL_FREE_PLAN_VERIFIED='false';
  assert.equal((await g(send())).status,404);assert.equal(calls.length,0);
@@ -57,4 +57,14 @@ test('integrated owner route: both mocked services receive correct input, replay
  assert.deepEqual(resumed.items.map(x=>x.role),['oni']);
  env.JONAXI_TEST_MODE='true';
  assert.equal((await g(send())).status,404);
+});
+
+test('a concurrent or delayed background request can never re-run a claimed turn',()=>{
+ const j=new LiveCouncilJournal(memory());
+ j.reserve(id(7),'Fictif',ms);
+ assert.deepEqual({...j.claim(id(7),ms+1)},{created:ms,body:'Fictif'});
+ assert.equal(j.claim(id(7),ms+2),null);
+ j.reserve(id(8),'Fictif',ms);
+ assert.equal(j.claim(id(8),ms+15000),null);
+ assert.equal(j.reserve(id(8),'Fictif',ms+15001).phase,'stopped');
 });
