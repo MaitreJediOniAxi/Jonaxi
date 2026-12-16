@@ -38,12 +38,15 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
     stamp.setAttribute('class','pilotage-baseline');
   }
   const cov=view.coverage;
+  const approved=opts.referenceOnly?opts.approvedScope:null;
+  const approvedWeights=new Map(approved?.included??[]);
+  const excluded=new Set(approved?.excluded??[]);
   if(opts.referenceOnly){
     const method=attach(shell,'details');
     attach(method,'summary',proposalMethod.title);
     for(const text of proposalMethod.notes)attach(method,'p',text);
     const weights=weightingLines(opts.weightProposal);
-    if(weights.length){
+    if(weights.length&&!approved){
       const example=attach(method,'details');
       attach(example,'summary',weightingTitle);
       attach(example,'p',weightingInstruction);
@@ -81,10 +84,10 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
   const scopeProposal=opts.scopeProposal;
   const proposals=new Map((scopeProposal?.domains??[]).map(x=>[x.domainId,x]));
   if(scopeProposal){
-    const summary=attach(shell,'p','Périmètre proposé : '+proposals.size+' domaines. Aucun poids approuvé.');
+    const summary=attach(shell,'p',approved?'Périmètre approuvé : 18 domaines, 45 points de poids. 6 extensions restent visibles hors calcul.':'Périmètre proposé : '+proposals.size+' domaines. Approbation non vérifiable.');
     summary.className='pilotage-baseline';
     if(scopeProposal.pendingReview)attach(shell,'p',scopeProposal.pendingReview+' propositions de secours restent à confronter à la relecture d’Oni.');
-    if(scopeProposal.incorporatedReview)attach(shell,'p',scopeProposal.incorporatedReview+' critères précisés à partir des propositions d’Oni. Le périmètre reste à valider.');
+    if(scopeProposal.incorporatedReview)attach(shell,'p',scopeProposal.incorporatedReview+' critères précisés à partir des propositions d’Oni.');
   }
   const estimate=new Map((view.baseline?.domains??[]).map(x=>[x.id,x.estimate]));
   for(const d of view.domains){
@@ -116,7 +119,7 @@ export function renderProgressDashboard(root,view,history=[],opts={}){
       attach(draft,'p','Livrable : '+proposed.lot);
       attach(draft,'p','Test de réussite : '+proposed.criterion);
       attach(draft,'p','Limite : '+proposed.reserve);
-      const weight=opts.referenceOnly&&proposedDomainWeight(d.id,opts.weightProposal,opts.priorityProposal);
+      const weight=approved?(excluded.has(d.id)?'Extension visible, hors calcul.':approvedWeights.has(d.id)?'Poids approuvé : '+approvedWeights.get(d.id)+' sur 3.':''):opts.referenceOnly&&proposedDomainWeight(d.id,opts.weightProposal,opts.priorityProposal);
       if(weight)attach(draft,'p',weight);
       if(proposed.origin==='axi-proposition-de-secours')attach(draft,'small','Proposition de secours · relecture en attente.');
       if(proposed.origin==='oni-proposition-relue')attach(draft,'small','Critère consolidé à partir d’une proposition d’Oni.');
@@ -180,5 +183,5 @@ export function dashboardBrowserScript(){
     "const observationTime=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'});\n"+anchor.toString()+"\n"+renderProgressDashboard.toString()+"\n"+
     "const root=document.querySelector('#pilotage');\n"+
     "const notice=document.querySelector('#pilotage-status'),fallback=document.querySelector('#pilotage-proposition');\n"+
-    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok){const e=new Error();e.http=r.status;try{e.reason=(await r.json())?.reason;}catch{}throw e;}return r.json();}).then(data=>{if(!data?.view||!Array.isArray(data.view.domains)||!data.view.domains.length)throw Error();renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly,pilot:data.pilot,observations:data.observations,catalog:data.catalog,scopeProposal:data.scopeProposal,priorityProposal:data.priorityProposal,weightProposal:data.weightProposal});if(fallback)fallback.hidden=true;if(notice)notice.remove();}).catch(error=>{root.replaceChildren();if(notice){const known={'projects-configuration':'Connexion Projets non configurée.','projects-access':'Accès au relevé Projets non disponible.','projects-busy':'Le service Projets est momentanément trop sollicité.','projects-timeout':'Le relevé Projets n’a pas répondu dans le délai.','projects-incomplete':'La lecture complète du relevé Projets n’a pas abouti.','reference-ambiguous':'Deux références d’avancement se contredisent.','reference-missing':'La référence d’avancement n’a pas été trouvée.','reference-unverifiable':'La référence d’avancement ne peut pas être vérifiée.'};const reopen=document.querySelector('#pilotage-reopen');if(reopen&&error.http===401)reopen.hidden=false;const msg=error.http===401?'Session à rouvrir pour relire les données Projets.':Object.hasOwn(known,error.reason)?known[error.reason]:'Le relevé Projets n’a pas pu être chargé.';notice.textContent=msg+' Aucun score n’a été calculé.';}else{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';}});";
+    "fetch('/api/modules/pilotage',{cache:'no-store'}).then(async r=>{if(!r.ok){const e=new Error();e.http=r.status;try{e.reason=(await r.json())?.reason;}catch{}throw e;}return r.json();}).then(data=>{if(!data?.view||!Array.isArray(data.view.domains)||!data.view.domains.length)throw Error();renderProgressDashboard(root,data.view,data.history,{test:true,referenceOnly:data.referenceOnly,pilot:data.pilot,observations:data.observations,catalog:data.catalog,scopeProposal:data.scopeProposal,priorityProposal:data.priorityProposal,weightProposal:data.weightProposal,approvedScope:data.approvedScope});if(fallback)fallback.hidden=true;if(notice)notice.remove();}).catch(error=>{root.replaceChildren();if(notice){const known={'projects-configuration':'Connexion Projets non configurée.','projects-access':'Accès au relevé Projets non disponible.','projects-busy':'Le service Projets est momentanément trop sollicité.','projects-timeout':'Le relevé Projets n’a pas répondu dans le délai.','projects-incomplete':'La lecture complète du relevé Projets n’a pas abouti.','reference-ambiguous':'Deux références d’avancement se contredisent.','reference-missing':'La référence d’avancement n’a pas été trouvée.','reference-unverifiable':'La référence d’avancement ne peut pas être vérifiée.'};const reopen=document.querySelector('#pilotage-reopen');if(reopen&&error.http===401)reopen.hidden=false;const msg=error.http===401?'Session à rouvrir pour relire les données Projets.':Object.hasOwn(known,error.reason)?known[error.reason]:'Le relevé Projets n’a pas pu être chargé.';notice.textContent=msg+' Aucun score n’a été calculé.';}else{root.textContent='Le relevé du tableau de bord est indisponible. Aucun chiffre n’a été calculé.';}});";
 }

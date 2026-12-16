@@ -96,7 +96,10 @@ jobs:
       - name: Exercise automatic project display refresh
         run: node test/projets-affichage.mjs
       - name: Verify the private read-only TEST dashboard
-        run: node test/dashboard-worker-test.mjs
+        run: |
+          node test/dashboard-worker-test.mjs
+          node test/dashboard-approved-scope.mjs
+          node test/dashboard-fallback.mjs
 
       - name: Exercise candidate review without external actions
         run: |

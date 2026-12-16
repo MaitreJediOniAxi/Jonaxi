@@ -18,7 +18,7 @@ assert.match(html,/Aucun poids n’est activé/);
 assert.match(html,/Ordre de revue proposé, à confirmer/);
 assert.deepEqual([...html.matchAll(/<ul>(.*?)<\/ul>/g)].map(([,list])=>(list.match(/<li>/g)||[]).length),[9,9,6]);
 assert.match(html,/Coordination Axi\/Oni/);
-assert.match(html,/Cadrage proposé, non approuvé/);
+assert.match(html,/Validation du périmètre non vérifiable hors connexion/);
 assert.match(html,/Lecture du relevé Projets/);
 assert.doesNotMatch(html,/<progress|Estimation de départ/);
 const js=await (await route('/pilotage.js')).text();

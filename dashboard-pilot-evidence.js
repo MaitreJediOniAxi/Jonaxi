@@ -39,3 +39,5 @@ export function dialogueObservationHistory(asOf) {
     environment:['Code','TEST','PROD'][i],title:r.label,status:'Vérifié',at:r.at,proof:r.proof}));
   return observedMilestones([...technical,...later],asOf);
 }
+
+export {actions as dashboardActionsProof};
