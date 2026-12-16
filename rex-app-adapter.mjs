@@ -24,6 +24,25 @@ export async function rexAppRoute(request,env,ctx,validSession){
    for(let i=0;i<64;i++)difference|=candidate.charCodeAt(i)^window[1].charCodeAt(i);
    return difference===0;
   };
+  if(request.headers.get('X-Jonaxi-REX-Control')==='preflight'){
+   if(request.method!=='GET'||url.search!=='?after=0'||
+      request.headers.get('Sec-Fetch-Site')==='cross-site'||!await allow())return hidden();
+   let binding='unavailable';
+   try{
+    const id=env.P0_COUNCIL_IPHONE_LEDGER.idFromName('synthetic-rex-event-20261216-v1');
+    const r=await env.P0_COUNCIL_IPHONE_LEDGER.get(id).fetch(new Request('https://council.internal/history?after=0'));
+    if(!r.ok)binding='history-refused';
+    else {
+     const data=await r.json();
+     binding=!Array.isArray(data.events)||data.events.length>3?'history-invalid':
+      data.events.length===0?'empty':'already-used';
+    }
+   }catch{}
+   if(!await allow())return hidden();
+   return Response.json({fixture:true,operator:'verified',binding},{
+     headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
+   });
+  }
   return makeRexActionRoute({enabled:true,authorize:allow,waitUntil:p=>ctx.waitUntil(p),
     ledgerFor:id=>env.P0_COUNCIL_IPHONE_LEDGER.get(env.P0_COUNCIL_IPHONE_LEDGER.idFromName(id))})(request);
  }
