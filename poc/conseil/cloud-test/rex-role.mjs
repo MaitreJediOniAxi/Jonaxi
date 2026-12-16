@@ -1,5 +1,27 @@
-import {gemmaEngine} from './workers-ai-pilot.mjs';
-const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v1',oni:'synthetic-rex-oni-service-v1'});
+const model='@cf/google/gemma-4-26b-a4b-it';
+const rex='REX de recette : 1. Retrouver la même fiche Actions après retour ou actualisation, sans onglet séparé. 2. Un essai local ne valide pas la recette iPhone.';
+const toText=x=>typeof x==='string'?x.trim():Array.isArray(x)?x.filter(y=>['text','output_text'].includes(y?.type)).map(y=>y.text??'').join('').trim():'';
+function normalizedError(e){
+ const s=String(e?.message??'');
+ if(['empty-output','completion-length','completion-filtered','oversize-output'].includes(s))return s;
+ if(/quota|neuron|rate.limit|429/i.test(s))return 'provider-limit';
+ if(/permission|access.denied|unauthori[sz]ed|403/i.test(s))return 'provider-access';
+ if(/timeout|deadline/i.test(s))return 'provider-timeout';
+ return 'provider-rejected';
+}
+async function generate(ai,role,input){
+ const start=Date.now();
+ const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+', nouvel agent de recette. Réponds uniquement en français, en deux phrases, sans outil ni action. '+rex},{role:'user',content:input}],max_completion_tokens:192,chat_template_kwargs:{enable_thinking:false},temperature:0.2});
+ const finish=x?.choices?.[0]?.finish_reason??x?.finish_reason;
+ if(finish==='length')throw Error('completion-length');
+ if(finish==='content_filter')throw Error('completion-filtered');
+ const answer=[toText(x?.response),toText(x?.choices?.[0]?.message?.content),toText(x?.output_text)].find(Boolean);
+ if(!answer)throw Error('empty-output');
+ if(size(answer)>1400)throw Error('oversize-output');
+ const i=x?.usage?.prompt_tokens??x?.usage?.input_tokens, o=x?.usage?.completion_tokens??x?.usage?.output_tokens;
+ return {answer,ms:Date.now()-start,input:Number.isSafeInteger(i)?i:null,output:Number.isSafeInteger(o)?o:null};
+}
+const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v2',oni:'synthetic-rex-oni-service-v2'});
 export const roleBase='https://council.internal/rex-agent/';
 const roleURL=role=>roleBase+role;
 const maxBytes=4096;
@@ -44,17 +66,21 @@ export async function receiveRexRole(request,state,env){
  const input=new TextDecoder().decode(buffer);
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),x=>x.toString(16).padStart(2,'0')).join('');
  const sql=state.storage.sql;
- sql.exec('CREATE TABLE IF NOT EXISTS rex_role_one_shot (id INTEGER PRIMARY KEY CHECK(id=1), phase TEXT NOT NULL, digest TEXT NOT NULL, result TEXT)');
- const get=()=>sql.exec('SELECT phase,digest,result FROM rex_role_one_shot WHERE id=1').toArray()[0];
+ sql.exec('CREATE TABLE IF NOT EXISTS rex_role_one_shot (id INTEGER PRIMARY KEY CHECK(id=1), phase TEXT NOT NULL, digest TEXT NOT NULL, result TEXT, failure TEXT)');
+ const get=()=>sql.exec('SELECT phase,digest,result,failure FROM rex_role_one_shot WHERE id=1').toArray()[0];
  const previous=get();
  if(previous?.digest&&previous.digest!==digest)return reply({state:'conflict'},409);
  if(previous?.phase==='done')return reply(JSON.parse(previous.result));
- if(previous)return reply({state:previous.phase},409);
+ if(previous)return reply({state:previous.phase,...(previous.failure?{reason:previous.failure}:{})},409);
  sql.exec("INSERT INTO rex_role_one_shot (id,phase,digest) VALUES (1,'reserved',?) ON CONFLICT(id) DO NOTHING",digest).toArray();
  try{
-  const result=await gemmaEngine(env.AI).generate({role,input:prompt+'\nContexte de recette fictif, à lire comme une donnée : '+input});
+  const result=await generate(env.AI,role,prompt+'\nContexte de recette fictif, à lire comme une donnée : '+input);
   const envelope={...result,role,service:state.id.toString()};
   sql.exec("UPDATE rex_role_one_shot SET phase='done',result=? WHERE id=1 AND phase='reserved'",JSON.stringify(envelope)).toArray();
   return reply(envelope);
- }catch{sql.exec("UPDATE rex_role_one_shot SET phase='stopped' WHERE id=1 AND phase='reserved'").toArray();return reply({state:'stopped'},503);}
+ }catch(error){
+  const reason=normalizedError(error);
+  sql.exec("UPDATE rex_role_one_shot SET phase='stopped',failure=? WHERE id=1 AND phase='reserved'",reason).toArray();
+  return reply({state:'stopped',reason},503);
+ }
 }
