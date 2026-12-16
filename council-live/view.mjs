@@ -1,0 +1,82 @@
+import {shell} from './shell.mjs';
+export const liveViewPath='/conseil/direct';
+export function councilViewClient(){
+ const $=id=>document.getElementById(id);
+ const log=$('messages'),status=$('status'),draft=$('draft'),send=$('send');
+ const roles={maitre:0,axi:1,oni:2};
+ const agents=[...document.querySelectorAll('.agent')];
+ const name=['Maître Jedi','Axicron Workers AI','Onicron Workers AI'];
+ const colors=['#e6b34c','#53caff','#b77bff'];
+ const path='/api/council/live',headers={'Content-Type':'application/json'};
+ let cursor=0,busy=false,closed=false,ready=false,pending=null;
+ const sleep=()=>new Promise(r=>setTimeout(r,260));
+ function state(msg){
+  status.textContent=msg;send.disabled=!ready||closed||busy;draft.readOnly=!!pending;
+ }
+ async function read(){
+  const req=await fetch(path+'?after='+cursor,{cache:'no-store',credentials:'same-origin'});
+  if(!req.ok)throw Error('session');
+  const data=await req.json();
+  if(!Array.isArray(data.items)||data.items.length>50||typeof data.more!=='boolean')throw Error('shape');
+  let last=cursor;
+  for(const x of data.items){
+   if(!Number.isSafeInteger(x.seq)||x.seq<=last||!Object.hasOwn(roles,x.role)||typeof x.body!=='string')throw Error('shape');
+   last=x.seq;
+  }
+  if(last!==data.cursor||(data.more&&!data.items.length))throw Error('shape');
+  for(const x of data.items){
+   if(closed)return null;
+   const i=roles[x.role], a=document.createElement('article');
+   a.className='msg';a.style.setProperty('--c',colors[i]);a.dataset.turn=x.turn;
+   const img=agents[i].querySelector('img').cloneNode();img.className='face';
+   const section=document.createElement('section'),n=document.createElement('span'),b=document.createElement('div');
+   n.className='name';n.textContent='● '+name[i];b.className='bubble';b.textContent=x.body;
+   section.append(n,b);a.append(img,section);log.append(a);
+  }
+  cursor=last;
+  return data;
+ }
+ async function startup(){
+  try{
+   state('Connexion…');for(let i=0;i<60&&!closed;i++){const p=await read();if(!p?.more)break;}
+   if(closed)return;ready=true;state(log.children.length?'Fil retrouvé.':'Le fil est prêt.');
+  }catch{ready=false;log.replaceChildren();state('Accès au Conseil indisponible. Reviens à JONAXI.');}
+ }
+ $('back').onclick=()=>{closed=true;parent.postMessage({type:'jonaxi-council-close'},location.origin);};
+ window.addEventListener('pagehide',()=>{closed=true;log.replaceChildren();pending=null;draft.value='';});
+ send.onclick=async()=>{
+  if(!ready||busy||closed)return;
+  if(!pending){
+   const text=draft.value.trim();if(!text||new TextEncoder().encode(text).length>1200){state('Message vide ou trop long.');return;}
+   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+   pending={id,text};
+  }
+  busy=true;state('Envoi…');const turn=pending.id,t0=performance.now();
+  try{
+   const r=await fetch(path,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify(pending)});
+   if(closed)return;
+   if(r.status===429){pending=null;state('Limite d’usage atteinte aujourd’hui. Aucun renvoi automatique.');return;}
+   if(r.status===404){ready=false;state('Session expirée. Aucun renvoi automatique.');return;}
+   if(r.status===409){ready=false;state('Résultat incohérent. Ferme et rouvre le Conseil, sans renvoyer.');return;}
+   if(![200,202].includes(r.status))throw Error('indeterminate');
+   pending=null;draft.value='';
+   const rolesSeen=new Set();
+   while(!closed&&performance.now()-t0<=15500){
+    const data=await read();
+    if(!data)return;
+    data.items.filter(x=>x.turn===turn).forEach(x=>rolesSeen.add(x.role));
+    if(rolesSeen.has('oni')){state('Deux réponses affichées en '+((performance.now()-t0)/1000).toFixed(1)+' s.');return;}
+    if(!data.more)await sleep();
+   }
+   if(!closed)state('Réponses incomplètes ou non confirmées. Rouvre le fil avant de renvoyer.');
+  }catch{if(!closed)state(pending?'Envoi non confirmé. Un nouvel appui réutilise la même référence.':'Lecture non confirmée. Rouvre le fil, ne renvoie pas le message.');}
+  finally{busy=false;send.disabled=!ready||closed;draft.readOnly=!!pending;}
+ };
+ void startup();
+}
+export function liveView(){
+ const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+ const body=shell.replace('<!--COUNCIL_SCRIPT-->',()=>'<script nonce="'+nonce+'">('+councilViewClient.toString()+')()</script>');
+ return new Response(body,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
+  'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"}});
+}

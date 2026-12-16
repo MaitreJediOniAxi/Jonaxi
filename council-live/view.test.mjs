@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {liveView,councilViewClient} from './view.mjs';
+import worker from '../worker.js';
+import {createHash} from 'node:crypto';
+const origin='https://jonaxi-api.damiendethoor.workers.dev';
+const key='a'.repeat(64),hash=x=>createHash('sha256').update(x).digest('hex');
+test('the official view has the five approved portraits, no sample messages or search, and nonce-bound script',async()=>{
+ const r=liveView(),html=await r.text();
+ assert.equal((html.match(/data:image\/jpeg;base64,/g)??[]).length,5);
+ assert.match(html,/Maître Jedi[\s\S]+Axicron[\s\S]+Onicron[\s\S]+Claude[\s\S]+Hermès/);
+ assert.doesNotMatch(html,/id="(?:search|find)"|localStorage|maison \?/);
+ const nonce=html.match(/<script nonce="([a-f0-9]+)">/)?.[1];
+ assert.ok(nonce);assert.ok(r.headers.get('Content-Security-Policy').includes("'nonce-"+nonce+"'"));
+ assert.match(r.headers.get('Content-Security-Policy'),/frame-ancestors 'self'/);
+ assert.equal(r.headers.get('Cache-Control'),'private, no-store');
+});
+test('existing Worker entry point denies test, public, unqualified or non-owner views',async()=>{
+ const req=(url=origin,headers={Cookie:'__Host-jonaxi='+key})=>new Request(url+'/conseil/direct',{headers});
+ const env={AUTH_DB:{prepare(sql){assert.match(sql,/council_live_owner_sessions/);return {bind(d){assert.equal(d,hash(key));return {first:async()=>({ok:true})};}};}},
+  COUNCIL_LIVE_ENABLED:'true',COUNCIL_FREE_PLAN_VERIFIED:'true',COUNCIL_OWNER_CREDENTIAL_SHA256:hash('fictif'),COUNCIL_LIVE_ROOMS:{}};
+ assert.equal((await worker.fetch(req(),env)).status,200);
+ for(const [request,e] of [[req(origin,{}),env],[req('https://jonaxi-test.damiendethoor.workers.dev'),env],[req(),{...env,JONAXI_TEST_MODE:'true'}],[req(),{...env,COUNCIL_FREE_PLAN_VERIFIED:'false'}]])
+  assert.equal((await worker.fetch(request,e)).status,404);
+});
+test('reopen draws each reply once without sending; return signals the same parent',async()=>{
+ const roles=['maitre','axi','oni'];
+ for(let run=0;run<2;run++){
+  const elements=new Map(),reads=[],back=[];
+  function element(tag){return {tag,value:'',children:[],dataset:{},style:{setProperty(){}},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},querySelector(){return this;},cloneNode(){return element('image');}};}
+  const agents=roles.map(()=>element('agent'));
+  const document={getElementById(id){if(!elements.has(id))elements.set(id,element(id));return elements.get(id);},createElement:element,querySelectorAll:()=>agents};
+  const real=new Function('document','fetch','window','parent','location', 'return ('+councilViewClient.toString()+')()');
+  real(document,async (url,opts)=>{
+   reads.push([url,opts.method??'GET']);
+   return Response.json({items:roles.map((role,i)=>({seq:i+1,role,body:'<fictif>',turn:'same'})),cursor:3,more:false});
+  },{addEventListener(){}},{postMessage:(v,site)=>back.push([v.type,site])},{origin});
+  await new Promise(setImmediate);
+  assert.deepEqual(reads,[['/api/council/live?after=0','GET']]);
+  assert.equal(elements.get('messages').children.length,3);
+  assert.equal(elements.get('messages').children[2].children[1].children[1].textContent,'<fictif>');
+  elements.get('back').onclick();
+  assert.deepEqual(back,[['jonaxi-council-close',origin]]);
+ }
+});
