@@ -1,7 +1,7 @@
 export const routePath='/api/actions/council/rex-event-test';
 const testOrigin='https://jonaxi-test.damiendethoor.workers.dev';
 const publish='https://council.internal/rex-event-test';
-const scope='synthetic-rex-event-20261216-v7';
+const scope='synthetic-rex-event-20261216-v8';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{
  'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'
 }});
