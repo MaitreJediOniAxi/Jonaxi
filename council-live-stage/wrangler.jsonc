@@ -1,0 +1,31 @@
+{
+  "name": "jonaxi-council-live-stage",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "COUNCIL_LIVE_ENABLED": "true",
+    "COUNCIL_FREE_PLAN_VERIFIED": "true",
+    "STAGE_PROBE_DIGEST": "8e87fccbf4ff81ca9eba6959540ddf2d1182301b08ad770d407371a807163938"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "COUNCIL_LIVE_ROOMS",
+        "class_name": "LiveCouncilService"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "stage-sqlite-v1",
+      "new_sqlite_classes": [
+        "LiveCouncilService"
+      ]
+    }
+  ]
+}
