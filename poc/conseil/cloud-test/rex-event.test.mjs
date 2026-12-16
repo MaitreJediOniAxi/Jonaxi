@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {CouncilLog} from '../council-transport.mjs';
+import {gemmaEngine} from './workers-ai-pilot.mjs';
+import {receiveRexEvent,triggerURL} from './rex-event.mjs';
+function state(){
+ const db=new DatabaseSync(':memory:');
+ return {storage:{sql:{exec(q,...args){if(q.startsWith('CREATE')){db.exec(q);return {toArray:()=>[]};}const stmt=db.prepare(q);return {toArray:()=>stmt.columns().length?stmt.all(...args):(stmt.run(...args),[])};}},transactionSync(fn){db.exec('BEGIN');try{const out=fn();db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}}};
+}
+const trigger = () => new Request(triggerURL,{method:'POST'});
+test('publication persists before inference, invokes both distinct roles with allowlisted REX, then replays without calls',async()=>{
+ const s=state(), roles=[];
+ const log=new CouncilLog(s);
+ const engine=gemmaEngine({async run(_model,input){
+  const before=(await log.history(0).json()).events;
+  const first=roles.length===0; roles.push(first?'axi':'oni');
+  assert.equal(before[0].actor,'master');assert.equal(before.length,first?1:2);
+  assert.match(input.messages[0].content,first?/Tu es axi/:/Tu es oni/);
+  assert.match(input.messages[0].content,/même fiche Actions/);
+  assert.match(input.messages[0].content,/essai local ne valide pas/);
+  if(!first)assert.match(input.messages[1].content,/Même fiche/);
+  return {response:first?'Même fiche. Le local ne valide pas iPhone.':'Deux règles retrouvées.'};
+ }});
+ const env={state:s,engine,authorizedFixture:true};
+ const first=await (await receiveRexEvent(trigger(),env)).json();
+ assert.equal(first.state,'recorded');assert.equal(first.trigger,'event');assert.equal(first.replayed,false);
+ assert.deepEqual(first.sequence.map(x=>x.actor),['master','axi','oni']);
+ const second=await (await receiveRexEvent(trigger(),{...env,engine:{generate(){assert.fail('replayed');}}})).json();
+ assert.equal(second.replayed,true);assert.deepEqual(second.sequence,first.sequence);
+ assert.deepEqual(roles,['axi','oni']);
+ assert.deepEqual((await log.history(first.sequence[1].seq).json()).events.map(x=>x.actor),['oni']);
+});
+test('parallel delivery shares the two-call budget and does not create duplicates',async()=>{
+ const s=state();let n=0,release,called;const wait=new Promise(r=>release=r),entered=new Promise(r=>called=r);
+ const engine={async generate(){if(++n===1){called();await wait;}return {answer:'fictif',ms:1,input:1,output:1};}};
+ const env={state:s,engine,authorizedFixture:true};
+ const first=receiveRexEvent(trigger(),env);await entered;
+ const replay=await(await receiveRexEvent(trigger(),env)).json();
+ assert.equal(replay.state,'pending');assert.equal(replay.attempts,1);
+ release();assert.equal((await(await first).json()).state,'recorded');assert.equal(n,2);
+});
+test('failed inference is stored once and stops the chain, including after replay',async()=>{
+ const s=state();let n=0;const env={state:s,authorizedFixture:true,engine:gemmaEngine({async run(){n++;throw Error('quota');}})};
+ for(let i=0;i<2;i++){const result=await(await receiveRexEvent(trigger(),env)).json();assert.equal(result.state,'stopped');assert.equal(result.sequence.length,1);}
+ assert.equal(n,1);
+});
+test('unauthorized fixture, foreign room content, arbitrary input and read requests never call the provider',async()=>{
+ const s=state(),engine={generate(){assert.fail('provider called');}};
+ const env={state:s,engine,authorizedFixture:true};
+ for(const [req,e] of [[trigger(),{...env,authorizedFixture:false}],[new Request(triggerURL),env],[new Request(triggerURL,{method:'POST',body:'private text'}),env],[new Request(triggerURL+'?anything=else',{method:'POST'}),env]]){
+  assert.equal((await receiveRexEvent(req,e)).status,404);
+ }
+ new CouncilLog(s).append('master','other','unrelated fixture');
+ assert.equal((await receiveRexEvent(trigger(),env)).status,409);
+});
+import publicWorker,{CouncilLedger as RexLedger} from './rex-ledger.mjs';
+test('the bound ledger accepts only the opted-in, dedicated TEST object; public fetch cannot trigger it',async()=>{
+ const s={...state(),id:'synthetic-rex-event-20261216-v1'};
+ let n=0;
+ const e={AXI_P0_SYNTHETIC_TEST:'yes',P0_REX_EVENT_TEST:'isolated-one-shot-v1',
+   P0_TEST_LEDGER:{idFromName(x){return x;}},AI:{async run(){n++;return {response:'Réponse fictive.'};}}};
+ assert.notEqual((await publicWorker.fetch(trigger(),e)).status,200);
+ assert.equal((await new RexLedger(s,{...e,P0_REX_EVENT_TEST:'off'}).fetch(trigger())).status,404);
+ assert.equal((await new RexLedger({...s,id:'foreign'},e).fetch(trigger())).status,404);
+ assert.equal(n,0);
+ const accepted=await (await new RexLedger(s,e).fetch(trigger())).json();
+ assert.equal(accepted.state,'recorded');assert.equal(n,2);
+});
