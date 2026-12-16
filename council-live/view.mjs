@@ -1,6 +1,8 @@
 import {shell} from './shell.mjs';
 export const liveViewPath='/conseil/direct';
-export function councilViewClient(){
+// Keep browser code opaque to Wrangler: bundling a function and serializing its
+// source can inject references to helpers that only exist in the Worker.
+export const councilViewScript=String.raw`(function(){
  const $=id=>document.getElementById(id);
  const log=$('messages'),status=$('status'),draft=$('draft'),send=$('send');
  const roles={maitre:0,axi:1,oni:2};
@@ -73,10 +75,10 @@ export function councilViewClient(){
   finally{busy=false;send.disabled=!ready||closed;draft.readOnly=!!pending;}
  };
  void startup();
-}
+})();`;
 export function liveView(){
  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
- const body=shell.replace('<!--COUNCIL_SCRIPT-->',()=>'<script nonce="'+nonce+'">('+councilViewClient.toString()+')()</script>');
+ const body=shell.replace('<!--COUNCIL_SCRIPT-->',()=>'<script nonce="'+nonce+'">'+councilViewScript+'</script>');
  return new Response(body,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
   'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"}});
 }

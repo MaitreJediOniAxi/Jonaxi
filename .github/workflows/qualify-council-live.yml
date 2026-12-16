@@ -19,6 +19,11 @@ jobs:
           node-version: 24
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: node --test council-live/{journal,owner,service,view,workers-ai}.test.mjs
+      - name: Execute the shipped Council script after the Wrangler bundle
+        run: |
+          npx --yes wrangler@4.175.0 deploy --dry-run --outdir /tmp/jonaxi-council-bundle
+          cp /tmp/jonaxi-council-bundle/worker.js /tmp/jonaxi-council-bundle/worker.mjs
+          JONAXI_WORKER_BUNDLE=/tmp/jonaxi-council-bundle/worker.mjs node --test council-live/view.test.mjs
       - name: Confirm that enabling the release never opens public access
         run: |
           node --input-type=module <<'JS'

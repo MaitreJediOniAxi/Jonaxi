@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {liveView,councilViewClient} from './view.mjs';
-import worker from '../worker.js';
+import {liveView} from './view.mjs';
+const {default:worker}=await import(process.env.JONAXI_WORKER_BUNDLE||'../worker.js');
 import {createHash} from 'node:crypto';
 const origin='https://jonaxi-api.damiendethoor.workers.dev';
 const key='a'.repeat(64),hash=x=>createHash('sha256').update(x).digest('hex');
@@ -30,7 +30,14 @@ test('reopen draws each reply once without sending; return signals the same pare
   function element(tag){return {tag,value:'',children:[],dataset:{},style:{setProperty(){}},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},querySelector(){return this;},cloneNode(){return element('image');}};}
   const agents=roles.map(()=>element('agent'));
   const document={getElementById(id){if(!elements.has(id))elements.set(id,element(id));return elements.get(id);},createElement:element,querySelectorAll:()=>agents};
-  const real=new Function('document','fetch','window','parent','location', 'return ('+councilViewClient.toString()+')()');
+  const fakeUrl=origin+'/conseil/direct';
+  const env={AUTH_DB:{prepare(){return {bind(){return {first:async()=>({ok:true})};}};}},
+   COUNCIL_LIVE_ENABLED:'true',COUNCIL_FREE_PLAN_VERIFIED:'true',COUNCIL_OWNER_CREDENTIAL_SHA256:hash('fictif'),COUNCIL_LIVE_ROOMS:{}};
+  const page=await worker.fetch(new Request(fakeUrl,{headers:{Cookie:'__Host-jonaxi='+key}}),env);
+  assert.equal(page.status,200);
+  const source=(await page.text()).match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(source);
+  const real=new Function('document','fetch','window','parent','location',source);
   real(document,async (url,opts)=>{
    reads.push([url,opts.method??'GET']);
    return Response.json({items:roles.map((role,i)=>({seq:i+1,role,body:'<fictif>',turn:'same'})),cursor:3,more:false});
