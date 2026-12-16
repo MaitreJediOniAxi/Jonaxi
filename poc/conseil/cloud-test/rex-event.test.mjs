@@ -57,14 +57,14 @@ test('unauthorized fixture, foreign room content, arbitrary input and read reque
 import publicWorker,{CouncilLedger as RexLedger} from './rex-ledger.mjs';
 import {roleObject,roleBase} from './rex-role.mjs';
 test('the fixed private fixture dispatches to two distinct service objects; no public trigger or extra inference',async()=>{
- const room={...state(),id:'synthetic-rex-event-20261216-v7'};
+ const room={...state(),id:'synthetic-rex-event-20261216-v8'};
  const states=new Map(), delivered=[], calls=[], inputById=new Map();
  const ns={idFromName(x){return x;},get(id){return {async fetch(req){
   inputById.set(id,await req.clone().text());delivered.push(id); const s=states.get(id)??{...state(),id}; states.set(id,s);
   return new RexLedger(s,e).fetch(req);
  }};}};
  const e={AXI_P0_SYNTHETIC_TEST:'yes',P0_REX_EVENT_TEST:'isolated-one-shot-v1',
-   P0_TEST_LEDGER:ns,AI:{async run(_model,data){assert.equal(_model,'@cf/google/gemma-4-26b-a4b-it');assert.equal(data.max_completion_tokens,56);assert.equal(data.temperature,0.2);assert.deepEqual(data.chat_template_kwargs,{enable_thinking:false});calls.push(data.messages);return {response:'1) La fiche Actions reste identique après retour ou rechargement, dans le même onglet.\n2) Un test local ne remplace pas la recette iPhone.'};}}};
+   P0_TEST_LEDGER:ns,AI:{async run(_model,data){assert.equal(_model,'@cf/google/gemma-4-26b-a4b-it');assert.equal(data.max_completion_tokens,88);assert.equal(data.temperature,0.2);assert.deepEqual(data.chat_template_kwargs,{enable_thinking:false});calls.push(data.messages);return {response:'1) Après retour ou actualisation, rouvre cette fiche Actions dans le même onglet.\n2) Un test local ne remplace pas la recette iPhone.'};}}};
  const make=(role,body='fictif')=>new Request(roleBase+role,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});
  const axId=roleObject(ns,'axi'),onId=roleObject(ns,'oni');
  assert.notEqual(axId,onId);
@@ -79,12 +79,13 @@ test('the fixed private fixture dispatches to two distinct service objects; no p
  assert.deepEqual(delivered,[axId,onId]);
  assert.equal(states.size,2);
  assert.match(calls[0][0].content,/Tu es axi/);assert.match(calls[0][0].content,/retour, actualisation/);assert.match(calls[1][0].content,/Tu es oni/);
- assert.match(calls[1][1].content,/deux règles REX/);assert.match(calls[1][1].content,/Un test local ne remplace/);
+ assert.match(calls[0][1].content,/quel onglet utiliser/);
+ assert.match(calls[1][1].content,/deux règles REX/);assert.match(calls[1][1].content,/rouvre cette fiche Actions/);
  assert.deepEqual((await (await new RexLedger(room,e).fetch(trigger())).json()).sequence,accepted.sequence);
  assert.deepEqual(delivered,[axId,onId]);
  assert.equal((await new RexLedger(states.get(axId),e).fetch(make('axi'))).status,409);
  const replay=await (await new RexLedger(states.get(axId),e).fetch(make('axi',inputById.get(axId)))).json();
- assert.equal(replay.role,'axi');assert.equal(replay.service,axId);
+ assert.equal(replay.role,'axi');assert.equal(replay.service,axId);assert.equal(replay.review,'pending-human');assert.equal(replay.lexicalHint,'rex-same-card');
  assert.equal(calls.length,2);
 });
 test('a closed POST stream from the Worker binding is equivalent to no body',async()=>{
@@ -108,17 +109,17 @@ test('provider empty output stops once and records only a safe diagnostic',async
  assert.deepEqual(await replay.json(),{state:'stopped',reason:'empty-output'});assert.equal(n,1);
 });
 
-test('short response omitting return and tab is not accepted as complete REX',async()=>{
+test('a response missing return is collected as evidence, never as semantic approval',async()=>{
  const ns={idFromName:s=>s};const s={...state(),id:roleObject(ns,'oni')};let n=0;
  const env={AI:{async run(){n++;return {response:"1) Même fiche Actions après actualisation.\n2) Un essai local ne valide pas la recette iPhone."};}},P0_TEST_LEDGER:ns,
   AXI_P0_SYNTHETIC_TEST:'yes',P0_REX_EVENT_TEST:'isolated-one-shot-v1'};
  const make=()=>new Request(roleBase+'oni',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:'Fictif'});
- const once=await new RexLedger(s,env).fetch(make());assert.equal(once.status,503);
- assert.deepEqual(await once.json(),{state:'stopped',reason:'rex-back'});
- const twice=await new RexLedger(s,env).fetch(make());assert.equal(twice.status,409);assert.equal(n,1);
+ const once=await new RexLedger(s,env).fetch(make());assert.equal(once.status,200);
+ const result=await once.json();assert.equal(result.lexicalHint,'rex-back');assert.equal(result.review,'pending-human');
+ const twice=await new RexLedger(s,env).fetch(make());assert.deepEqual(await twice.json(),result);assert.equal(n,1);
 });
 
-test('ordered lines reject a missing tab and a positive iPhone claim; retain no raw failure output',async()=>{
+test('lexical warnings and incomplete synthetic outputs are evidence only, not validation',async()=>{
  const ns={idFromName:s=>s};
  const make=()=>new Request(roleBase+'axi',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:'Fictif'});
  const cases=[
@@ -132,9 +133,9 @@ test('ordered lines reject a missing tab and a positive iPhone claim; retain no 
   const env={AI:{async run(){return {response};}},P0_TEST_LEDGER:ns,
    AXI_P0_SYNTHETIC_TEST:'yes',P0_REX_EVENT_TEST:'isolated-one-shot-v1'};
   const r=await new RexLedger(s,env).fetch(make());
-  assert.equal(r.status,503);assert.deepEqual(await r.json(),{state:'stopped',reason});
-  const [proof]=s.storage.sql.exec('SELECT diagnostic_ms,result FROM rex_role_one_shot').toArray();
-  assert.ok(Number.isSafeInteger(proof.diagnostic_ms)&&proof.diagnostic_ms>=0);
-  assert.equal(proof.result,null);
+  assert.equal(r.status,200);const out=await r.json();
+  assert.equal(out.review,'pending-human');assert.equal(out.lexicalHint,reason);assert.equal(out.answer,response);
+  const [proof]=s.storage.sql.exec('SELECT result FROM rex_role_one_shot').toArray();
+  assert.equal(JSON.parse(proof.result).review,'pending-human');
  }
 });

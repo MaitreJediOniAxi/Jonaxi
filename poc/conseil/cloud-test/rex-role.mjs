@@ -30,7 +30,7 @@ function normalizedError(e){
 async function generate(ai,role,input){
  const start=Date.now();
  const action=role==='axi'?'Reformule le REX complet.':'Contrôle la réponse d’Axi ; énonce les deux règles vérifiées.';
- const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+'. '+action+' Deux seules lignes françaises numérotées 1) et 2), 20 mots au total maximum. '+rex},{role:'user',content:'Contrôle REX fictif : '+input}],max_completion_tokens:56,temperature:0.2,chat_template_kwargs:{enable_thinking:false}});
+ const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+'. '+action+' Deux seules lignes françaises numérotées 1) et 2), 36 mots au total maximum. '+rex},{role:'user',content:'Contrôle REX fictif : '+input}],max_completion_tokens:88,temperature:0.2,chat_template_kwargs:{enable_thinking:false}});
  const ms=Date.now()-start;
  const finish=x?.choices?.[0]?.finish_reason??x?.finish_reason;
  if(finish==='length')throw inferenceFailure('completion-length',ms);
@@ -39,11 +39,12 @@ async function generate(ai,role,input){
  if(!answer)throw inferenceFailure('empty-output',ms);
  if(size(answer)>1400)throw inferenceFailure('oversize-output',ms);
  const missing=missingRule(answer);
- if(missing)throw inferenceFailure(missing,ms);
+ // This one-shot private synthetic transcript is evidence, not semantic approval.
+ // A lexical hint must not prevent the second service from reviewing the first response.
  const i=x?.usage?.prompt_tokens??x?.usage?.input_tokens, o=x?.usage?.completion_tokens??x?.usage?.output_tokens;
- return {answer,ms,input:Number.isSafeInteger(i)?i:null,output:Number.isSafeInteger(o)?o:null};
+ return {answer,ms,review:'pending-human',lexicalHint:missing,input:Number.isSafeInteger(i)?i:null,output:Number.isSafeInteger(o)?o:null};
 }
-const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v7',oni:'synthetic-rex-oni-service-v7'});
+const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v8',oni:'synthetic-rex-oni-service-v8'});
 export const roleBase='https://council.internal/rex-agent/';
 const roleURL=role=>roleBase+role;
 const maxBytes=4096;

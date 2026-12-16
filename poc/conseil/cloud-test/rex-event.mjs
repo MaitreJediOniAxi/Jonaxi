@@ -1,7 +1,7 @@
 import {Pilot} from './workers-ai-pilot.mjs';
 
 export const triggerURL = 'https://council.internal/rex-event-test';
-const seed = 'Cas fictif : comment reprendre une recette iPhone après actualisation, et que prouve un essai local ?';
+const seed = 'Cas fictif : après être revenu dans JONAXI ou avoir actualisé, quelle fiche Actions et quel onglet utiliser ? Un essai local valide-t-il la recette iPhone ?';
 const seedID = 'rex-event-fixture-20261216';
 const expected = [['master',seedID],['axi','workers-ai-pilot-axi'],['oni','workers-ai-pilot-oni']];
 const json = (v, s=200) => Response.json(v,{status:s,headers:{'Cache-Control':'no-store'}});
