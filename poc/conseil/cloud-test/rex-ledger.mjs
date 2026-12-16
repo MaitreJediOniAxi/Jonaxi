@@ -2,7 +2,7 @@ import current,{CouncilLedger as ExistingCouncilLedger} from './workers-ai-pilot
 export {PrivateAttachmentProbe,PrivatePreviewStore} from './workers-ai-pilot.mjs';
 import {receiveRexEvent,triggerURL} from './rex-event.mjs';
 import {receiveRexRole,rexRoleEngine,roleBase} from './rex-role.mjs';
-const dedicatedFixture='synthetic-rex-event-20261216-v1';
+const dedicatedFixture='synthetic-rex-event-20261216-v2';
 
 // The public worker is unchanged; only a caller holding the internal TEST binding can reach this.
 export default current;
