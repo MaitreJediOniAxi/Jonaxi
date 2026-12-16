@@ -9,22 +9,25 @@ test('real local workerd: verified owner, SQLite object, one sequential pair and
   type:'ESModule',path,contents:await readFile(new URL(path,import.meta.url),'utf8')
  })));
  const main=`import {LiveCouncilService,productionGateway} from './service.mjs';
- import {enabled,verifiedOwner} from './owner.mjs';
+ import {enabled,verifiedOwner,registerVerifiedOwner} from './owner.mjs';
  export class FakeDeployedCouncil extends LiveCouncilService {
   constructor(state,env){super(state,{...env,COUNCIL_ENGINE:{async generate({role,prior}){
    if(role==='oni'&&prior!=='Avis Axi fictif')throw Error('wrong preceding result');
    return role==='axi'?'Avis Axi fictif':'Avis Oni fictif';
   }}});}
  }
- export default {fetch(request,env,ctx){
+ export default {async fetch(request,env,ctx){
   const token=(request.headers.get('Cookie')??'').match(/^__Host-jonaxi=([a-f0-9]{64})$/)?.[1];
+  const url=new URL(request.url);
+  // Local fixture only, proves invalid credential cannot gain the Council sidecar.
+  if(url.pathname==='/fixture-signed-passkey'&&request.method==='POST')return Response.json(await registerVerifiedOwner(env,await request.text(),token));
   return productionGateway({enabled:enabled(env),rooms:env.COUNCIL_LIVE_ROOMS,ownerSession:()=>verifiedOwner(env,token),waitUntil:promise=>ctx.waitUntil(promise)})(request);
  }};`;
  const mf=new Miniflare({modules:[{type:'ESModule',path:'main.mjs',contents:main},...modules],
   compatibilityDate:'2026-08-06',
   durableObjects:{COUNCIL_LIVE_ROOMS:{className:'FakeDeployedCouncil',useSQLite:true}},
   d1Databases:{AUTH_DB:'jonaxi-local-council-auth'},
-  bindings:{COUNCIL_LIVE_ENABLED:'true',COUNCIL_FREE_PLAN_VERIFIED:'true',COUNCIL_OWNER_CREDENTIAL_SHA256:'a'.repeat(64)}});
+  bindings:{COUNCIL_LIVE_ENABLED:'true',COUNCIL_FREE_PLAN_VERIFIED:'true',COUNCIL_OWNER_DB_PINNED:'true'}});
  const base=origin+'/api/council/live',cookie='__Host-jonaxi='+token;
  const read=(cursor=0,cookieValue=cookie)=>mf.dispatchFetch(base+'?after='+cursor,{headers:{Cookie:cookieValue}});
  const send=()=>mf.dispatchFetch(base,{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({id,text:'Fictif local'})});
@@ -37,7 +40,21 @@ test('real local workerd: verified owner, SQLite object, one sequential pair and
   const expiry=Math.floor(Date.now()/1000)+600;
   await db.prepare('INSERT INTO auth_sessions VALUES (?,?)').bind(hash,expiry).run();
   assert.equal((await read()).status,404);
-  await db.prepare('INSERT INTO council_live_owner_sessions VALUES (?,?)').bind(hash,expiry).run();
+  await db.prepare('CREATE TABLE passkeys(id TEXT PRIMARY KEY)').run();
+  const pin=await readFile(new URL('owner-pin.sql',import.meta.url),'utf8');
+  const ops=pin.split(';').map(x=>x.replace(/^--.*$/gm,'').trim()).filter(Boolean);
+  await db.prepare(ops[0]).run();
+  for(const id of ['other-fixture','owner-fixture'])await db.prepare('INSERT INTO passkeys VALUES (?)').bind(id).run();
+  await db.prepare(ops[1]).run();
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM council_live_owner_credential').first()).n,0);
+  await db.prepare('DELETE FROM passkeys WHERE id=?').bind('other-fixture').run();
+  await db.prepare(ops[1]).run();
+  await db.prepare('INSERT INTO passkeys VALUES (?)').bind('other-fixture').run();
+  await db.prepare(ops[1]).run();
+  const qualify=async id=>await (await mf.dispatchFetch(origin+'/fixture-signed-passkey',{method:'POST',headers:{Cookie:cookie},body:id})).json();
+  assert.equal(await qualify('other-fixture'),false);
+  assert.equal((await read()).status,404);
+  assert.equal(await qualify('owner-fixture'),true);
   assert.equal((await read(0,'wrong')).status,404);
   assert.deepEqual(await(await read()).json(),{items:[],cursor:0,more:false});
   assert.equal((await send()).status,202);
@@ -46,7 +63,7 @@ test('real local workerd: verified owner, SQLite object, one sequential pair and
   assert.equal((await send()).status,200);
   assert.deepEqual(await(await read()).json(),page);
   assert.deepEqual((await(await read(2)).json()).items.map(x=>x.role),['oni']);
-  await db.prepare('DELETE FROM auth_sessions WHERE token_hash=?').bind(hash).run();
+  await db.prepare('DELETE FROM passkeys WHERE id=?').bind('owner-fixture').run();
   assert.equal((await read()).status,404);
  }finally{await mf.dispose();}
 });
