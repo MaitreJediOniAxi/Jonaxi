@@ -67,3 +67,13 @@ test('the bound ledger accepts only the opted-in, dedicated TEST object; public 
  const accepted=await (await new RexLedger(s,e).fetch(trigger())).json();
  assert.equal(accepted.state,'recorded');assert.equal(n,2);
 });
+
+test('a closed POST stream from the Worker binding is equivalent to no body',async()=>{
+ const s=state();let n=0;
+ const env={state:s,authorizedFixture:true,engine:{async generate(){n++;return {answer:'Fictif',ms:1,input:1,output:1};}}};
+ const stream=()=>new Request(triggerURL,{method:'POST',duplex:'half',body:new ReadableStream({start(c){c.close();}})});
+ const first=await (await receiveRexEvent(stream(),env)).json();
+ assert.equal(first.state,'recorded');
+ const replay=await (await receiveRexEvent(stream(),env)).json();
+ assert.equal(replay.replayed,true);assert.deepEqual(replay.sequence,first.sequence);assert.equal(n,2);
+});
