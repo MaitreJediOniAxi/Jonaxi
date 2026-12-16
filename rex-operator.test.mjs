@@ -37,3 +37,17 @@ test('other paths, host, body, cross-site, or cursor do not pass the synthetic e
   assert.equal((await x.go(r)).status,404);
  }assert.equal(x.call.length,0);
 });
+
+test('operator preflight independently validates the credential and the fixed registry read without publishing',async()=>{
+ const x=await sandbox();
+ const probe=(key=token,method='GET',opt={})=>create(origin+routePath+'?after=0',method,
+  {Authorization:'Bearer '+key,'X-Jonaxi-REX-Control':'preflight',...opt});
+ for(const r of [probe('f'.repeat(64)),probe(token,'POST'),probe(token,'GET',{'Sec-Fetch-Site':'cross-site'})]){
+  assert.equal((await x.go(r)).status,404);
+ }assert.equal(x.call.length,0);
+ const response=await x.go(probe());
+ assert.deepEqual(await response.json(),{fixture:true,operator:'verified',binding:'empty'});
+ assert.equal(x.call.length,1);assert.equal(x.call[0].method,'GET');assert.equal(x.wait.length,0);
+ x.env.P0_COUNCIL_IPHONE_LEDGER.get=()=>({fetch(){throw Error('opaque transport');}});
+ const down=await x.go(probe());assert.deepEqual(await down.json(),{fixture:true,operator:'verified',binding:'unavailable'});
+});
