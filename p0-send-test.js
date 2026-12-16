@@ -1,7 +1,9 @@
 import {validSession} from './passkey-storage.js';
-import {clock,sha256} from './p0-inline-grants.js';
+import {clock,sha256,freshIphoneAction} from './p0-inline-grants.js';
 
 export const testSendPath='/api/actions/council/new-message-test';
+export const freshIphonePath='/api/actions/council/iphone-send-test';
+export const freshIphoneRoom='p0-council-iphone-first-send-20261216';
 export const testSendAction='ACT-RECETTE-NOUVEL-ENVOI-CONSEIL-TEST-20261216';
 export const testSendRoom='p0-jonaxi-one-new-message-synthetic-20261216';
 const origin='https://jonaxi-test.damiendethoor.workers.dev';
@@ -10,7 +12,7 @@ const responseId='p0-jonaxi-reply-001';
 const fixedText='JONAXI TEST : réponds « PONG JONAXI » pour confirmer la réception de ce message fictif.';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 const hidden=()=>new Response(null,{status:404,headers:{'Cache-Control':'private, no-store'}});
-async function hasNewGrant(env,token){
+async function hasNewGrant(env,token,action){
  if(!await validSession(env.AUTH_DB,token))return false;
  const now=clock(), digest=await sha256(token);
  const row=await env.P0_COUNCIL_GRANTS.prepare(`SELECT 1 AS allowed
@@ -18,7 +20,7 @@ async function hasNewGrant(env,token){
     ON e.credential_digest=g.credential_digest AND e.action_id=g.action_id AND e.member_id=g.member_id
   WHERE g.session_digest=? AND g.action_id=? AND g.member_id='maitre-jedi'
     AND g.revoked=0 AND e.revoked=0 AND g.expires_at>? AND e.expires_at>?`)
-  .bind(digest,testSendAction,now,now).first();
+  .bind(digest,action,now,now).first();
  return row?.allowed===1;
 }
 // Optional synthetic network-qualification actor; never creates a login session.
@@ -57,14 +59,16 @@ async function onlyFixedRequest(request){
 }
 export async function newCouncilSendTest(request,env,token){
  const url=new URL(request.url);
- if(url.origin!==origin||url.pathname!==testSendPath||env.JONAXI_TEST_MODE!=='true'||
-    env.P0_COUNCIL_NEW_SEND_TEST!=='true'||!env.P0_COUNCIL_GRANTS||!env.P0_COUNCIL_IPHONE_LEDGER||typeof env.AI?.run!=='function'||
+ const iphone=url.pathname===freshIphonePath;
+ if(url.origin!==origin||(!iphone&&url.pathname!==testSendPath)||env.JONAXI_TEST_MODE!=='true'||
+    (iphone?env.P0_COUNCIL_FRESH_IPHONE!=='true':env.P0_COUNCIL_NEW_SEND_TEST!=='true')||!env.P0_COUNCIL_GRANTS||!env.P0_COUNCIL_IPHONE_LEDGER||typeof env.AI?.run!=='function'||
     !['GET','POST'].includes(request.method)||request.headers.get('Sec-Fetch-Site')==='cross-site')return hidden();
  try{
   const actor=request.headers.has('X-Jonaxi-Test-Operator')?'synthetic-operator':'app-session';
-  const verify=()=>actor==='synthetic-operator'?hasSyntheticOperator(request,env):hasNewGrant(env,token);
+  if(iphone&&actor!=='app-session')return hidden();
+  const verify=()=>actor==='synthetic-operator'?hasSyntheticOperator(request,env):hasNewGrant(env,token,iphone?freshIphoneAction:testSendAction);
   if(!await verify())return hidden();
-  const ledger=env.P0_COUNCIL_IPHONE_LEDGER.get(env.P0_COUNCIL_IPHONE_LEDGER.idFromName(testSendRoom));
+  const ledger=env.P0_COUNCIL_IPHONE_LEDGER.get(env.P0_COUNCIL_IPHONE_LEDGER.idFromName(iphone?freshIphoneRoom:testSendRoom));
   if(request.method==='GET'){
    const raw=url.searchParams.get('after');
    if(!/^[012]$/.test(raw??'')||url.search!=='?after='+raw)return hidden();

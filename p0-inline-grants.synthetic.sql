@@ -1,0 +1,2 @@
+CREATE TABLE council_test_enrollments (credential_digest TEXT NOT NULL,action_id TEXT NOT NULL,member_id TEXT NOT NULL,expires_at INTEGER NOT NULL,revoked INTEGER NOT NULL CHECK(revoked IN (0,1)), PRIMARY KEY(credential_digest,action_id));
+CREATE TABLE council_test_grants (session_digest TEXT NOT NULL,action_id TEXT NOT NULL,credential_digest TEXT NOT NULL,member_id TEXT NOT NULL,expires_at INTEGER NOT NULL,revoked INTEGER NOT NULL CHECK(revoked IN (0,1)),PRIMARY KEY(session_digest,action_id));
