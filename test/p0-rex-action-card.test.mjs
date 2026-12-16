@@ -23,7 +23,7 @@ test('exact embedded panel sends once, reads twice after click, shows both repli
  await Promise.all([c.children[3].onclick(),c.children[3].onclick()]);
  assert.deepEqual(x.methods,['GET','POST','GET','GET']);
  assert.deepEqual(Array.from(c.children[2].children,e=>e.textContent),['Message fictif : <fictif>','Axi TEST : <fictif> (1.00 s après publication)','Oni TEST : <fictif> (2.00 s après publication)']);
- assert.match(c.children[5].textContent,/2,5 s.*Affichage depuis le clic/);
+ assert.match(c.children[5].textContent,/15 s.*Affichage depuis le clic/);
 });
 test('non-TEST, wrong Action, or missing session cannot show a send button enabled',async()=>{
  const x=setup([]);
@@ -33,4 +33,14 @@ test('non-TEST, wrong Action, or missing session cannot show a send button enabl
  const c=x.render(parts,'jonaxi-test.damiendethoor.workers.dev',true);
  await new Promise(setImmediate);
  assert.equal(c.children[3].disabled,true);assert.match(c.children[5].textContent,/Ne renvoie pas/);
+});
+
+test('reads the recorded fixture without POST and applies the 15 second server threshold',async()=>{
+ for(const [ms,expected] of [[8030,/dans la limite de 15 s/],[15000,/dans la limite de 15 s/],[15001,/au-delà de 15 s/]]){
+  const recorded={fixture:true,status:'recorded',items:rows.map((r,i)=>i===2?{...r,afterPublicationMs:ms}:r)};
+  const x=setup([recorded,recorded]); const c=x.render(parts,'jonaxi-test.damiendethoor.workers.dev',true);
+  await new Promise(setImmediate); await c.children[4].onclick(); await c.children[3].onclick();
+  assert.deepEqual(x.methods,['GET','GET']); assert.equal(c.children[2].children.length,3);
+  assert.equal(c.children[3].disabled,true); assert.match(c.children[5].textContent,expected);
+ }
 });
