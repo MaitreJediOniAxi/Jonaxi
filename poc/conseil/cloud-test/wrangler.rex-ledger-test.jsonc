@@ -47,10 +47,5 @@
   "ai": {
     "binding": "AI"
   },
-  "triggers": {
-    "crons": [
-      "*/2 * * * *"
-    ]
-  },
   "keep_vars": true
 }
