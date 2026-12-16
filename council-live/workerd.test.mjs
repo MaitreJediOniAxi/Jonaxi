@@ -16,9 +16,9 @@ test('real local workerd: verified owner, SQLite object, one sequential pair and
    return role==='axi'?'Avis Axi fictif':'Avis Oni fictif';
   }}});}
  }
- export default {fetch(request,env){
+ export default {fetch(request,env,ctx){
   const token=(request.headers.get('Cookie')??'').match(/^__Host-jonaxi=([a-f0-9]{64})$/)?.[1];
-  return productionGateway({enabled:enabled(env),rooms:env.COUNCIL_LIVE_ROOMS,ownerSession:()=>verifiedOwner(env,token)})(request);
+  return productionGateway({enabled:enabled(env),rooms:env.COUNCIL_LIVE_ROOMS,ownerSession:()=>verifiedOwner(env,token),waitUntil:promise=>ctx.waitUntil(promise)})(request);
  }};`;
  const mf=new Miniflare({modules:[{type:'ESModule',path:'main.mjs',contents:main},...modules],
   compatibilityDate:'2026-08-06',

@@ -9,6 +9,7 @@ export class LiveCouncilJournal {
   this.sql=storage.sql;
   this.sql.exec("CREATE TABLE IF NOT EXISTS council_live_messages(seq INTEGER PRIMARY KEY AUTOINCREMENT, turn TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('maitre','axi','oni')), body TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(turn,role))");
   this.sql.exec("CREATE TABLE IF NOT EXISTS council_live_turns(id TEXT PRIMARY KEY, day TEXT NOT NULL, phase TEXT NOT NULL CHECK(phase IN ('pending','done','stopped')), created INTEGER NOT NULL)");
+  this.sql.exec("CREATE TABLE IF NOT EXISTS council_live_claims(turn TEXT PRIMARY KEY NOT NULL)");
  }
  select(q,...args){return this.sql.exec(q,...args).toArray();}
  reserve(id,body,now){
@@ -22,6 +23,15 @@ export class LiveCouncilJournal {
    this.select("INSERT INTO council_live_turns VALUES (?,?,'pending',?)",id,day,now);
    this.select("INSERT INTO council_live_messages(turn,role,body,created) VALUES (?,'maitre',?,?)",id,body,now);
    return {state:'reserved'};
+  });
+ }
+ claim(id,now){
+  return this.storage.transactionSync(()=>{
+   const [r]=this.select("SELECT t.created,m.body FROM council_live_turns t JOIN council_live_messages m ON m.turn=t.id AND m.role='maitre' WHERE t.id=? AND t.phase='pending' AND NOT EXISTS (SELECT 1 FROM council_live_claims c WHERE c.turn=t.id)",id);
+   if(!r)return null;
+   if(now-r.created>=15000){this.stop(id);return null;}
+   this.select("INSERT INTO council_live_claims VALUES (?)",id);
+   return r;
   });
  }
  appendReply(id,role,body,now){

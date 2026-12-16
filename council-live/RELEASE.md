@@ -15,3 +15,6 @@ Local candidate only. Do not copy TEST routes, bindings, sample records, tempora
 - Deployment: verify the exact version is actually served and test read-only parity. If a check fails, disable the isolated live feature first; then restore the pinned official version, leaving all registers intact.
 
 The checked-in `wrangler-additions.json` is a narrow patch, not a deployable configuration. Merge the names into the latest pinned configuration without replacing existing bindings or settings. The migration is additive. Keep the two flags off during the first release stage.
+
+## Request lifetime
+The outer Worker holds the internal invocation in its execution context after accepting the request; SQLite claims each turn once before the AI can run. Replay of a claimed turn never invokes AI again. Do not copy the disposable network recipe or its credential into the official Worker. After network qualification, require the same-origin independent owner login and a private read-only check before activation.
