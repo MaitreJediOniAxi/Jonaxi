@@ -1,0 +1,28 @@
+import {makeRexActionRoute,routePath} from './rex-action-gateway.mjs';
+export const rexAction='ACT-RECETTE-REX-CONSEIL-TEST-20261216';
+export {routePath};
+const testOrigin='https://jonaxi-test.damiendethoor.workers.dev';
+const hidden=()=>new Response(null,{status:404,headers:{'Cache-Control':'private, no-store'}});
+const sha=async token=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,'0')).join('');
+
+export async function rexAppRoute(request,env,ctx,validSession){
+ const url=new URL(request.url);
+ if(url.origin!==testOrigin||env.JONAXI_TEST_MODE!=='true'||env.P0_COUNCIL_REX_APP!=='true'||
+   !env.AUTH_DB||!env.P0_COUNCIL_GRANTS||!env.P0_COUNCIL_IPHONE_LEDGER||typeof ctx?.waitUntil!=='function')return hidden();
+
+ const token=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)__Host-jonaxi=([a-f0-9]{64})(?:;|$)/)?.[1];
+ if(!token)return hidden();
+ const verify=async()=>{
+  if(!await validSession(env.AUTH_DB,token))return false;
+  const now=Math.floor(Date.now()/1000);
+  const grant=await env.P0_COUNCIL_GRANTS.prepare(`SELECT 1 AS allowed
+    FROM council_test_grants g JOIN council_test_enrollments e
+      ON e.credential_digest=g.credential_digest AND e.action_id=g.action_id AND e.member_id=g.member_id
+    WHERE g.session_digest=? AND g.action_id=? AND g.member_id='maitre-jedi'
+      AND g.revoked=0 AND e.revoked=0 AND g.expires_at>? AND e.expires_at>?`)
+    .bind(await sha(token),rexAction,now,now).first();
+  return grant?.allowed===1;
+ };
+ return makeRexActionRoute({enabled:true,authorize:verify,waitUntil:p=>ctx.waitUntil(p),
+  ledgerFor:id=>env.P0_COUNCIL_IPHONE_LEDGER.get(env.P0_COUNCIL_IPHONE_LEDGER.idFromName(id))})(request);
+}
