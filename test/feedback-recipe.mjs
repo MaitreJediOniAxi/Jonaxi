@@ -27,3 +27,11 @@ nodes.camera.files=[{size:6*1024*1024,name:'trop-lourde.jpg'}];nodes.camera.onch
 nodes.fichiers.files=[{size:80,name:'test.pdf'}];nodes.fichiers.onchange();nodes.simuler.onclick();
 assert.match(nodes.resultat.textContent,/Aucun fichier transmis, aucun mail envoyé/);assert.equal(nodes.texte.value,'');
 console.log('Lien direct TEST, retour Face ID dédié, trois sélecteurs natifs, retrait et limites, aucun POST externe ni accès PROD.');
+const {feedbackRecipe}=await import('../feedback-recipe.js');
+const testEnv={JONAXI_TEST_MODE:'true',ACTION_FEEDBACK_TEST_ENABLED:'true',ACTION_FEEDBACK_TEST_PAGE:'aaaaaaaa-2222-4444-8888-cccccccccccc',ACTION_FEEDBACK_TEST_BLOCK:'bbbbbbbb-2222-4444-8888-cccccccccccc',ACTION_FEEDBACK_TEST_SHA256:'a'.repeat(64),ACTION_FEEDBACK_TEST_TOKEN:'sample',ACTION_FEEDBACK_TEST_DB:{}};
+const privatePage=await feedbackRecipe(new Request(origin+path),testEnv,async()=>true);
+const privateHtml=await privatePage.text();
+assert.match(privateHtml,/Déposer la capture fictive/);
+assert.match(privatePage.headers.get('Content-Security-Policy'),/connect-src 'self'/);
+new Function(privateHtml.match(/<script>([\s\S]*)<\/script>/)[1]);
+assert.doesNotMatch(await(await feedbackRecipe(new Request(origin+path),{...testEnv,ACTION_FEEDBACK_TEST_ENABLED:'false'},async()=>true)).text(),/Déposer la capture fictive/);

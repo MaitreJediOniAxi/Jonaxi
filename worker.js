@@ -1,4 +1,4 @@
-import {actionFeedbackRoute,feedbackEnabled} from "./action-feedback-store.js";
+import {actionFeedbackRoute,feedbackEnabled,feedbackTestScope,actionFeedbackTestState} from "./action-feedback-store.js";
 import {FEEDBACK_PATH,feedbackRecipe} from "./feedback-recipe.js";
 import {ATTACHMENT_FIXTURE_PATH,attachmentFixtureEnabled,attachmentFixtureResponse} from "./attachment-fixture-page.js";
 import {actionSendRoute,sendPresentation} from "./action-send.js";
@@ -149,6 +149,11 @@ if (url.pathname === "/api/action-send/key") return actionSendRoute(request,env,
     if (url.pathname === "/api/action-send") {
       if(!await validSession(env.AUTH_DB,token))return reply({error:"Session non autorisée"},401);
       return actionSendRoute(request,env,reply);
+    }
+    if (url.pathname === "/api/test/action-feedback") {
+      const auth=!!feedbackTestScope(url,env)&&await validSession(env.AUTH_DB,token);
+      if(request.method==="GET")return actionFeedbackTestState(request,env,reply,{authenticated:auth});
+      return actionFeedbackRoute(request,env,reply,{authenticated:auth});
     }
     if (url.pathname === "/api/action-feedback") {
       const auth=feedbackEnabled(env)&&await validSession(env.AUTH_DB,token);

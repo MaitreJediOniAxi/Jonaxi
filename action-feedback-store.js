@@ -4,13 +4,30 @@ const ACTIONS='433c3da5-045b-8141-9889-cc9b4aa87084';
 const SIZE=5*1024*1024, REQUEST_MAX=SIZE+16384;
 const rich=v=>({type:'text',text:{content:v}});
 const from=b=>(b?.paragraph?.rich_text??[]).map(v=>v.plain_text??v.text?.content??'').join('');
-const actionLink=id=>'https://app.notion.com/p/'+ACTIONS.replaceAll('-','')+'#'+id.replaceAll('-','');
+const actionLink=(page,id)=>'https://app.notion.com/p/'+page.replaceAll('-','')+'#'+id.replaceAll('-','');
 async function sha(text){
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),v=>v.toString(16).padStart(2,'0')).join('');
 }
 export function feedbackEnabled(env){
  return env.JONAXI_TEST_MODE==='false'&&env.ACTION_FEEDBACK_PRIVATE_PAGE===ACTIONS&&!!env.ACTION_FEEDBACK_DB&&!!env.NOTION_TOKEN?.trim();
 }
+const TEST_ROUTE='/api/test/action-feedback';
+const TEST_ORIGIN='https://jonaxi-test.damiendethoor.workers.dev';
+const TEST_ACTION='ACT-CAPTURE-RETOUR-RECETTE';
+export function feedbackTestScope(url,env){
+ const page=env.ACTION_FEEDBACK_TEST_PAGE;
+ const id=env.ACTION_FEEDBACK_TEST_BLOCK;
+ const digest=env.ACTION_FEEDBACK_TEST_SHA256;
+ const token=env.ACTION_FEEDBACK_TEST_TOKEN?.trim();
+ const db=env.ACTION_FEEDBACK_TEST_DB;
+ if(url.origin!==TEST_ORIGIN||url.pathname!==TEST_ROUTE||env.JONAXI_TEST_MODE!=='true'
+    ||env.ACTION_FEEDBACK_TEST_ENABLED!=='true'||!UUID.test(page??'')||!UUID.test(id??'')
+    ||page.toLowerCase()===ACTIONS||page.toLowerCase()===id.toLowerCase()
+    ||!/^([a-f0-9]{64})$/.test(digest??'')||!token||!db||db===env.AUTH_DB
+    ||db===env.P0_COUNCIL_GRANTS||db===env.ACTION_FEEDBACK_DB||token===env.NOTION_TOKEN?.trim())return null;
+ return {page,id,digest,token,db};
+}
+const hashBytes=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
 async function boundedForm(request){
  const reader=request.body?.getReader();if(!reader)throw new Error('missing');
  const buffers=[];let size=0;
@@ -28,9 +45,35 @@ async function format(file){
  if(s.slice(4,8)==='ftyp'&&/^(heic|heix|heim|heis)$/.test(s.slice(8,12)))return ['heic','image/heic'];
  return null;
 }
+export async function actionFeedbackTestState(request,env,reply,{authenticated,upstream=fetch}={}){
+ const fail=(error,status)=>reply({error},status);
+ const test=feedbackTestScope(new URL(request.url),env);
+ if(!test)return fail('Recette privée non activée.',404);
+ if(!authenticated)return fail('Session non autorisée.',401);
+ const read=async id=>{
+  const r=await upstream(API+'/blocks/'+id,{method:'GET',headers:{Authorization:'Bearer '+test.token,'Notion-Version':'2026-03-11'},redirect:'error',signal:AbortSignal.timeout(8000)});
+  if(!r.ok)throw Error('notion');
+  return r.json();
+ };
+ try{
+  const b=await read(test.id);
+  if(b.id!==test.id||b.parent?.page_id!==test.page||b.type!=='paragraph'||b.archived||b.in_trash)return fail('Fiche d’essai introuvable.',404);
+  const expected=from(b), part=expected.split(' | ');
+  if(part[0]!==TEST_ACTION||!['Axicron','Onicron'].includes(part[1])||!part.includes('Exécutant : Damien'))return fail('Fiche d’essai introuvable.',404);
+  if(part[3]==='À valider')return reply({state:'ready',id:test.id,expected},200);
+  const ids=part.filter(p=>p.startsWith('Pièce de retour : ')).map(p=>p.slice('Pièce de retour : '.length));
+  if(part[3]!=='À revoir'||ids.length!==1||!UUID.test(ids[0])||!part.includes('Contre-proposition : Retour fictif sur la capture'))return fail('Retour d’essai non confirmé.',409);
+  const child=await read(ids[0]);
+  if(child.id!==ids[0]||child.parent?.block_id!==test.id||child.type!=='file'||child.file?.type!=='file'||child.archived||child.in_trash)return fail('Pièce d’essai introuvable.',404);
+  return reply({state:'recorded',attachmentUrl:actionLink(test.page,ids[0]),sent:false},200);
+ }catch{return fail('Relecture privée indisponible.',502);}
+}
 export async function actionFeedbackRoute(request,env,reply,{authenticated,upstream=fetch}={}){
  const fail=(error,status)=>reply({error},status);
- if(!feedbackEnabled(env))return fail('Pièces de retour non activées.',404);
+ const url=new URL(request.url);
+ const test=url.pathname===TEST_ROUTE?feedbackTestScope(url,env):null;
+ if(url.pathname===TEST_ROUTE?!test:!feedbackEnabled(env))return fail('Pièces de retour non activées.',404);
+ const page=test?.page??ACTIONS;
  if(!authenticated)return fail('Session non autorisée.',401);
  if(request.method!=='POST')return fail('Méthode interdite.',405);
  if(request.headers.get('Origin')!==new URL(request.url).origin)return fail('Requête interdite.',403);
@@ -43,17 +86,18 @@ export async function actionFeedbackRoute(request,env,reply,{authenticated,upstr
  const [ext,mime]=type, filename='piece-retour.'+ext;
  const part=expected.split(' | ');
  if(!/^ACT-[A-Z0-9-]+$/.test(part[0])||part[0].startsWith('ACT-DRAFT-')||!['Axicron','Onicron'].includes(part[1])||part[3]!=='À valider'||!part.includes('Exécutant : Damien'))return fail('Cette fiche n’accepte pas les pièces de retour.',403);
+ if(test&&(id!==test.id||part[0]!==TEST_ACTION||proposal!=='Retour fictif sur la capture'||ext!=='png'||await hashBytes(await file.arrayBuffer())!==test.digest))return fail('Seule la capture fictive prévue est autorisée.',403);
  const version=await sha(id.toLowerCase()+'\n'+expected);
- const db=env.ACTION_FEEDBACK_DB;
+ const db=test?.db??env.ACTION_FEEDBACK_DB;
  const base='/blocks/'+id;
- const auth={Authorization:'Bearer '+env.NOTION_TOKEN.trim(),'Notion-Version':'2026-03-11'};
+ const auth={Authorization:'Bearer '+(test?.token??env.NOTION_TOKEN.trim()),'Notion-Version':'2026-03-11'};
  const call=async(path,method='GET',payload)=>{
   const opts={method,headers:{...auth},redirect:'error',signal:AbortSignal.timeout(8000)};
   if(payload instanceof FormData)opts.body=payload;
   else if(payload!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(payload);}
   const r=await upstream(API+path,opts);if(!r.ok)throw Error('notion');return r.json();
  };
- const matching=b=>b?.id===id&&!b.archived&&!b.in_trash&&b.parent?.page_id===ACTIONS&&b.type==='paragraph'&&from(b)===expected;
+ const matching=b=>b?.id===id&&!b.archived&&!b.in_trash&&b.parent?.page_id===page&&b.type==='paragraph'&&from(b)===expected;
  const updateState=(state,receipt=null)=>db.prepare('UPDATE action_feedback_locks SET state=?, receipt_id=? WHERE revision=?').bind(state,receipt,version).run();
  let b,reserved=false,receipt=null,attachmentAttempted=false;
  try{
@@ -82,7 +126,7 @@ export async function actionFeedbackRoute(request,env,reply,{authenticated,upstr
   const done=await call(base,'PATCH',{paragraph:{rich_text:segments}});
   if(done.id!==id||from(done)!==actionText||(await call(base).then(from))!==actionText)throw Error('decision-proof');
   await updateState('done',receipt);
-  return reply({ok:true,actionText,attachmentUrl:actionLink(receipt),sent:false},200);
+  return reply({ok:true,actionText,attachmentUrl:actionLink(page,receipt),sent:false},200);
  }catch{
   if(reserved)await updateState(attachmentAttempted?'verify':'blocked',receipt).catch(()=>{});
   return fail(attachmentAttempted?'Vérification nécessaire avant tout nouvel essai. Aucun mail envoyé.':'Pièce non rattachée. Aucun mail envoyé.',502);
