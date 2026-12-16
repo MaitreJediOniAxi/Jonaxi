@@ -8,14 +8,8 @@ test('real local workerd: verified owner, SQLite object, one sequential pair and
  const modules=await Promise.all(['service.mjs','journal.mjs','workers-ai.mjs','owner.mjs'].map(async path=>({
   type:'ESModule',path,contents:await readFile(new URL(path,import.meta.url),'utf8')
  })));
- const main=`import {LiveCouncilService,productionGateway} from './service.mjs';
+ const api=`import {productionGateway} from './service.mjs';
  import {enabled,verifiedOwner,registerVerifiedOwner} from './owner.mjs';
- export class FakeDeployedCouncil extends LiveCouncilService {
-  constructor(state,env){super(state,{...env,COUNCIL_ENGINE:{async generate({role,prior}){
-   if(role==='oni'&&prior!=='Avis Axi fictif')throw Error('wrong preceding result');
-   return role==='axi'?'Avis Axi fictif':'Avis Oni fictif';
-  }}});}
- }
  export default {async fetch(request,env,ctx){
   const token=(request.headers.get('Cookie')??'').match(/^__Host-jonaxi=([a-f0-9]{64})$/)?.[1];
   const url=new URL(request.url);
@@ -23,18 +17,32 @@ test('real local workerd: verified owner, SQLite object, one sequential pair and
   if(url.pathname==='/fixture-signed-passkey'&&request.method==='POST')return Response.json(await registerVerifiedOwner(env,await request.text(),token));
   return productionGateway({enabled:enabled(env),rooms:env.COUNCIL_LIVE_ROOMS,ownerSession:()=>verifiedOwner(env,token),waitUntil:promise=>ctx.waitUntil(promise)})(request);
  }};`;
- const mf=new Miniflare({modules:[{type:'ESModule',path:'main.mjs',contents:main},...modules],
-  compatibilityDate:'2026-08-06',
-  durableObjects:{COUNCIL_LIVE_ROOMS:{className:'FakeDeployedCouncil',useSQLite:true}},
-  d1Databases:{AUTH_DB:'jonaxi-local-council-auth'},
-  bindings:{COUNCIL_LIVE_ENABLED:'true',COUNCIL_FREE_PLAN_VERIFIED:'true',COUNCIL_OWNER_DB_PINNED:'true'}});
+ const store=`import {LiveCouncilService} from './service.mjs';
+ export class FakeDeployedCouncil extends LiveCouncilService {
+  constructor(state,env){super(state,{...env,COUNCIL_ENGINE:{async generate({role,prior}){
+   if(role==='oni'&&prior!=='Avis Axi fictif')throw Error('wrong preceding result');
+   return role==='axi'?'Avis Axi fictif':'Avis Oni fictif';
+  }}});}
+ }
+ export default {fetch(){return new Response(null,{status:404});}};`;
+ const common={compatibilityDate:'2026-08-06',bindings:{COUNCIL_LIVE_ENABLED:'true',COUNCIL_FREE_PLAN_VERIFIED:'true'}};
+ const mf=new Miniflare({workers:[
+  {...common,name:'api',modules:[{type:'ESModule',path:'api.mjs',contents:api},...modules],
+    durableObjects:{COUNCIL_LIVE_ROOMS:{className:'FakeDeployedCouncil',scriptName:'private-store'}},
+    d1Databases:{AUTH_DB:'jonaxi-local-council-auth'},
+    bindings:{...common.bindings,COUNCIL_OWNER_DB_PINNED:'true'}},
+  {...common,name:'private-store',modules:[{type:'ESModule',path:'store.mjs',contents:store},...modules],
+    durableObjects:{COUNCIL_LIVE_ROOMS:{className:'FakeDeployedCouncil',useSQLite:true}}}
+ ]});
  const base=origin+'/api/council/live',cookie='__Host-jonaxi='+token;
  const read=(cursor=0,cookieValue=cookie)=>mf.dispatchFetch(base+'?after='+cursor,{headers:{Cookie:cookieValue}});
  const send=()=>mf.dispatchFetch(base,{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({id,text:'Fictif local'})});
  try{
   const {createHash}=await import('node:crypto');
   const hash=createHash('sha256').update(token).digest('hex');
-  const db=await mf.getD1Database('AUTH_DB');
+  const db=await mf.getD1Database('AUTH_DB','api');
+  const privateStore=await mf.getWorker('private-store');
+  assert.equal((await privateStore.fetch('https://council-live.internal/history?after=0')).status,404);
   await db.prepare('CREATE TABLE auth_sessions(token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)').run();
   await db.prepare('CREATE TABLE council_live_owner_sessions(token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)').run();
   const expiry=Math.floor(Date.now()/1000)+600;
