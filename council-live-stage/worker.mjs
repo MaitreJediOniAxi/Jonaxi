@@ -10,6 +10,7 @@ export default {async fetch(r,e){
  if(h!==e.STAGE_PROBE_DIGEST)return hidden();
  const s=e.COUNCIL_LIVE_ROOMS.get(e.COUNCIL_LIVE_ROOMS.idFromName(room)), dest='https://council-live.internal';
  if(r.method==='GET'&&u.pathname==='/history'&&/^\?after=[0-3]$/.test(u.search))return s.fetch(dest+'/history'+u.search);
- if(r.method==='POST'&&u.pathname==='/probe'&&!u.search&&!r.body)return s.fetch(dest+'/turn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,text:'Essai fictif uniquement : que vérifier avant de déclarer terminée une recette JONAXI sur iPhone ? Réponds en une phrase.'})});
+ // Deliberately never read or forward the caller body: the probe is fixed server-side.
+ if(r.method==='POST'&&u.pathname==='/probe'&&!u.search)return s.fetch(dest+'/turn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,text:'Essai fictif uniquement : que vérifier avant de déclarer terminée une recette JONAXI sur iPhone ? Réponds en une phrase.'})});
  return hidden();
 }};
