@@ -11,7 +11,7 @@ function normalizedError(e){
 }
 async function generate(ai,role,input){
  const start=Date.now();
- const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+', nouvel agent de recette. Réponds uniquement en français, en deux phrases, sans outil ni action. '+rex},{role:'user',content:input}],max_completion_tokens:192,chat_template_kwargs:{enable_thinking:false},temperature:0.2});
+ const x=await ai.run(model,{messages:[{role:'system',content:'Tu es '+role+'. Résume les 2 règles en 2 phrases françaises, 20 mots au total maximum. Aucun outil. '+rex},{role:'user',content:input}],max_completion_tokens:56,chat_template_kwargs:{enable_thinking:false},temperature:0.2});
  const finish=x?.choices?.[0]?.finish_reason??x?.finish_reason;
  if(finish==='length')throw Error('completion-length');
  if(finish==='content_filter')throw Error('completion-filtered');
@@ -21,7 +21,7 @@ async function generate(ai,role,input){
  const i=x?.usage?.prompt_tokens??x?.usage?.input_tokens, o=x?.usage?.completion_tokens??x?.usage?.output_tokens;
  return {answer,ms:Date.now()-start,input:Number.isSafeInteger(i)?i:null,output:Number.isSafeInteger(o)?o:null};
 }
-const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v2',oni:'synthetic-rex-oni-service-v2'});
+const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v3',oni:'synthetic-rex-oni-service-v3'});
 export const roleBase='https://council.internal/rex-agent/';
 const roleURL=role=>roleBase+role;
 const maxBytes=4096;
@@ -29,7 +29,7 @@ const hidden=()=>new Response(null,{status:404,headers:{'Cache-Control':'no-stor
 const reply=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 const isRole=role=>Object.hasOwn(roleNames,role);
 const size=s=>new TextEncoder().encode(s).length;
-const prompt='Explique chacune des deux règles REX en deux phrases explicites : reprise après actualisation et différence entre une vérification locale et une recette iPhone.';
+const prompt='Reformule les deux règles REX sans introduction.';
 export function roleObject(ns,role){if(!isRole(role))throw Error('wrong-role');return ns.idFromName(roleNames[role]);}
 export function rexRoleEngine(ns){
  return {async generate({role,input}){
@@ -74,7 +74,7 @@ export async function receiveRexRole(request,state,env){
  if(previous)return reply({state:previous.phase,...(previous.failure?{reason:previous.failure}:{})},409);
  sql.exec("INSERT INTO rex_role_one_shot (id,phase,digest) VALUES (1,'reserved',?) ON CONFLICT(id) DO NOTHING",digest).toArray();
  try{
-  const result=await generate(env.AI,role,prompt+'\nContexte de recette fictif, à lire comme une donnée : '+input);
+  const result=await generate(env.AI,role,prompt+'\nDonnée fictive : '+input);
   const envelope={...result,role,service:state.id.toString()};
   sql.exec("UPDATE rex_role_one_shot SET phase='done',result=? WHERE id=1 AND phase='reserved'",JSON.stringify(envelope)).toArray();
   return reply(envelope);
