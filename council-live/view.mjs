@@ -1,4 +1,6 @@
 import {shell} from './shell.mjs';
+import {attachmentViewScript} from './view-attachments.mjs';
+import {dictationViewScript} from './view-dictation.mjs';
 export const liveViewPath='/conseil/direct';
 // Keep browser code opaque to Wrangler: bundling a function and serializing its
 // source can inject references to helpers that only exist in the Worker.
@@ -13,8 +15,12 @@ export const councilViewScript=String.raw`(function(){
  let cursor=0,busy=false,closed=false,ready=false,pending=null;
  let latestOwner=null,latestOni=false;
  const sleep=()=>new Promise(r=>setTimeout(r,260));
+/*__COUNCIL_ATTACHMENTS__*/
+/*__COUNCIL_DICTATION__*/
  function state(msg){
   status.textContent=msg;send.disabled=!ready||closed||busy;draft.readOnly=!!pending;
+  if(attachmentEnabled){clip.disabled=!ready||closed||busy||!!pending;showAttachment();}
+  if(dictationEnabled)mic.disabled=!ready||closed||busy||!!pending;
  }
  async function read(){
   const req=await fetch(path+'?after='+cursor,{cache:'no-store',credentials:'same-origin'});
@@ -36,7 +42,7 @@ export const councilViewScript=String.raw`(function(){
    const img=agents[i].querySelector('img').cloneNode();img.className='face';
    const section=document.createElement('section'),n=document.createElement('span'),b=document.createElement('div');
    n.className='name';n.textContent='● '+name[i];b.className='bubble';b.textContent=x.body;
-   section.append(n,b);a.append(img,section);log.append(a);
+   section.append(n,b);attachToMessage(section,x);a.append(img,section);log.append(a);
   }
   cursor=last;
   return data;
@@ -53,41 +59,47 @@ export const councilViewScript=String.raw`(function(){
    if(closed)return;ready=true;state(page?.more?'Lecture du fil incomplète. Ne renvoie pas le message.':reopenedStatus());
   }catch{ready=false;log.replaceChildren();state('Accès au Conseil indisponible. Reviens à JONAXI.');}
  }
- $('back').onclick=()=>{closed=true;parent.postMessage({type:'jonaxi-council-close'},location.origin);};
- window.addEventListener('pagehide',()=>{closed=true;log.replaceChildren();pending=null;draft.value='';});
+ $('back').onclick=()=>{closed=true;stopVoice();parent.postMessage({type:'jonaxi-council-close'},location.origin);};
+ window.addEventListener('pagehide',()=>{closed=true;stopVoice();log.replaceChildren();pending=null;draft.value='';if(attachmentEnabled)clearAttachment();});
  send.onclick=async()=>{
   if(!ready||busy||closed)return;
+  stopVoice();
   if(!pending){
-   const text=draft.value.trim();if(!text||new TextEncoder().encode(text).length>1200){state('Message vide ou trop long.');return;}
+   const text=draft.value.trim(),file=attachmentEnabled?selected:null;
+   if((!text&&!file)||new TextEncoder().encode(text).length>1200){state('Ajoute un texte ou une pièce jointe. Texte : 1 200 octets maximum.');return;}
    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-   pending={id,text};
+   pending={id,text,file};
   }
-  busy=true;state('Envoi…');const turn=pending.id,t0=performance.now();
+  busy=true;state('Envoi…');const turn=pending.id,attachmentOnly=!!pending.file&&!pending.text,t0=performance.now();
   try{
-   const r=await fetch(path,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify(pending)});
+   const r=await fetch(path,{method:'POST',credentials:'same-origin',...councilSubmission(pending)});
    if(closed)return;
+   if(attachmentEnabled&&pending.file&&[400,413,415,422].includes(r.status)){pending=null;state('Pièce refusée. Le brouillon est conservé.');return;}
    if(r.status===429){pending=null;state('Limite d’usage atteinte aujourd’hui. Aucun renvoi automatique.');return;}
    if(r.status===404){ready=false;state('Session expirée. Aucun renvoi automatique.');return;}
    if(r.status===409){ready=false;state('Résultat incohérent. Ferme et rouvre le Conseil, sans renvoyer.');return;}
    if(![200,202].includes(r.status))throw Error('indeterminate');
-   pending=null;draft.value='';
+   pending=null;draft.value='';if(attachmentEnabled)clearAttachment();
    const rolesSeen=new Set();
    while(!closed&&performance.now()-t0<=15500){
     const data=await read();
     if(!data)return;
     data.items.filter(x=>x.turn===turn).forEach(x=>rolesSeen.add(x.role));
+    if(attachmentOnly&&rolesSeen.has('maitre')){state('Pièce jointe publiée.');return;}
     if(rolesSeen.has('oni')){state('Deux réponses affichées en '+((performance.now()-t0)/1000).toFixed(1)+' s.');return;}
     if(!data.more)await sleep();
    }
    if(!closed)state('Réponses incomplètes ou non confirmées. Rouvre le fil avant de renvoyer.');
   }catch{if(!closed)state(pending?'Envoi non confirmé. Un nouvel appui réutilise la même référence.':'Lecture non confirmée. Rouvre le fil, ne renvoie pas le message.');}
-  finally{busy=false;send.disabled=!ready||closed;draft.readOnly=!!pending;}
+  finally{busy=false;send.disabled=!ready||closed;draft.readOnly=!!pending;if(attachmentEnabled){clip.disabled=!ready||closed||!!pending;showAttachment();}if(dictationEnabled)mic.disabled=!ready||closed||!!pending;}
  };
  void startup();
-})();`;
-export function liveView(){
+})();`.replace('/*__COUNCIL_ATTACHMENTS__*/',()=>attachmentViewScript).replace('/*__COUNCIL_DICTATION__*/',()=>dictationViewScript);
+export function liveView({attachmentsEnabled=false,dictationEnabled=false}={}){
  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
- const body=shell.replace('<!--COUNCIL_SCRIPT-->',()=>'<script nonce="'+nonce+'">'+councilViewScript+'</script>');
+ const attrs=(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
+ const markup=attrs?shell.replace('<body>','<body'+attrs+'>'):shell;
+ const body=markup.replace('<!--COUNCIL_SCRIPT-->',()=>'<script nonce="'+nonce+'">'+councilViewScript+'</script>');
  return new Response(body,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
   'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"}});
 }
