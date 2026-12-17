@@ -11,6 +11,7 @@ export const councilViewScript=String.raw`(function(){
  const colors=['#e6b34c','#53caff','#b77bff'];
  const path='/api/council/live',headers={'Content-Type':'application/json'};
  let cursor=0,busy=false,closed=false,ready=false,pending=null;
+ let latestOwner=null,latestOni=false;
  const sleep=()=>new Promise(r=>setTimeout(r,260));
  function state(msg){
   status.textContent=msg;send.disabled=!ready||closed||busy;draft.readOnly=!!pending;
@@ -28,6 +29,8 @@ export const councilViewScript=String.raw`(function(){
   if(last!==data.cursor||(data.more&&!data.items.length))throw Error('shape');
   for(const x of data.items){
    if(closed)return null;
+   if(x.role==='maitre'){latestOwner=x;latestOni=false;}
+   else if(x.role==='oni'&&x.turn===latestOwner?.turn){latestOni=true;}
    const i=roles[x.role], a=document.createElement('article');
    a.className='msg';a.style.setProperty('--c',colors[i]);a.dataset.turn=x.turn;
    const img=agents[i].querySelector('img').cloneNode();img.className='face';
@@ -38,10 +41,16 @@ export const councilViewScript=String.raw`(function(){
   cursor=last;
   return data;
  }
+ function reopenedStatus(){
+  if(!latestOwner||latestOni)return log.children.length?'Fil retrouvé.':'Le fil est prêt.';
+  const age=Date.now()-latestOwner.created;
+  if(Number.isSafeInteger(latestOwner.created)&&age>=0&&age<15000)return 'Message enregistré. Réponses en attente.';
+  return 'Message enregistré. Réponses non confirmées. Ne renvoie pas le message.';
+ }
  async function startup(){
   try{
-   state('Connexion…');for(let i=0;i<60&&!closed;i++){const p=await read();if(!p?.more)break;}
-   if(closed)return;ready=true;state(log.children.length?'Fil retrouvé.':'Le fil est prêt.');
+   state('Connexion…');let page;for(let i=0;i<60&&!closed;i++){page=await read();if(!page?.more)break;}
+   if(closed)return;ready=true;state(page?.more?'Lecture du fil incomplète. Ne renvoie pas le message.':reopenedStatus());
   }catch{ready=false;log.replaceChildren();state('Accès au Conseil indisponible. Reviens à JONAXI.');}
  }
  $('back').onclick=()=>{closed=true;parent.postMessage({type:'jonaxi-council-close'},location.origin);};
