@@ -50,3 +50,30 @@ test('reopen draws each reply once without sending; return signals the same pare
   assert.deepEqual(back,[['jonaxi-council-close',origin]]);
  }
 });
+
+test('older private ledger: reopen shows a missing answer without sending or losing the stored message',async()=>{
+ const real=new Function('document','fetch','window','parent','location',(await liveView().text()).match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)[1]);
+ const older=Date.now()-60000;
+ const row=(seq,role,turn,created=older)=>({seq,role,turn,created,body:'Message fictif'});
+ for(const [batches,expected,count] of [
+  [[[row(1,'maitre','interrupted')]],'Message enregistré. Réponses non confirmées. Ne renvoie pas le message.',1],
+  [[[row(1,'maitre','partial'),row(2,'axi','partial')]],'Message enregistré. Réponses non confirmées. Ne renvoie pas le message.',2],
+  [[[row(1,'maitre','first'),row(2,'axi','first'),row(3,'oni','first')],[row(4,'maitre','second')]],'Message enregistré. Réponses non confirmées. Ne renvoie pas le message.',4],
+  [[[row(1,'maitre','done'),row(2,'axi','done')],[row(3,'oni','done')]],'Fil retrouvé.',3],
+  [[[row(1,'maitre','pending',Date.now()-50)]],'Message enregistré. Réponses en attente.',1]
+ ]){
+  const element=()=>({children:[],dataset:{},style:{setProperty(){}},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a;},querySelector(){return this;},cloneNode(){return element();}});
+  const map=new Map(),reads=[];
+  const doc={getElementById(id){if(!map.has(id))map.set(id,element());return map.get(id);},createElement:element,querySelectorAll:()=>[element(),element(),element()]};
+  real(doc,async (url,options)=>{
+   assert.equal(options.method,undefined);
+   reads.push(url);
+   const items=batches[reads.length-1];
+   return Response.json({items,cursor:items.at(-1).seq,more:reads.length<batches.length});
+  },{addEventListener(){}},{},{origin});
+  await new Promise(setImmediate);
+  assert.equal(map.get('status').textContent,expected);
+  assert.equal(map.get('messages').children.length,count);
+  assert.equal(reads.length,batches.length);
+ }
+});
