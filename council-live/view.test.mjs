@@ -27,7 +27,7 @@ test('reopen draws each reply once without sending; return signals the same pare
  const roles=['maitre','axi','oni'];
  for(let run=0;run<2;run++){
   const elements=new Map(),reads=[],back=[];
-  function element(tag){return {tag,value:'',children:[],dataset:{},style:{setProperty(){}},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},querySelector(){return this;},cloneNode(){return element('image');}};}
+  function element(tag){return {tag,value:'',children:[],dataset:{},style:{setProperty(){}},append(...x){this.children.push(...x)},prepend(...x){this.children.unshift(...x)},replaceChildren(...x){this.children=x},querySelector(){return this;},cloneNode(){return element('image');}};}
   const agents=roles.map(()=>element('agent'));
   const document={getElementById(id){if(!elements.has(id))elements.set(id,element(id));return elements.get(id);},createElement:element,querySelectorAll:()=>agents};
   const fakeUrl=origin+'/conseil/direct';
@@ -44,8 +44,8 @@ test('reopen draws each reply once without sending; return signals the same pare
   },{addEventListener(){}},{postMessage:(v,site)=>back.push([v.type,site])},{origin});
   await new Promise(setImmediate);
   assert.deepEqual(reads,[['/api/council/live?after=0','GET']]);
-  assert.equal(elements.get('messages').children.length,3);
-  assert.equal(elements.get('messages').children[2].children[1].children[1].textContent,'<fictif>');
+  assert.equal(elements.get('messages').children.flatMap(g=>g.children).length,3);
+  assert.equal(elements.get('messages').children[0].children[2].children[1].children[1].textContent,'<fictif>');
   elements.get('back').onclick();
   assert.deepEqual(back,[['jonaxi-council-close',origin]]);
  }
@@ -58,11 +58,13 @@ test('older private ledger: reopen shows a missing answer without sending or los
  for(const [batches,expected,count] of [
   [[[row(1,'maitre','interrupted')]],'Message enregistré. Réponses non confirmées. Ne renvoie pas le message.',1],
   [[[row(1,'maitre','partial'),row(2,'axi','partial')]],'Message enregistré. Réponses non confirmées. Ne renvoie pas le message.',2],
+  [[[row(1,'maitre','old'),row(2,'axi','old'),row(3,'maitre','new')],[row(4,'oni','new')]],'Message enregistré. Réponses non confirmées. Ne renvoie pas le message.',4],
+  [[[row(1,'maitre','new'),row(2,'oni','new')],[row(3,'axi','new')]],'Message enregistré. Réponses non confirmées. Ne renvoie pas le message.',3],
   [[[row(1,'maitre','first'),row(2,'axi','first'),row(3,'oni','first')],[row(4,'maitre','second')]],'Message enregistré. Réponses non confirmées. Ne renvoie pas le message.',4],
   [[[row(1,'maitre','done'),row(2,'axi','done')],[row(3,'oni','done')]],'Fil retrouvé.',3],
   [[[row(1,'maitre','pending',Date.now()-50)]],'Message enregistré. Réponses en attente.',1]
  ]){
-  const element=()=>({children:[],dataset:{},style:{setProperty(){}},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a;},querySelector(){return this;},cloneNode(){return element();}});
+  const element=()=>({children:[],dataset:{},style:{setProperty(){}},append(...a){this.children.push(...a)},prepend(...a){this.children.unshift(...a)},replaceChildren(...a){this.children=a;},querySelector(){return this;},cloneNode(){return element();}});
   const map=new Map(),reads=[];
   const doc={getElementById(id){if(!map.has(id))map.set(id,element());return map.get(id);},createElement:element,querySelectorAll:()=>[element(),element(),element()]};
   real(doc,async (url,options)=>{
@@ -73,7 +75,37 @@ test('older private ledger: reopen shows a missing answer without sending or los
   },{addEventListener(){}},{},{origin});
   await new Promise(setImmediate);
   assert.equal(map.get('status').textContent,expected);
-  assert.equal(map.get('messages').children.length,count);
+  assert.equal(map.get('messages').children.flatMap(g=>g.children).length,count);
   assert.equal(reads.length,batches.length);
  }
+});
+
+test('newest exchange first, reply order stable across pages, no writes on reopen',async()=>{
+ const real=new Function('document','fetch','window','parent','location',(await liveView().text()).match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)[1]);
+ const element=()=>({children:[],dataset:{},style:{setProperty(){}},append(...a){this.children.push(...a)},prepend(...a){this.children.unshift(...a)},replaceChildren(...a){this.children=a;},querySelector(){return this;},cloneNode(){return element();}});
+ const ids=new Map();
+ const doc={getElementById(id){if(!ids.has(id))ids.set(id,element());return ids.get(id);},createElement:element,querySelectorAll:()=>[element(),element(),element()]};
+ const row=(seq,turn,role)=>({seq,turn,role,body:role,created:Date.now()-60000});
+ const pages=[[row(1,'old','maitre'),row(2,'old','axi')],[row(3,'new','maitre'),row(4,'old','oni'),row(5,'new','axi')],[row(6,'new','oni')]];
+ let i=0;
+ real(doc,async (url,options)=>{
+  assert.equal(options.method,undefined);
+  const items=pages[i++];
+  return Response.json({items,cursor:items.at(-1).seq,more:i<pages.length});
+ },{addEventListener(){}},{},{origin});
+ await new Promise(setImmediate);
+ assert.equal(i,3);
+ const groups=ids.get('messages').children;
+ assert.deepEqual(groups.map(g=>g.dataset.turn),['new','old']);
+ assert.deepEqual(groups.map(g=>g.children.map(a=>a.children[1].children[1].textContent)),[rolesExpected,rolesExpected]);
+ assert.equal(ids.get('status').textContent,'Fil retrouvé.');
+});
+const rolesExpected=['maitre','axi','oni'];
+
+test('status appears before the newest exchange and is announced exactly once',async()=>{
+ const html=await liveView().text();
+ assert.equal((html.match(/id="status"/g)??[]).length,1);
+ assert.match(html,/<small id="status" role="status" aria-atomic="true"><\/small><div id="messages" role="log"/);
+ assert.ok(html.indexOf('id="status"')<html.indexOf('id="draft"'));
+ assert.equal((html.match(/id="send"/g)??[]).length,1);
 });
