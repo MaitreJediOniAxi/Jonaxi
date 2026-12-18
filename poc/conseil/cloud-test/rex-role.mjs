@@ -44,7 +44,7 @@ async function generate(ai,role,input){
  const i=x?.usage?.prompt_tokens??x?.usage?.input_tokens, o=x?.usage?.completion_tokens??x?.usage?.output_tokens;
  return {answer,ms,review:'pending-human',lexicalHint:missing,input:Number.isSafeInteger(i)?i:null,output:Number.isSafeInteger(o)?o:null};
 }
-const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v8',oni:'synthetic-rex-oni-service-v8'});
+const roleNames=Object.freeze({axi:'synthetic-rex-axi-service-v9',oni:'synthetic-rex-oni-service-v9'});
 export const roleBase='https://council.internal/rex-agent/';
 const roleURL=role=>roleBase+role;
 const maxBytes=4096;
@@ -68,7 +68,7 @@ export function rexRoleEngine(ns){
 export async function receiveRexRole(request,state,env){
  const role=new URL(request.url).pathname.split('/').pop(), ns=env.P0_TEST_LEDGER;
  if(!isRole(role)||request.url!==roleURL(role)||request.method!=='POST'||
-    env.AXI_P0_SYNTHETIC_TEST!=='yes'||env.P0_REX_EVENT_TEST!=='isolated-one-shot-v1'||
+    env.AXI_P0_SYNTHETIC_TEST!=='yes'||env.P0_REX_EVENT_TEST!=='isolated-one-shot-v9'||
     !ns||typeof env.AI?.run!=='function'||state.id.toString()!==roleObject(ns,role).toString())return hidden();
  const type=request.headers.get('Content-Type');
  if(type!=='text/plain;charset=utf-8'||!request.body)return hidden();
