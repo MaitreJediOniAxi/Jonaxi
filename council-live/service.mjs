@@ -51,13 +51,29 @@ export function productionGateway({enabled,testMode,ownerSession,rooms,waitUntil
   const pending=await stub.fetch(new Request(bindingURL+'/turn',{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(x)
   }));
-  if(pending.status===202&&waitUntil)waitUntil(stub.fetch(new Request(bindingURL+'/run',{
-   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:x.id,text:x.text})
-  })).catch(()=>{}));
+  let ready=pending.status===202;
+  if(!ready&&waitUntil&&pending.status===200){
+   const existing=await pending.clone().json().catch(()=>null);
+   ready=existing?.state==='replayed'&&existing.phase==='pending';
+  }
+  if(ready&&waitUntil)waitUntil(dispatchReserved(stub,x));
   return pending;
  };
 }
 
+// Retry transport once, never inference. The journal atomically claims each turn.
+async function dispatchReserved(stub,x){
+ const deadline=Date.now()+2000;
+ for(let attempt=0;attempt<2;attempt++){
+  if(attempt&&Date.now()>=deadline)return;
+  try{
+   const result=await stub.fetch(new Request(bindingURL+'/run',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(x)
+   }));
+   if(![502,503,504].includes(result.status))return;
+  }catch{}
+ }
+}
 export class LiveCouncilService {
  constructor(state,env){this.state=state;this.env=env;this.engine=env.COUNCIL_ENGINE??councilWorkersAI(env.AI);this.log=new LiveCouncilJournal(state.storage);}
  async fetch(request){
