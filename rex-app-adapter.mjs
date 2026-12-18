@@ -1,5 +1,5 @@
 import {makeRexActionRoute,routePath} from './rex-action-gateway.mjs';
-export const rexAction='ACT-RECETTE-REX-CONSEIL-TEST-20261216';
+export const rexAction='ACT-RECETTE-REX-CONSEIL-TEST-20261218-V9';
 export {routePath};
 const testOrigin='https://jonaxi-test.damiendethoor.workers.dev';
 const hidden=()=>new Response(null,{status:404,headers:{'Cache-Control':'private, no-store'}});
@@ -29,7 +29,7 @@ export async function rexAppRoute(request,env,ctx,validSession){
       request.headers.get('Sec-Fetch-Site')==='cross-site'||!await allow())return hidden();
    let binding='unavailable';
    try{
-    const id=env.P0_COUNCIL_IPHONE_LEDGER.idFromName('synthetic-rex-event-20261216-v8');
+    const id=env.P0_COUNCIL_IPHONE_LEDGER.idFromName('synthetic-rex-event-20261218-v9');
     const r=await env.P0_COUNCIL_IPHONE_LEDGER.get(id).fetch(new Request('https://council.internal/history?after=0'));
     if(!r.ok)binding='history-refused';
     else {
