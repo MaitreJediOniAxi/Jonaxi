@@ -1,12 +1,12 @@
 export const routePath='/api/actions/council/rex-event-test';
 const testOrigin='https://jonaxi-test.damiendethoor.workers.dev';
 const publish='https://council.internal/rex-event-test';
-const scope='synthetic-rex-event-20261216-v8';
+const scope='synthetic-rex-event-20261218-v9';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{
  'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'
 }});
 const hidden=()=>new Response(null,{status:404,headers:{'Cache-Control':'private, no-store'}});
-const tracked=new Map([['master:rex-event-fixture-20261216','publication'],
+const tracked=new Map([['master:rex-event-fixture-20261218-v9','publication'],
  ['axi:workers-ai-pilot-axi','axi'],['oni:workers-ai-pilot-oni','oni']]);
 function validBodyless(req){
  if(req.body===null)return true;
