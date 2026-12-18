@@ -11,7 +11,8 @@ export const councilViewScript=String.raw`(function(){
  const colors=['#e6b34c','#53caff','#b77bff'];
  const path='/api/council/live',headers={'Content-Type':'application/json'};
  let cursor=0,busy=false,closed=false,ready=false,pending=null;
- let latestOwner=null,latestOni=false;
+ let latestOwner=null,latestAxi=false,latestOni=false;
+ const groups=new Map();
  const sleep=()=>new Promise(r=>setTimeout(r,260));
  function state(msg){
   status.textContent=msg;send.disabled=!ready||closed||busy;draft.readOnly=!!pending;
@@ -23,20 +24,29 @@ export const councilViewScript=String.raw`(function(){
   if(!Array.isArray(data.items)||data.items.length>50||typeof data.more!=='boolean')throw Error('shape');
   let last=cursor;
   for(const x of data.items){
-   if(!Number.isSafeInteger(x.seq)||x.seq<=last||!Object.hasOwn(roles,x.role)||typeof x.body!=='string')throw Error('shape');
+   if(!Number.isSafeInteger(x.seq)||x.seq<=last||!Object.hasOwn(roles,x.role)||typeof x.body!=='string'||typeof x.turn!=='string'||!x.turn)throw Error('shape');
    last=x.seq;
   }
   if(last!==data.cursor||(data.more&&!data.items.length))throw Error('shape');
   for(const x of data.items){
    if(closed)return null;
-   if(x.role==='maitre'){latestOwner=x;latestOni=false;}
-   else if(x.role==='oni'&&x.turn===latestOwner?.turn){latestOni=true;}
+   if(x.role==='maitre'){latestOwner=x;latestAxi=false;latestOni=false;}
+   else if(x.turn===latestOwner?.turn){
+    if(x.role==='axi')latestAxi=true;
+    if(x.role==='oni'&&latestAxi)latestOni=true;
+   }
    const i=roles[x.role], a=document.createElement('article');
    a.className='msg';a.style.setProperty('--c',colors[i]);a.dataset.turn=x.turn;
    const img=agents[i].querySelector('img').cloneNode();img.className='face';
    const section=document.createElement('section'),n=document.createElement('span'),b=document.createElement('div');
    n.className='name';n.textContent='● '+name[i];b.className='bubble';b.textContent=x.body;
-   section.append(n,b);a.append(img,section);log.append(a);
+   section.append(n,b);a.append(img,section);
+   let group=groups.get(x.turn);
+   if(!group){
+    group=document.createElement('section');group.className='turn';group.dataset.turn=x.turn;
+    groups.set(x.turn,group);log.prepend(group);
+   }
+   group.append(a);
   }
   cursor=last;
   return data;
