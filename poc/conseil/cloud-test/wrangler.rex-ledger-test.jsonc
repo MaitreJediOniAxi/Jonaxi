@@ -5,6 +5,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "vars": {
+    "P0_REX_EVENT_TEST": "isolated-one-shot-v9",
     "AXI_P0_SYNTHETIC_TEST": "yes",
     "P0_WORKERS_AI_PILOT": "free-two-turns-v1"
   },
