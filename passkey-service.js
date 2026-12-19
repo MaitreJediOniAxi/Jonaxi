@@ -1,6 +1,6 @@
 import {rexAction} from './rex-app-adapter.mjs';
 import {redeemVerifiedPairing} from './pairing.mjs';
-import {renewP0Grant,freshIphoneAction} from './p0-inline-grants.js';
+import {renewP0Grant,freshIphoneAction,councilGitHubAction} from './p0-inline-grants.js';
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from "@simplewebauthn/server";
 import {initialize,saveChallenge,consumeChallenge,createSession} from "./passkey-storage.js";
 const encode=bytes=>btoa(String.fromCharCode(...bytes));
@@ -53,6 +53,7 @@ export async function passkey(request,env,authorized) {
   if(env.P0_COUNCIL_REX_APP==='true')await renewP0Grant(origin,env,c.id,token,Math.floor(Date.now()/1000),rexAction);
   if(env.P0_COUNCIL_NEW_SEND_TEST==='true')await renewP0Grant(origin,env,c.id,token,Math.floor(Date.now()/1000),'ACT-RECETTE-NOUVEL-ENVOI-CONSEIL-TEST-20261216');
   if(env.P0_COUNCIL_FRESH_IPHONE==='true')await renewP0Grant(origin,env,c.id,token,Math.floor(Date.now()/1000),freshIphoneAction);
+  if(env.P0_COUNCIL_GITHUB_READ==='true')await renewP0Grant(origin,env,c.id,token,Math.floor(Date.now()/1000),councilGitHubAction);
  } catch { /* Normal sign-in does not grant Conseil access. */ }
  return reply({authenticated:true},200,{"Set-Cookie":"__Host-jonaxi="+token+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=3600"});
  }
