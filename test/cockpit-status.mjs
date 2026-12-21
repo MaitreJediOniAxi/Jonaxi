@@ -4,7 +4,7 @@ import vm from "node:vm";
 const w=fs.readFileSync(new URL("../worker.js",import.meta.url),"utf8");
 const get=(from,to)=>{let a=w.indexOf(from),b=w.indexOf(to,a);assert.ok(a>=0&&b>a);return JSON.parse('"'+w.slice(a,b)+'"')};
 const actor=get('function actionExecutor(parts){','function actionWho(');
-const code=get('function cockpitStatusRows(','let projectActionsScope=null;');
+const code=get('const cockpitRoutineProject=','let projectActionsScope=null;');
 const utc=Date.parse('2026-12-13T16:20:00Z'), active={state:'active',owner:'Axicron',label:'Vérifie le relais',until:'2026-12-13T16:26:00Z'};
 const id='c1942551-b2da-4023-8a3d-66bd105d0055',id2='c1942551-b2da-4023-8a3d-66bd105d0056';
 const decision={id,text:'ACT-EXEMPLE | Axicron | Vérifier le résultat | À valider | Action de recette | Exécutant : Damien'};

@@ -16,6 +16,12 @@ const ctx={AbortController,document:{getElementById:()=>target,createElement:el}
 vm.createContext(ctx);vm.runInContext(src,ctx);
 await vm.runInContext('refreshCockpitStatus()',ctx);
 assert.match(target.children[1].textContent,/17:50:00.*17:50:30/);assert.equal(actionSnapshot.items.length,1);assert.equal(projectCount,2);assert.equal(typeof pending,'function');
+const link=target.children.find(e=>e.className==='pilotage-link');
+assert.equal(link.href,'https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site');
+assert.equal(link.target,'_blank');assert.equal(link.rel,'noopener noreferrer');
+const fallback=target.children.find(e=>e.dataset.kind==='live-fallback');
+assert.equal(fallback.open,false);assert.equal(fallback.children[0].textContent,'Suivi direct JONAXI (secours)');assert.equal(fallback.children[1].className,'cockpit-status-grid');
+assert.ok(out.includes('https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site'));
 now+=30000;mode='partial';await pending();
 assert.match(target.children[1].textContent,/17:50:00.*17:51:00.*Relevé incomplet/);assert.equal(actionSnapshot,null);
 now+=30000;mode='complete';await pending();
