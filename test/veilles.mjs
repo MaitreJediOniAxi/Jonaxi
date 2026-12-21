@@ -35,7 +35,7 @@ const call=(path='/api/modules/veilles',withSession=true,method='GET',settings=e
   worker.fetch(new Request(host+path,{method,headers:withSession?{cookie:session}:{}}),settings);
 const old=documentPlaceholder();
 const release=(await (await call('/health/version')).json());
-assert.equal(release.build,'council-avatars-media-01');
+assert.equal(release.build,'cockpit-site-link-01');
 assert.equal(release.dialoguePickupProof,'council-exact-01');
 assert.equal(release.cockpitRecent,'verified-work-01');
 assert.equal(release.dialogueMulti,'explicit-choice-01');
@@ -59,7 +59,7 @@ assert.equal((await call()).status,502);
 const cockpit=await call('/cockpit?fresh=1');
 assert.equal(cockpit.status,200);
 const html=await cockpit.text();
-assert.match(html,/>V1\.49\.29<small/);
+assert.match(html,/>V1\.49\.34<small/);
 const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
 assert.ok(scripts.length);
 for(const script of scripts)new vm.Script(script);
