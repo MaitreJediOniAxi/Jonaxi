@@ -1,3 +1,4 @@
+import {attachmentDownload,attachmentFetchSameOrigin,attachmentQuery,multipartTurnType,readAttachmentTurn,forwardAttachmentTurn} from './attachments.mjs';
 import {LiveCouncilJournal} from './journal.mjs';
 import {councilWorkersAI} from './workers-ai.mjs';
 
@@ -31,7 +32,7 @@ async function bodyOf(request){
  }catch{return null;}finally{rd.releaseLock();}
 }
 
-export function productionGateway({enabled,testMode,ownerSession,rooms,waitUntil}){
+export function productionGateway({enabled,testMode,ownerSession,rooms,waitUntil,attachmentsEnabled=false}){
  return async request=>{
   const u=new URL(request.url);
   if(!enabled||testMode||u.origin!==origin||u.pathname!==path||!rooms||
@@ -39,24 +40,32 @@ export function productionGateway({enabled,testMode,ownerSession,rooms,waitUntil
      !['GET','POST'].includes(request.method))return hidden();
   if(!await ownerSession(request))return hidden();
   if(request.method==='GET'){
+   const piece=attachmentQuery(u.search);
+   if(piece){
+    if(attachmentsEnabled!==true||!attachmentFetchSameOrigin(request))return hidden();
+    const r=await rooms.get(rooms.idFromName(room)).fetch(new Request(bindingURL+'/attachment'+u.search));
+    return await ownerSession(request)?r:hidden();
+   }
    if(!/^\?after=(0|[1-9][0-9]{0,8})$/.test(u.search))return hidden();
-   const r=await rooms.get(rooms.idFromName(room)).fetch(new Request(bindingURL+'/history'+u.search));
+   const r=await rooms.get(rooms.idFromName(room)).fetch(new Request(bindingURL+'/history'+u.search+(attachmentsEnabled?'&media=1':'')));
    return await ownerSession(request)?r:hidden();
   }
   if(u.search||request.headers.get('Origin')!==origin)return hidden();
-  const x=await bodyOf(request);
-  if(!x)return reply({error:'invalid'},400);
+  const hasAttachment=multipartTurnType(request);
+  if(hasAttachment&&(attachmentsEnabled!==true||!attachmentFetchSameOrigin(request)))return hidden();
+  const x=hasAttachment?await readAttachmentTurn(request):await bodyOf(request);
+  if(!x||hasAttachment&&x.status!==200)return reply({error:'invalid'},x?.status??400);
   if(!await ownerSession(request))return hidden();
   const stub=rooms.get(rooms.idFromName(room));
-  const pending=await stub.fetch(new Request(bindingURL+'/turn',{
-   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(x)
-  }));
+  const pending=await stub.fetch(new Request(bindingURL+'/turn',hasAttachment?
+   {method:'POST',body:forwardAttachmentTurn(x)}:
+   {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(x)}));
   let ready=pending.status===202;
   if(!ready&&waitUntil&&pending.status===200){
    const existing=await pending.clone().json().catch(()=>null);
    ready=existing?.state==='replayed'&&existing.phase==='pending';
   }
-  if(ready&&waitUntil)waitUntil(dispatchReserved(stub,x));
+  if(ready&&x.text&&waitUntil)waitUntil(dispatchReserved(stub,{id:x.id,text:x.text}));
   return pending;
  };
 }
@@ -75,16 +84,25 @@ async function dispatchReserved(stub,x){
  }
 }
 export class LiveCouncilService {
- constructor(state,env){this.state=state;this.env=env;this.engine=env.COUNCIL_ENGINE??councilWorkersAI(env.AI);this.log=new LiveCouncilJournal(state.storage);}
+ constructor(state,env){this.state=state;this.env=env;this.engine=env.COUNCIL_ENGINE??councilWorkersAI(env.AI);this.log=new LiveCouncilJournal(state.storage,env.COUNCIL_FREE_PLAN_VERIFIED==='true'&&env.COUNCIL_ATTACHMENTS_ENABLED==='true'&&env.JONAXI_TEST_MODE!=='true');}
  async fetch(request){
   const u=new URL(request.url),env=this.env;
   if(u.origin!==bindingURL||env.COUNCIL_LIVE_ENABLED!=='true'||env.JONAXI_TEST_MODE==='true')return hidden();
   if(this.state.id.toString()!==env.COUNCIL_LIVE_ROOMS?.idFromName(room).toString())return hidden();
-  if(request.method==='GET'&&u.pathname==='/history'&&/^\?after=(0|[1-9][0-9]{0,8})$/.test(u.search))
-   return reply(this.log.history(Number(u.searchParams.get('after'))));
-  if(request.method!=='POST'||!['/turn','/run'].includes(u.pathname)||u.search||env.COUNCIL_FREE_PLAN_VERIFIED!=='true'||!this.engine)return hidden();
-  const x=await bodyOf(request);
-  if(!x)return reply({error:'invalid'},400);
+  const attachmentsEnabled=env.COUNCIL_FREE_PLAN_VERIFIED==='true'&&env.COUNCIL_ATTACHMENTS_ENABLED==='true';
+  if(request.method==='GET'&&u.pathname==='/attachment'){
+   const id=attachmentQuery(u.search);
+   if(!attachmentsEnabled||!id)return hidden();
+   try{return attachmentDownload(this.log.attachment(id))??hidden();}catch{return hidden();}
+  }
+  if(request.method==='GET'&&u.pathname==='/history'&&/^\?after=(0|[1-9][0-9]{0,8})(?:&media=1)?$/.test(u.search))
+   return reply(this.log.history(Number(u.searchParams.get('after')),attachmentsEnabled&&u.searchParams.get('media')==='1'));
+  if(request.method!=='POST'||!['/turn','/run'].includes(u.pathname)||u.search||env.COUNCIL_FREE_PLAN_VERIFIED!=='true')return hidden();
+  const hasAttachment=multipartTurnType(request);
+  if(hasAttachment&&(!attachmentsEnabled||u.pathname!=='/turn'))return hidden();
+  const x=hasAttachment?await readAttachmentTurn(request):await bodyOf(request);
+  if(!x||hasAttachment&&x.status!==200)return reply({error:'invalid'},x?.status??400);
+  if(x.text&&!this.engine)return hidden();
   const t=Date.now();
   if(u.pathname==='/run'){
    const work=this.log.claim(x.id,t);
@@ -92,8 +110,9 @@ export class LiveCouncilService {
    await this.run({id:x.id,text:work.body},work.created);
    return new Response(null,{status:204});
   }
-  const result=this.log.reserve(x.id,x.text,t);
-  if(result.state!=='reserved')return reply(result,({replayed:200,conflict:409,'daily-limit':429,'storage-limit':503})[result.state]??400);
+  let result;
+  try{result=this.log.reserve(x.id,x.text,t,x.attachment??null);}catch{return reply({error:'storage-unavailable'},503);}
+  if(result.state!=='reserved')return reply(result,({replayed:200,conflict:409,'daily-limit':429,'storage-limit':503,'file-daily-limit':429,'file-storage-limit':503})[result.state]??400);
   return reply(result,202);
  }
  async run(x,started){

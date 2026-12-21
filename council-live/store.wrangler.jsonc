@@ -9,6 +9,7 @@
   },
   "vars": {
     "COUNCIL_LIVE_ENABLED": "true",
+    "COUNCIL_ATTACHMENTS_ENABLED": "true",
     "COUNCIL_FREE_PLAN_VERIFIED": "true"
   },
   "durable_objects": {
