@@ -29,3 +29,21 @@ test('bounded owner message has one isolated destination; no user supplied room'
  assert.equal((await g(post({body:JSON.stringify({id:'x',text:'a'.repeat(2100)})}))).status,400);
  assert.equal(x.calls.length,2);
 });
+
+test('private download refuses a same-size modified attachment, missing hash or type mismatch',async()=>{
+ const {attachmentDownload}=await import('./attachments.mjs');
+ const {createHash}=await import('node:crypto');
+ const original=new TextEncoder().encode('%PDF-1.7\ncontenu privé fictif');
+ const hash=createHash('sha256').update(original).digest('hex');
+ const item={name:'piece.pdf',type:'application/pdf',size:original.byteLength,sha256:hash,data:original};
+ const result=await attachmentDownload(item);
+ assert.equal(result.status,200);
+ assert.equal(result.headers.get('Cache-Control'),'private, no-store');
+ assert.equal(result.headers.get('Content-Disposition'),'attachment; filename="piece.pdf"');
+ assert.deepEqual(new Uint8Array(await result.arrayBuffer()),original);
+ const altered=original.slice();altered[altered.length-1]^=1;
+ assert.equal(await attachmentDownload({...item,data:altered}),null);
+ assert.equal(await attachmentDownload({...item,sha256:undefined}),null);
+ assert.equal(await attachmentDownload({...item,type:'image/jpeg',name:'piece.jpg'}),null);
+ assert.equal(await attachmentDownload({...item,name:'piece.jpg'}),null);
+});
