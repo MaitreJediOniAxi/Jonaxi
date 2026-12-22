@@ -196,3 +196,20 @@ test('command panel opens independently of messages and never submits automatica
  ids.get('github33Open').onclick();ids.get('github33Open').onclick();await new Promise(setImmediate);
  assert.equal(reads.filter(r=>r[1]==='POST').length,1);assert.equal(draft.value,'Brouillon préservé');assert.equal(ids.get('messages').children.length,0);
 });
+
+test('native provider is shown only on proven history rows; inactive relay never changes the legacy composer',async()=>{
+ const inactive=await liveView().text(),active=await liveView({nativeEnabled:true}).text();
+ assert.doesNotMatch(inactive,/data-council-native="on"/);
+ assert.match(active,/data-council-native="on"/);
+ assert.match(inactive,/Axicron et Onicron · réponses générées par Gemma/);
+ assert.match(active,/Connexion des agents natifs en cours de vérification/);
+ const script=inactive.match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)[1];
+ const el=()=>({children:[],dataset:{},style:{setProperty(){}},append(...a){this.children.push(...a)},prepend(...a){this.children.unshift(...a)},replaceChildren(...a){this.children=a;},querySelector(){return this;},cloneNode(){return el();}});
+ const ids=new Map(),doc={getElementById(id){if(!ids.has(id))ids.set(id,el());return ids.get(id);},createElement:el,querySelectorAll:()=>[el(),el(),el()]};
+ new Function('document','fetch','window','parent','location',script)(doc,async()=>Response.json({cursor:3,more:false,items:[{seq:1,turn:'x',role:'maitre',body:'fictif'},{seq:2,turn:'x',role:'axi',body:'retour natif',provider:'native'},{seq:3,turn:'x',role:'oni',body:'moteur'}]}),{addEventListener(){}},{},{origin});
+ await new Promise(setImmediate);
+ const labels=ids.get('messages').children[0].children.map(a=>a.children[1].children[0].textContent);
+ assert.deepEqual(labels,['● Maître Jedi','● Axicron · agent natif','● Onicron · Gemma']);
+ const endpoint=origin+'/api/council/native/relay/read';
+ assert.equal((await worker.fetch(new Request(endpoint,{method:'POST',body:'{}'}),{})).status,404);
+});

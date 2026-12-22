@@ -1,6 +1,8 @@
 import {attachmentDownload,attachmentFetchSameOrigin,attachmentQuery,multipartTurnType,readAttachmentTurn,forwardAttachmentTurn} from './attachments.mjs';
 import {LiveCouncilJournal} from './journal.mjs';
 import {councilWorkersAI} from './workers-ai.mjs';
+import {NativeBroker} from './broker.mjs';
+import {nativeConfigEnabled,nativeDispatchEnabled,nativeInternalPath,nativeInternalRoute} from './native-relay.mjs';
 
 export const path='/api/council/live';
 export const origin='https://jonaxi-api.damiendethoor.workers.dev';
@@ -84,34 +86,45 @@ async function dispatchReserved(stub,x){
  }
 }
 export class LiveCouncilService {
- constructor(state,env){this.state=state;this.env=env;this.engine=env.COUNCIL_ENGINE??councilWorkersAI(env.AI);this.log=new LiveCouncilJournal(state.storage,env.COUNCIL_FREE_PLAN_VERIFIED==='true'&&env.COUNCIL_ATTACHMENTS_ENABLED==='true'&&env.JONAXI_TEST_MODE!=='true');}
+ constructor(state,env){this.state=state;this.env=env;this.engine=env.COUNCIL_ENGINE??councilWorkersAI(env.AI);this.log=new LiveCouncilJournal(state.storage,env.COUNCIL_FREE_PLAN_VERIFIED==='true'&&env.COUNCIL_ATTACHMENTS_ENABLED==='true'&&env.JONAXI_TEST_MODE!=='true');this.native=nativeConfigEnabled(env)?new NativeBroker(state.storage,id=>this.log.ownerText(id)):null;}
  async fetch(request){
   const u=new URL(request.url),env=this.env;
   if(u.origin!==bindingURL||env.COUNCIL_LIVE_ENABLED!=='true'||env.JONAXI_TEST_MODE==='true')return hidden();
   if(this.state.id.toString()!==env.COUNCIL_LIVE_ROOMS?.idFromName(room).toString())return hidden();
+  if(this.native&&nativeInternalPath(u.pathname))return nativeInternalRoute(request,env,this.native,this.log);
   const attachmentsEnabled=env.COUNCIL_FREE_PLAN_VERIFIED==='true'&&env.COUNCIL_ATTACHMENTS_ENABLED==='true';
   if(request.method==='GET'&&u.pathname==='/attachment'){
    const id=attachmentQuery(u.search);
    if(!attachmentsEnabled||!id)return hidden();
    try{return (await attachmentDownload(this.log.attachment(id)))??hidden();}catch{return hidden();}
   }
-  if(request.method==='GET'&&u.pathname==='/history'&&/^\?after=(0|[1-9][0-9]{0,8})(?:&media=1)?$/.test(u.search))
-   return reply(this.log.history(Number(u.searchParams.get('after')),attachmentsEnabled&&u.searchParams.get('media')==='1'));
+  if(request.method==='GET'&&u.pathname==='/history'&&/^\?after=(0|[1-9][0-9]{0,8})(?:&media=1)?$/.test(u.search)){
+   const result=this.log.history(Number(u.searchParams.get('after')),attachmentsEnabled&&u.searchParams.get('media')==='1',true);
+   if(nativeDispatchEnabled(env)&&this.native)result.nativeStatus=this.native.status(Date.now());
+   return reply(result);
+  }
   if(request.method!=='POST'||!['/turn','/run'].includes(u.pathname)||u.search||env.COUNCIL_FREE_PLAN_VERIFIED!=='true')return hidden();
   const hasAttachment=multipartTurnType(request);
   if(hasAttachment&&(!attachmentsEnabled||u.pathname!=='/turn'))return hidden();
   const x=hasAttachment?await readAttachmentTurn(request):await bodyOf(request);
   if(!x||hasAttachment&&x.status!==200)return reply({error:'invalid'},x?.status??400);
-  if(x.text&&!this.engine)return hidden();
+  if(x.text&&!this.engine&&!nativeDispatchEnabled(env))return hidden();
   const t=Date.now();
   if(u.pathname==='/run'){
-   const work=this.log.claim(x.id,t);
+   const work=this.log.claim(x.id,t,true);
    if(!work)return new Response(null,{status:204});
+   if(work.provider==='native'){
+    if(!this.native||!nativeDispatchEnabled(env)){this.log.stop(x.id);return new Response(null,{status:204});}
+    const result=await this.native.dispatch(x.id,Date.now(),fetch);
+    if(!['dispatch_result','already_reserved'].includes(result.state))this.log.stop(x.id);
+    return new Response(null,{status:204});
+   }
    await this.run({id:x.id,text:work.body},work.created);
    return new Response(null,{status:204});
   }
+  if(x.text&&nativeDispatchEnabled(env)&&!this.log.turnExists(x.id)){const availability=this.native?.status(t);if(!availability?.canSend)return reply({error:'agents-native-unavailable',reason:availability?.reason??'agents_unavailable'},503);}
   let result;
-  try{result=this.log.reserve(x.id,x.text,t,x.attachment??null);}catch{return reply({error:'storage-unavailable'},503);}
+  try{result=this.log.reserve(x.id,x.text,t,x.attachment??null,nativeDispatchEnabled(env)?'native':'gemma');}catch{return reply({error:'storage-unavailable'},503);}
   if(result.state!=='reserved')return reply(result,({replayed:200,conflict:409,'daily-limit':429,'storage-limit':503,'file-daily-limit':429,'file-storage-limit':503})[result.state]??400);
   return reply(result,202);
  }

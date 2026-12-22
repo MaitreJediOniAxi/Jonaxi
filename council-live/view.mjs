@@ -12,6 +12,8 @@ export const councilViewScript=String.raw`(function(){
  const roles={maitre:0,axi:1,oni:2};
  const agents=[...document.querySelectorAll('.agent')];
  const name=['Maître Jedi','Axicron · Gemma','Onicron · Gemma'];
+ const nativeLabels=['Maître Jedi','Axicron · agent natif','Onicron · agent natif'];
+ const nativeEnabled=document.body?.dataset?.councilNative==='on';
  const colors=['#e6b34c','#53caff','#b77bff'];
  const path='/api/council/live',headers={'Content-Type':'application/json'};
  let cursor=0,busy=false,closed=false,ready=false,pending=null;
@@ -49,7 +51,7 @@ export const councilViewScript=String.raw`(function(){
    a.className='msg';a.style.setProperty('--c',colors[i]);a.dataset.turn=x.turn;
    const img=agents[i].querySelector('img').cloneNode();img.className='face';
    const section=document.createElement('section'),n=document.createElement('span'),b=document.createElement('div');
-   n.className='name';n.textContent='● '+name[i];b.className='bubble';b.textContent=x.body;
+   n.className='name';n.textContent='● '+(x.provider==='native'?nativeLabels[i]:name[i]);b.className='bubble';b.textContent=x.body;
    section.append(n,b);attachToMessage(section,x);a.append(img,section);
    let group=groups.get(x.turn);
    if(!group){
@@ -57,6 +59,10 @@ export const councilViewScript=String.raw`(function(){
     groups.set(x.turn,group);log.prepend(group);
    }
    group.append(a);
+  }
+  if(nativeEnabled){
+   const notice=document.querySelector('.notice');
+   if(notice)notice.textContent=data.nativeStatus?.canSend===true?'Agents natifs inscrits · réponses différées possibles':data.nativeStatus?.reason==='rate_limit'?'Limite temporaire de demandes natives atteinte.':data.nativeStatus?.reason==='previous_pending'?'Une demande native est encore en cours.':'Agents natifs indisponibles · aucun remplacement automatique';
   }
   cursor=last;
   return data;
@@ -90,6 +96,7 @@ export const councilViewScript=String.raw`(function(){
    const r=await fetch(path,{method:'POST',credentials:'same-origin',...councilSubmission(pending)});
    if(closed)return;
    if(attachmentEnabled&&pending.file&&[400,413,415,422].includes(r.status)){pending=null;state('Pièce refusée. Le brouillon est conservé.');return;}
+   if(r.status===503){const failure=await r.clone().json().catch(()=>null);if(failure?.error==='agents-native-unavailable'){pending=null;state(failure.reason==='rate_limit'?'Limite temporaire atteinte. Texte conservé.':failure.reason==='previous_pending'?'Une demande est en cours. Texte conservé.':'Agents natifs indisponibles. Le texte est conservé.');return;}}
    if(r.status===429){pending=null;state('Limite d’usage atteinte aujourd’hui. Aucun renvoi automatique.');return;}
    if(r.status===404){ready=false;state('Session expirée. Aucun renvoi automatique.');return;}
    if(r.status===409){ready=false;state('Résultat incohérent. Ferme et rouvre le Conseil, sans renvoyer.');return;}
@@ -110,10 +117,11 @@ export const councilViewScript=String.raw`(function(){
  };
  void startup();
 })();`.replace('/*__COUNCIL_ATTACHMENTS__*/',()=>attachmentViewScript).replace('/*__COUNCIL_DICTATION__*/',()=>dictationViewScript).replace('/*__COUNCIL_EXCHANGES__*/',()=>exchangesViewScript).replace('/*__COUNCIL_GITHUB33__*/',()=>github33ViewScript);
-export function liveView({attachmentsEnabled=false,dictationEnabled=false,exchangesEnabled=false,github33Enabled=false}={}){
+export function liveView({attachmentsEnabled=false,dictationEnabled=false,exchangesEnabled=false,github33Enabled=false,nativeEnabled=false}={}){
  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
- const attrs=(github33Enabled?' data-council-github33="on"':'')+(exchangesEnabled?' data-council-exchanges="on"':'')+(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
- const shellWithExchanges=exchangesEnabled?shell.replace('<div id="messages"',exchangesMarkup+'<div id="messages"'):shell;
+ const attrs=(nativeEnabled?' data-council-native="on"':'')+(github33Enabled?' data-council-github33="on"':'')+(exchangesEnabled?' data-council-exchanges="on"':'')+(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
+ const roleShell=nativeEnabled?shell.replace('Axicron et Onicron · réponses générées par Gemma','Connexion des agents natifs en cours de vérification'):shell;
+ const shellWithExchanges=exchangesEnabled?roleShell.replace('<div id="messages"',exchangesMarkup+'<div id="messages"'):roleShell;
  const withCommands=github33Enabled?shellWithExchanges.replace('<div id="messages"',github33Markup+'<div id="messages"'):shellWithExchanges;
  const markup=attrs?withCommands.replace('<body>','<body'+attrs+'>'):withCommands;
  const body=markup.replace('<!--COUNCIL_SCRIPT-->',()=>'<script nonce="'+nonce+'">'+councilViewScript+'</script>');
