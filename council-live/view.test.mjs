@@ -150,3 +150,49 @@ test('private exchanges are read-only, signed, bounded and do not enter the mess
   const data=await res.json();assert.equal(data.items.length,2);assert.ok(data.items.some(r=>r.ref==='ONI-SYNCHRO-FICTIF-20261222'));assert.doesNotMatch(JSON.stringify(data),/example\.com|exclu/);
  }finally{globalThis.fetch=fetchBefore}
 });
+
+test('fixed GitHub command requires the owner, a dedicated binding and an explicit click; one receipt survives re-read',async()=>{
+ const origin='https://jonaxi-api.damiendethoor.workers.dev',path='/api/council/commands/github-33';
+ let owner=true,stored=null,calls=0;
+ const auth={prepare(){return {bind(){return {first:async()=>owner?{ok:1}:null}}}}};
+ const receipts={prepare(sql){return {bind(...args){return {first:async()=>stored?{status:stored.status,result:stored.result}:null,run:async()=>{
+  if(sql.startsWith('INSERT')){if(stored)return {meta:{changes:0}};stored={status:'pending',result:null};return {meta:{changes:1}};}
+  assert.match(sql,/^UPDATE/);assert.equal(stored.status,'pending');stored={status:args[0],result:args[1]};return {meta:{changes:1}};
+ }}}}}};
+ const env={AUTH_DB:auth,COUNCIL_LIVE_ENABLED:'true',COUNCIL_FREE_PLAN_VERIFIED:'true',COUNCIL_OWNER_DB_PINNED:'true',COUNCIL_LIVE_ROOMS:{},COUNCIL_GITHUB33_ENABLED:'true',COUNCIL_GITHUB33_ORIGIN:origin,COUNCIL_GITHUB33_D1:receipts};
+ const prev=globalThis.fetch;
+ globalThis.fetch=async (url,options)=>{calls++;assert.equal(url,'https://api.github.com/repos/MaitreJediOniAxi/Jonaxi/issues/33');assert.equal(options.method,'GET');return Response.json({number:33,url:'fictif',html_url:'https://github.com/MaitreJediOniAxi/Jonaxi/issues/33',state:'open',title:'Ticket fictif',updated_at:'2026-12-22T18:00:00Z',privateLookingField:'FICTIF-NON-PROJETE'});};
+ const headers={Cookie:'__Host-jonaxi='+key,Origin:origin,'Sec-Fetch-Site':'same-origin'};
+ const call=(suffix,method='GET',h=headers,e=env)=>worker.fetch(new Request(origin+path+suffix,{method,headers:h}),e,{});
+ try{
+  assert.equal((await call('/status','GET',{})).status,404);
+  assert.equal((await call('','POST',{...headers,Origin:'https://other.invalid'})).status,404);
+  assert.equal((await call('/status','GET',headers,{...env,JONAXI_TEST_MODE:'true'})).status,404);
+  assert.equal((await call('/status','GET',headers,{...env,COUNCIL_GITHUB33_D1:auth})).status,404);
+  assert.equal(calls,0);
+  const html=await (await worker.fetch(new Request(origin+'/conseil/direct',{headers}),env)).text();assert.match(html,/data-council-github33="on"/);assert.match(html,/Chantier GitHub n° 33/);
+  assert.ok(html.indexOf('id="github33Open"')<html.indexOf('id="messages"'));
+  assert.equal((await (await call('/status')).json()).receipt,null);
+  assert.equal(calls,0);
+  await Promise.all([call('','POST'),call('','POST'),call('','POST')]);assert.equal(calls,1);
+  const receipt=(await (await call('/status')).json()).receipt;assert.equal(receipt.status,'complete');assert.equal(receipt.result.number,33);assert.doesNotMatch(JSON.stringify(receipt),/FICTIF-NON-PROJETE/);
+  assert.deepEqual((await (await call('','POST')).json()).receipt,receipt);assert.equal(calls,1);
+  owner=false;assert.equal((await call('/status')).status,404);
+ }finally{globalThis.fetch=prev}
+});
+
+test('command panel opens independently of messages and never submits automatically',async()=>{
+ const real=new Function('document','fetch','window','parent','location',(await liveView({github33Enabled:true}).text()).match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)[1]);
+ const ids=new Map(),reads=[];
+ const node=()=>({children:[],dataset:{},setAttribute(){},append(...a){this.children.push(...a)},replaceChildren(...args){this.children=args}});
+ const document={body:{dataset:{councilGithub33:'on'}},getElementById(id){if(!ids.has(id))ids.set(id,node());return ids.get(id);},createElement:node,querySelectorAll:()=>[]};
+ const draft=document.getElementById('draft');draft.value='Brouillon préservé';document.getElementById('github33Panel').hidden=true;
+ const receipt={status:'complete',result:{number:33,state:'open',title:'Ticket fictif',updatedAt:'2026-12-22T18:00:00Z'}};
+ let completed=false;
+ real(document,async (path,options)=>{const verb=options.method??'GET';reads.push([path,verb]);if(path==='/api/council/live?after=0')return Response.json({items:[],more:false,cursor:0});if(verb==='POST')completed=true;return Response.json({receipt:completed?receipt:null});},{addEventListener(){}},{},{origin});
+ await new Promise(setImmediate);assert.deepEqual(reads,[['/api/council/live?after=0','GET']]);
+ ids.get('github33Open').onclick();await new Promise(setImmediate);assert.equal(ids.get('github33Read').disabled,false);
+ ids.get('github33Read').onclick();ids.get('github33Read').onclick();await new Promise(setImmediate);assert.equal(ids.get('github33Read').disabled,true);assert.match(ids.get('github33Status').textContent,/Reçu unique/);
+ ids.get('github33Open').onclick();ids.get('github33Open').onclick();await new Promise(setImmediate);
+ assert.equal(reads.filter(r=>r[1]==='POST').length,1);assert.equal(draft.value,'Brouillon préservé');assert.equal(ids.get('messages').children.length,0);
+});
