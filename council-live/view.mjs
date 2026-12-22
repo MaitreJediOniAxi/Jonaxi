@@ -1,3 +1,4 @@
+import {exchangesMarkup,exchangesViewScript} from './view-exchanges.mjs';
 import {shell} from './shell.mjs';
 import {attachmentViewScript} from './view-attachments.mjs';
 import {dictationViewScript} from './view-dictation.mjs';
@@ -18,6 +19,7 @@ export const councilViewScript=String.raw`(function(){
  const sleep=()=>new Promise(r=>setTimeout(r,260));
 /*__COUNCIL_ATTACHMENTS__*/
 /*__COUNCIL_DICTATION__*/
+/*__COUNCIL_EXCHANGES__*/
  function state(msg){
   status.textContent=msg;send.disabled=!ready||closed||busy;draft.readOnly=!!pending;
   if(attachmentEnabled){clip.disabled=!ready||closed||busy||!!pending;showAttachment();}
@@ -105,11 +107,12 @@ export const councilViewScript=String.raw`(function(){
   finally{busy=false;send.disabled=!ready||closed;draft.readOnly=!!pending;if(attachmentEnabled){clip.disabled=!ready||closed||!!pending;showAttachment();}if(dictationEnabled)mic.disabled=!ready||closed||!!pending;}
  };
  void startup();
-})();`.replace('/*__COUNCIL_ATTACHMENTS__*/',()=>attachmentViewScript).replace('/*__COUNCIL_DICTATION__*/',()=>dictationViewScript);
-export function liveView({attachmentsEnabled=false,dictationEnabled=false}={}){
+})();`.replace('/*__COUNCIL_ATTACHMENTS__*/',()=>attachmentViewScript).replace('/*__COUNCIL_DICTATION__*/',()=>dictationViewScript).replace('/*__COUNCIL_EXCHANGES__*/',()=>exchangesViewScript);
+export function liveView({attachmentsEnabled=false,dictationEnabled=false,exchangesEnabled=false}={}){
  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
- const attrs=(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
- const markup=attrs?shell.replace('<body>','<body'+attrs+'>'):shell;
+ const attrs=(exchangesEnabled?' data-council-exchanges="on"':'')+(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
+ const shellWithExchanges=exchangesEnabled?shell.replace('<div id="messages"',exchangesMarkup+'<div id="messages"'):shell;
+ const markup=attrs?shellWithExchanges.replace('<body>','<body'+attrs+'>'):shellWithExchanges;
  const body=markup.replace('<!--COUNCIL_SCRIPT-->',()=>'<script nonce="'+nonce+'">'+councilViewScript+'</script>');
  return new Response(body,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
   'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"}});

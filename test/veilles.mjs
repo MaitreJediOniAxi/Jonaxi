@@ -35,7 +35,7 @@ const call=(path='/api/modules/veilles',withSession=true,method='GET',settings=e
   worker.fetch(new Request(host+path,{method,headers:withSession?{cookie:session}:{}}),settings);
 const old=documentPlaceholder();
 const release=(await (await call('/health/version')).json());
-assert.equal(release.build,'conseil-dictee-visible-01');
+assert.equal(release.build,'conseil-echanges-01');
 assert.equal(release.dialoguePickupProof,'council-exact-01');
 assert.equal(release.cockpitRecent,'verified-work-01');
 assert.equal(release.dialogueMulti,'explicit-choice-01');
@@ -67,7 +67,7 @@ assert.equal(face.status,200);new vm.Script(await face.text());
 const cockpit=await call('/cockpit?fresh=1&open=actions');
 assert.equal(cockpit.status,200);
 const html=await cockpit.text();
-assert.match(html,/>V1\.49\.36<small/);
+assert.match(html,/>V1\.49\.37<small/);
 const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
 assert.ok(scripts.length);
 for(const script of scripts)new vm.Script(script);
@@ -117,3 +117,4 @@ console.log('Veilles: lecture protégée, deux pages, tri, dédoublonnage, liens
 
 const {execFileSync}=await import("node:child_process");
 for(const file of ["photo-picker.mjs","mail-enrollment.mjs","sav-photo.mjs"])execFileSync(process.execPath,[new URL(file,import.meta.url).pathname],{stdio:"inherit"});
+

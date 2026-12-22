@@ -125,3 +125,28 @@ test('dictation reports only text actually inserted, and keyboard fallback never
  recognition.onend();mic.onclick();const old=recognition;old.onerror({error:'not-allowed'});old.onresult(final('tardif'));assert.equal(draft.value,'Début bonjour');assert.equal(draft.focused,undefined);mic.onclick();assert.equal(draft.focused,true);assert.match(ids.get('status').textContent,/micro du clavier iPhone/);
  assert.deepEqual(reads,[['/api/council/live?after=0','GET']]);
 });
+
+
+test('private exchanges are read-only, signed, bounded and do not enter the message composer',async()=>{
+ const origin='https://jonaxi-api.damiendethoor.workers.dev',path='/api/council/exchanges';
+ const env={AUTH_DB:{prepare(){return {bind(){return {first:async()=>({ok:true})}}}}},COUNCIL_LIVE_ENABLED:'true',COUNCIL_FREE_PLAN_VERIFIED:'true',COUNCIL_OWNER_DB_PINNED:'true',COUNCIL_LIVE_ROOMS:{},COUNCIL_EXCHANGES_ENABLED:'true',COUNCIL_DICTATION_ENABLED:'true',COUNCIL_ATTACHMENTS_ENABLED:'true',NOTION_TOKEN:'fixture'};
+ const headers={Cookie:'__Host-jonaxi='+key,'Sec-Fetch-Site':'same-origin'};
+ const id='00000000-0000-0000-0000-000000000001';
+ const row=(plain_text,created_time='2026-12-22T18:00:00Z')=>({id,created_time,type:'paragraph',paragraph:{rich_text:[{plain_text}]}});
+ const fetchBefore=globalThis.fetch;let reads=0;
+ globalThis.fetch=async (url,init)=>{reads++;assert.equal(new URL(url).origin,'https://api.notion.com');assert.equal(init.method,'GET');return Response.json({has_more:false,results:[row('ONI-SYNCHRO-FICTIF-20261222 | Onicron → Conseil | Fictif'),row('AXI-RETOUR-ONI-FICTIF-20261222 | Axicron → Onicron | Exemple [source](https://example.com)'),row('AXI-FAUX-20261222 | Onicron → Axicron | exclu'),row('AXI-REPRISE-PROJETS | 2026-12-22 18:00 | exclu')]});};
+ try{
+  assert.equal((await worker.fetch(new Request(origin+path),env)).status,404);
+  assert.equal((await worker.fetch(new Request(origin+path,{method:'POST',headers}),env)).status,404);
+  assert.equal((await worker.fetch(new Request(origin+path,{headers}),{...env,COUNCIL_EXCHANGES_ENABLED:'false'})).status,404);
+  assert.equal((await worker.fetch(new Request(origin+path,{headers}),{...env,JONAXI_TEST_MODE:'true'})).status,404);
+  assert.equal(reads,0);
+  const html=await (await worker.fetch(new Request(origin+'/conseil/direct',{headers}),env)).text();
+  assert.match(html,/data-council-exchanges="on"/);
+  assert.ok(html.indexOf('id="councilExchanges"')<html.indexOf('id="messages"'));
+  assert.ok(html.indexOf('id="messages"')<html.indexOf('id="status"'));
+  assert.match(html,/data-council-dictation="on"/);assert.match(html,/data-council-attachments="on"/);
+  const res=await worker.fetch(new Request(origin+path,{headers}),env);assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'private, no-store');assert.equal(reads,1);
+  const data=await res.json();assert.equal(data.items.length,2);assert.ok(data.items.some(r=>r.ref==='ONI-SYNCHRO-FICTIF-20261222'));assert.doesNotMatch(JSON.stringify(data),/example\.com|exclu/);
+ }finally{globalThis.fetch=fetchBefore}
+});
