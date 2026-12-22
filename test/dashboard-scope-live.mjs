@@ -20,3 +20,10 @@ test('scope approval missing, later revision or duplicate cannot present old sco
  assert.equal(architectureScope([...source,b('PROJECT-REQUEST-STEP-V1',{...step,ref:'AUTRE',status:'À vérifier'})],[]),null);
  assert.equal(architectureScope([b('DASHBOARD-BASELINE-V1',{...base,domains:base.domains.slice(0,23)}),source[1]],[]),null);
 });
+
+test('private exact project links show distinct verified steps without exposing project identity or inventing a score',()=>{
+ const id='12345678-1234-5234-8234-123456789abc',link={domain:'memoire',projectId:id,scopeRevision:base.revision,ref:'AXI-P4-10-DOMAIN-LINK-20261222'};const source=[b('DASHBOARD-BASELINE-V1',base),b('PROJECT-REQUEST-STEP-V1',step),b('DASHBOARD-DOMAIN-LINK-V1',link)];
+ const project={id,title:'private title',steps:[{status:'Vérifié',proof:'private'},{status:'Vérifié'},{status:'En pause'}]};const modules=[{id:'veilles',requests:[{}]},{id:'conseil',requests:[{},{}]}];
+ let result=architectureScope(source,modules,[project]);const get=(r,n)=>r.groups.flatMap(g=>g.domains).find(x=>x.id===n);assert.deepEqual(get(result,'memoire'),{id:'memoire',title:'memoire',mapped:true,kind:'project',requestCount:null,stepCount:3,verifiedSteps:1});assert.equal(get(result,'moteur-veille').requestCount,1);assert.equal(get(result,'coordination').requestCount,2);assert.equal(result.score,null);assert(!JSON.stringify(result).includes(id));assert(!JSON.stringify(result).includes('private'));
+ assert.equal(get(architectureScope([...source,source[2]],modules,[project]),'memoire').mapped,false);assert.equal(get(architectureScope(source,modules,[{...project,parentModule:'architecture'}]),'memoire').mapped,false);assert.equal(get(architectureScope(source,modules,[]),'memoire').mapped,false);assert.equal(get(architectureScope([...source,b('DASHBOARD-DOMAIN-LINK-V1',{...link,domain:'harley'})],modules,[project]),'memoire').mapped,false);
+});

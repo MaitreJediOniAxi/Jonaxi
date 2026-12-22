@@ -518,5 +518,5 @@ export async function pilotageSource(env){
   if(x.partial)throw Error("source-partielle");
   const projects=projectRecords(x.blocks,false);
   const modules=requestRegister(x.blocks,projects,false);
-  return {projects,modules,partial:false,architecture:architectureScope(x.blocks,modules)};
+  return {projects,modules,partial:false,architecture:architectureScope(x.blocks,modules,projects)};
 }
