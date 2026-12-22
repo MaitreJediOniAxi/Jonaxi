@@ -18,7 +18,7 @@ const ctx={openModule(){},loadProjects:key=>opened.push(key),d,document:{createE
  return worker.fetch(new Request(origin+path,{...o,headers:{...o.headers,Origin:origin,Cookie:'__Host-jonaxi='+'a'.repeat(64)}}),env);
 }};
 vm.createContext(ctx);vm.runInContext(js,ctx);jarvis.onclick();
-const [input,preview,register,ask,answer,result]=d.children[0].children;
+const [original,input,preview,register,ask,interpretation,answer,result]=d.children[0].children;assert.equal(original.textContent,'Demande originale');assert.equal(interpretation.textContent,'Interprétation et traitement');
 assert.equal(d.children[0].children.some(el=>el.textContent==='Dicter sur iPhone'),false);
 assert.equal(preview.textContent,'Voir le dossier proposé');
 const exact='« 1. Surveille la Road Glide », puis « 2. Planifie un rendez-vous vendredi »';
