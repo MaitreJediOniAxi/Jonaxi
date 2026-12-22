@@ -33,7 +33,8 @@
     "COUNCIL_OWNER_DB_PINNED": "true",
     "COUNCIL_OWNER_PROOF_ONLY": "false",
     "COUNCIL_NATIVE_RELAY_ENABLED": "false",
-    "COUNCIL_NATIVE_DISPATCH_ENABLED": "false"
+    "COUNCIL_NATIVE_DISPATCH_ENABLED": "false",
+    "PILOTAGE_READ_KEY_SHA256": "dacdeafd19a812ad21fb08bf2aae894a47567fe99e82620ee306d25b233ec567"
   },
   "keep_vars": true,
   "durable_objects": {

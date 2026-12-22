@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {projectRecords,requestRegister} from '../projects.js';
+import {pilotageProjection,pilotageRoute} from '../pilotage.mjs';
+import {createHash} from 'node:crypto';
+const origin='https://jonaxi-api.damiendethoor.workers.dev',route=origin+'/api/pilotage/live';
+const now=Date.now();
+const at=i=>new Date(now-60000+i).toISOString();
+const req='conseil-realtime-p0-jalon6',owner='Axicron',proof='https://github.com/MaitreJediOniAxi/Jonaxi/pull/62';
+const block=(type,prefix,x,i)=>({type,created_time:at(i),[type]:{rich_text:[{plain_text:prefix+' | '+JSON.stringify(x)}]}});
+const open=block('code','PROJECT-REQUEST-V1',{id:req,title:'PRIVÉ-FIXTURE',module:'conseil',status:'En cours',owner,sources:[{channel:'Axicron',ref:'FIXTURE'}]},0);
+const e=(type,stepId,status,i,extra={})=>block(type,'PROJECT-REQUEST-STEP-V1',{requestId:req,stepId,title:'PRIVÉ-FIXTURE',detail:'NE PAS TRANSMETTRE',status,owner,proof,ref:'AXI-FIXTURE',...extra},i);
+const rows=[open,e('paragraph','AGENTS','En cours',1,{activity:{state:'active',owner,label:'PRIVÉ-FIXTURE',until:new Date(now+60000).toISOString()}}),e('code','AGENTS','En attente',2),e('code','RECONCILIATION-RESIDUS','Terminé',3),e('code','IMPORT-REX-SELECTIF','Vérifié',4),e('code','INDEX-RECHERCHE-ARCHIVE','Vérifié',5),e('code','AGENTS','Vérifié',6,{stage:'test'}),e('code','P3-ARCHITECTURE-AGENTS','Vérifié',7)];
+const projects=projectRecords(rows,false),modules=requestRegister(rows,projects,false);
+const source={projects,modules,partial:false};
+test('code blocks and latest waiting states are honored; test records never overwrite production',()=>{
+ const d=modules.find(m=>m.id==='conseil').requests[0];
+ assert.equal(d.steps.find(s=>s.stepId==='AGENTS').status,'En attente');
+ assert.equal(d.steps.find(s=>s.stepId==='AGENTS').activity,null);
+ assert.equal(d.steps.find(s=>s.stepId==='RECONCILIATION-RESIDUS').status,'Vérifié');
+ assert.equal(d.steps.find(s=>s.stepId==='IMPORT-REX-SELECTIF').status,'Vérifié');
+});
+test('projection has exactly 19 groups and only fixed generic labels, verified source and no raw text',()=>{
+ const p=pilotageProjection(source,now);
+ assert.equal(p.tasks.length,19);
+ assert.equal(new Set(p.tasks.map(t=>t.id)).size,19);
+ assert.equal(p.tasks.find(t=>t.id==='P1-03').status,'done');
+ assert.equal(p.tasks.find(t=>t.id==='P1-02').status,'wait');
+ assert.equal(p.tasks.find(t=>t.id==='P2-01').status,'done');
+ assert.equal(p.tasks.find(t=>t.id==='P4-07').priority,'P2');
+ assert.equal(p.activities.length,0);
+ assert(!JSON.stringify(p).includes('PRIVÉ-FIXTURE'));assert(!JSON.stringify(p).includes('NE PAS TRANSMETTRE'));assert(!JSON.stringify(p).includes(proof));
+ assert.throws(()=>pilotageProjection({...source,partial:true},now));
+});
+test('active only while an actual owned unexpired signal exists',()=>{
+ const ms=requestRegister([open,e('code','AGENTS','En cours',1,{activity:{state:'active',owner,label:'fixture',until:new Date(now+10000).toISOString()}})],[],false);
+ const p=pilotageProjection({projects:[],modules:ms},now);assert.equal(p.tasks.find(t=>t.id==='P1-02').status,'open');
+ const future=pilotageProjection({projects:[],modules:ms},now+11000);assert.equal(future.tasks.find(t=>t.id==='P1-02').status,'wait');
+});
+test('only scoped bearer GET can reach source; failure never emits partial status; short cache',async()=>{
+ const token='a'.repeat(64),other='b'.repeat(64),hash=t=>createHash('sha256').update(t).digest('hex');
+ const env={PILOTAGE_READ_KEY_SHA256:hash(token)};
+ let calls=0;const load=async()=>{calls++;return source;};
+ for(const r of [new Request(route),new Request(route,{headers:{Authorization:'Bearer '+other}}),new Request(route+'?anything=1',{headers:{Authorization:'Bearer '+token}}),new Request(route,{method:'POST',headers:{Authorization:'Bearer '+token}}),new Request(route,{headers:{Cookie:'fixture',Authorization:'Bearer '+token}})])
+  assert.equal((await pilotageRoute(r,env,{load,now:()=>now})).status,404);
+ assert.equal((await pilotageRoute(new Request(route,{headers:{Authorization:'Bearer '+token}}),{...env,JONAXI_TEST_MODE:'true'},{load,now:()=>now})).status,404);
+ assert.equal(calls,0);
+ const req=()=>new Request(route,{headers:{Authorization:'Bearer '+token}});
+ assert.equal((await pilotageRoute(req(),env,{load,now:()=>now})).status,200);
+ assert.equal((await pilotageRoute(req(),env,{load,now:()=>now+1000})).status,200);assert.equal(calls,1);
+ const failure=await pilotageRoute(req(),env,{load:async()=>({...source,partial:true}),now:()=>now+21000});
+ assert.equal(failure.status,503);assert.deepEqual(await failure.json(),{error:'lecture-incomplete',synchronized:false});
+});
