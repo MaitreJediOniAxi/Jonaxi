@@ -1,7 +1,7 @@
 const API='https://api.notion.com/v1';
 const UUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const ACTIONS='433c3da5-045b-8141-9889-cc9b4aa87084';
-const SIZE=5*1024*1024, REQUEST_MAX=SIZE+16384;
+const SIZE=5*1024*1024, REQUEST_MAX=SIZE+32768;
 const rich=v=>({type:'text',text:{content:v}});
 const from=b=>(b?.paragraph?.rich_text??[]).map(v=>v.plain_text??v.text?.content??'').join('');
 const actionLink=(page,id)=>'https://app.notion.com/p/'+page.replaceAll('-','')+'#'+id.replaceAll('-','');
@@ -49,13 +49,13 @@ export async function actionFeedbackRoute(request,env,reply,{authenticated,upstr
  const bytes=Number(request.headers.get('Content-Length'));if(bytes>REQUEST_MAX)return fail('Pièce trop volumineuse.',413);
  let body;try{body=await boundedForm(request);}catch(e){return fail('Pièce trop volumineuse ou formulaire illisible.',e instanceof RangeError?413:400);}
  const id=extract(body,'id'),expected=extract(body,'expected'),proposal=extract(body,'proposal').trim(),files=body.getAll('file'),file=files[0];
- if(!UUID.test(id)||!expected||expected.length>2000||!proposal||proposal.length>500||proposal.includes(' | ')||files.length!==1)return fail('Retour incomplet ou invalide.',400);
+ if(!UUID.test(id)||!expected||expected.length>8000||!proposal||proposal.length>500||proposal.includes(' | ')||files.length!==1)return fail('Retour incomplet ou invalide.',400);
  const type=await format(file);if(!type)return fail('Joins une capture PNG, JPEG, HEIC ou un PDF de 5 Mio maximum.',415);
  const [ext,mime]=type, filename='piece-retour.'+ext;
  const part=expected.split(' | ');
  if(!feedbackCard(part))return fail('Cette fiche n’accepte pas les pièces de retour.',403);
  const estimated=part.join(' | ').length+proposal.length+160;
- if(estimated>2000)return fail('Le retour dépasse la taille maximale de la fiche. Aucun dépôt.',413);
+ if(estimated>9000)return fail('Le retour dépasse la taille maximale de la fiche. Aucun dépôt.',413);
  const base='/blocks/'+id;
  const auth={Authorization:'Bearer '+env.NOTION_TOKEN.trim(),'Notion-Version':'2026-03-11'};
  const call=async(path,method='GET',payload)=>{
