@@ -12,6 +12,11 @@
       "binding": "COUNCIL_GITHUB33_D1",
       "database_name": "jonaxi-conseil-commandes-prod",
       "database_id": "d2732cbb-242f-4a65-877c-5068797341fc"
+    },
+    {
+      "binding": "ACTION_FEEDBACK_DB",
+      "database_name": "jonaxi-actions-retours-prod",
+      "database_id": "999a6517-4f53-4255-b6f7-d1afd0239e32"
     }
   ],
   "ai": {
@@ -34,7 +39,9 @@
     "COUNCIL_OWNER_PROOF_ONLY": "false",
     "COUNCIL_NATIVE_RELAY_ENABLED": "false",
     "COUNCIL_NATIVE_DISPATCH_ENABLED": "false",
-    "PILOTAGE_READ_KEY_SHA256": "dacdeafd19a812ad21fb08bf2aae894a47567fe99e82620ee306d25b233ec567"
+    "PILOTAGE_READ_KEY_SHA256": "dacdeafd19a812ad21fb08bf2aae894a47567fe99e82620ee306d25b233ec567",
+    "ACTION_FEEDBACK_ENABLED": "true",
+    "ACTION_FEEDBACK_PRIVATE_PAGE": "433c3da5-045b-8141-9889-cc9b4aa87084"
   },
   "keep_vars": true,
   "durable_objects": {
