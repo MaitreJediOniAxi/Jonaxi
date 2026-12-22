@@ -55,9 +55,9 @@ export function projectLink(raw){
   }catch{}
   return null;
 }
-async function scan(headers,endpoint=API,signal){
+async function scan(headers,endpoint=API,signal,maxPages=10){
   const blocks=[],seen=new Set();let cursor=null;
-  for(let page=0;page<10;page++){
+  for(let page=0;page<maxPages;page++){
     const u=new URL(endpoint);u.searchParams.set("page_size","100");if(cursor)u.searchParams.set("start_cursor",cursor);
     const r=await fetch(u,{headers,signal});
     if(!r.ok)throw Error("Notion HTTP "+r.status);
@@ -457,7 +457,8 @@ export async function projectsRoute(request,env,reply){
       if(count)return reply({active:1+projects.filter(project=>!project.parentModule&&project.status!=="Terminé").length,partial:x.partial});
       if(!x.partial&&pendingProofs.size){
         try{
-          const council=await scan(headers,COUNCIL_API,AbortSignal.timeout(2500));
+          // Read the whole bounded register: a later duplicate must still invalidate the link.
+          const council=await scan(headers,COUNCIL_API,AbortSignal.timeout(6500),18);
           if(!council.partial)modules=requestRegister(x.blocks,projects,test,{proofs:councilPickupIndex(council.blocks)});
         }catch{/* No source confirmation: keep the receipt, never attest a pickup. */}
       }
