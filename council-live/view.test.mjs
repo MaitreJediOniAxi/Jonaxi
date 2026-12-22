@@ -102,10 +102,26 @@ test('newest exchange first, reply order stable across pages, no writes on reope
 });
 const rolesExpected=['maitre','axi','oni'];
 
-test('status appears before the newest exchange and is announced exactly once',async()=>{
+test('status is announced exactly once beside the editable draft',async()=>{
  const html=await liveView().text();
  assert.equal((html.match(/id="status"/g)??[]).length,1);
- assert.match(html,/<small id="status" role="status" aria-atomic="true"><\/small><div id="messages" role="log"/);
+ assert.match(html,/<div class="compose"><small id="status" role="status" aria-atomic="true"><\/small>/);
+ assert.match(html,/aria-label="Brouillon du Conseil" aria-describedby="status"/);
  assert.ok(html.indexOf('id="status"')<html.indexOf('id="draft"'));
  assert.equal((html.match(/id="send"/g)??[]).length,1);
+});
+
+test('dictation reports only text actually inserted, and keyboard fallback never sends',async()=>{
+ const real=new Function('document','fetch','window','parent','location',(await liveView({dictationEnabled:true}).text()).match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)[1]);
+ let recognition;const ids=new Map(),reads=[];
+ const node=()=>({children:[],dataset:{},setAttribute(){},replaceChildren(...args){this.children=args}});
+ const document={body:{dataset:{councilDictation:'on'}},getElementById(id){if(!ids.has(id))ids.set(id,node());return ids.get(id);},querySelectorAll:()=>[]};
+ const draft=document.getElementById('draft');draft.value='Début';draft.focus=()=>{draft.focused=true};draft.setSelectionRange=(a,b)=>{draft.range=[a,b]};draft.scrollHeight=12;
+ class Speech{constructor(){recognition=this}start(){}stop(){this.onend()}abort(){this.onend()}}
+ real(document,async (path,options)=>{reads.push([path,options.method??'GET']);return Response.json({items:[],more:false,cursor:0});},{SpeechRecognition:Speech,addEventListener(){}},{},{origin});
+ await new Promise(setImmediate);const mic=ids.get('mic');assert.equal(mic.disabled,false);mic.onclick();
+ const final=words=>({resultIndex:0,results:[Object.assign([{transcript:words}],{isFinal:true})]});
+ recognition.onresult(final('bonjour'));assert.equal(draft.value,'Début bonjour');assert.deepEqual(draft.range,[13,13]);assert.match(ids.get('status').textContent,/Texte de la dictée ajouté/);
+ recognition.onend();mic.onclick();const old=recognition;old.onerror({error:'not-allowed'});old.onresult(final('tardif'));assert.equal(draft.value,'Début bonjour');assert.equal(draft.focused,undefined);mic.onclick();assert.equal(draft.focused,true);assert.match(ids.get('status').textContent,/micro du clavier iPhone/);
+ assert.deepEqual(reads,[['/api/council/live?after=0','GET']]);
 });
