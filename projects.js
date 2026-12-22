@@ -6,7 +6,7 @@ const PICKUP_REF = /^AXI-DIALOGUE-PRISE-[A-Z0-9-]{1,56}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CATEGORIES = new Set(["JONAXI","Maison et plans","NSG","Autre"]);
 const STATES = new Set(["À prendre en charge","En cours","À vérifier","Terminé","En pause"]);
-const STEP_STATES = new Set(["À faire","En cours","En test","À vérifier","Vérifié","Bloqué"]);
+const STEP_STATES = new Set(["À faire","En cours","En test","À vérifier","Vérifié","Bloqué","En attente","En pause","Terminé"]);
 const OWNERS = new Set(["Axicron","Onicron","Damien","À attribuer"]);
 const pending = new Map();
 const PRIORITIES = new Set(["P1","P2","P3"]);
@@ -34,6 +34,9 @@ function activeWork(x,at){
   if(x.state==="active"&&(!until||!Number.isFinite(start)||start>now||end<=now||end-start>2*60*60*1000))return null;
   return {state:x.state,owner:x.owner,label:field(x.label,130),until};
 }
+function recordBlock(block){return block.type==="paragraph"||block.type==="code";}
+function stableProofRef(value){return typeof value==="string"&&/^[A-Za-z0-9][A-Za-z0-9-]{2,120}$/.test(value)?value:null;}
+function stepStatus(step){return step.status==="Terminé"?(projectLink(step.proof)||stableProofRef(step.ref)?"Vérifié":"À vérifier"):step.status;}
 function blockText(block){
   const r=block[block.type]?.rich_text;
   return Array.isArray(r)?r.map(x=>typeof x.plain_text==="string"?x.plain_text:(typeof x.text?.content==="string"?x.text.content:"")).join(""):"";
@@ -55,7 +58,7 @@ export function projectLink(raw){
   }catch{}
   return null;
 }
-async function scan(headers,endpoint=API,signal,maxPages=10){
+async function scan(headers,endpoint=API,signal,maxPages=20){
   const blocks=[],seen=new Set();let cursor=null;
   for(let page=0;page<maxPages;page++){
     const u=new URL(endpoint);u.searchParams.set("page_size","100");if(cursor)u.searchParams.set("start_cursor",cursor);
@@ -73,7 +76,7 @@ async function scan(headers,endpoint=API,signal,maxPages=10){
 export function projectRecords(blocks,test=false){
   const projects=new Map(),notes=[],docs=[],briefs=[],steps=[],priorities=[],activities=[],deadlines=[];
   for(const block of blocks){
-    if(block.type!=="paragraph")continue;
+    if(!recordBlock(block))continue;
     const line=blockText(block);
     const x=parse(line,"PROJECT-V1 | ");
     if(x&&UUID.test(x.id)&&CATEGORIES.has(x.category)&&field(x.title,110)&&field(x.need,3000)){
@@ -97,8 +100,8 @@ export function projectRecords(blocks,test=false){
       briefs.push({projectId:brief.projectId,goal:field(brief.goal,900),constraints:field(brief.constraints,900),deliverables:field(brief.deliverables,900),acceptance:field(brief.acceptance,900),at:iso(block.created_time)});
     }
     const step=parse(line,"PROJECT-STEP-V1 | ");
-    if(step&&UUID.test(step.projectId)&&typeof step.stepId==="string"&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)){
-      steps.push({projectId:step.projectId,stepId:step.stepId,title:field(step.title,140),owner:step.owner,status:step.status,detail:field(step.detail,450),proof:projectLink(step.proof),order:Number.isInteger(step.order)&&step.order>=1&&step.order<=99?step.order:99,at:iso(block.created_time)});
+    if(step&&UUID.test(step.projectId)&&typeof step.stepId==="string"&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
+      steps.push({projectId:step.projectId,stepId:step.stepId,title:field(step.title,140),owner:step.owner,status:stepStatus(step),detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)&&step.order>=1&&step.order<=99?step.order:99,at:iso(block.created_time)});
     }
     const f=parse(line,"PROJECT-DOCUMENT-V1 | ");
     if(f&&UUID.test(f.projectId)&&field(f.title,140)&&projectLink(f.url))docs.push({projectId:f.projectId, title:field(f.title,140),url:projectLink(f.url),version:field(f.version,30),at:iso(block.created_time)});
@@ -150,8 +153,10 @@ function requestDisplay(d){
      underway.filter(s=>s.owner===activity.owner).length===1))?activity:null;
   d.activity=eligible[0]?.activity||legacy||null;
   if(d.activity||underway.length)d.status="En cours";
+  else if(steps.some(s=>s.status==="Bloqué"))d.status="En attente";
   else if(steps.some(s=>s.status==="En test"))d.status="En test";
   else if(steps.some(s=>s.status==="À vérifier"))d.status="À vérifier";
+  else if(steps.some(s=>s.status==="En attente"||s.status==="En pause"))d.status="En attente";
 }
 function projectDisplay(p){
   if(["Terminé","En pause","À vérifier"].includes(p.status)){
@@ -199,12 +204,12 @@ function councilPickupIndex(blocks){
 export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unresolved=null}={}){
   const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[], requestSteps=[], pickupNotes=[];
   for(const block of blocks){
-    if(block.type!=="paragraph")continue;
+    if(!recordBlock(block))continue;
     const line=blockText(block);
     const step=parse(line,"PROJECT-REQUEST-STEP-V1 | ");
     if(step&&REQ_KEY.test(step.requestId)&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
       if(step.stepId==='PRISE-EN-CHARGE'){pickupNotes.push({id:step.requestId,owner:step.owner,status:step.status,stage:step.stage||null,at:iso(block.created_time),proof:step.proofRef===undefined?dialoguePickupProof(step.proof):null,ref:typeof step.proofRef==="string"&&PICKUP_REF.test(step.proofRef)?step.proofRef:null});continue;}
-      requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:step.status,owner:step.owner,activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
+      requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:stepStatus(step),owner:step.owner,activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
       continue;
     }
     const x=parse(line,"PROJECT-REQUEST-V1 | ");
@@ -266,7 +271,7 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
   for(const p of projects){p.requests=all.filter(d=>d.projectId===p.id);projectDisplay(p);}
   const parents=[];
   for(const block of blocks){
-    if(block.type!=="paragraph")continue;
+    if(!recordBlock(block))continue;
     const link=parse(blockText(block),"PROJECT-MODULE-V1 | ");
     if(link&&typeof link.projectId==="string"&&knownProjects.has(link.projectId.toLowerCase())&&MODULE_IDS.has(link.module)&&(!link.stage||link.stage==="test"&&test))
       parents.push({id:link.projectId.toLowerCase(),module:link.module,at:iso(block.created_time)});
@@ -501,4 +506,15 @@ export async function projectsRoute(request,env,reply){
     pending.set(input.id,true);
     try{const [data,code]=await newProject(input,headers);return reply(data,code);}finally{pending.delete(input.id);}
   }catch{return reply({error:"Lecture ou enregistrement Projets indisponible."},502);}
+}
+
+export async function pilotageSource(env){
+  const apiKey=typeof env.NOTION_TOKEN==="string"?env.NOTION_TOKEN.trim():"";
+  if(!apiKey||env.JONAXI_TEST_MODE==="true")throw Error("source-indisponible");
+  const headers={Authorization:"Bearer "+apiKey,"Notion-Version":"2022-06-28","Content-Type":"application/json"};
+  const x=await scan(headers,API,AbortSignal.timeout(20000),28);
+  if(x.partial)throw Error("source-partielle");
+  const projects=projectRecords(x.blocks,false);
+  const modules=requestRegister(x.blocks,projects,false);
+  return {projects,modules,partial:false};
 }

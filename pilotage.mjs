@@ -1,0 +1,73 @@
+import {pilotageSource} from './projects.js';
+const origin='https://jonaxi-api.damiendethoor.workers.dev';
+export const pilotagePath='/api/pilotage/live';
+const A='conseil-realtime-p0-jalon6',D='dialogue-demandes-durables',V='dashboard-pilotage-jonaxi',I='9745912a-6558-47ff-b8a2-ff7cb5f16161',M='807c0d80-f9ab-43d2-beaa-b29ad3736602';
+const R=(request,step=null)=>['r',request,step],P=(project,step)=>['p',project,step],all=(id,steps)=>steps.map(s=>R(id,s));
+/** Exact correspondence from the operating queue P1–P4. No private project titles or free text exposed. */
+const GROUPS=[
+ ['P1-01','P1','Conseil','Axi','Commande GitHub unique',[R(A,'COMMANDE-GITHUB-33-REELLE')]],
+ ['P1-02','P1','Conseil','Axi','Identité réelle des agents',[R(A,'AGENTS')]],
+ ['P1-03','P1','Conseil','Axi','Réconciliation des résidus',[R(A,'RECONCILIATION-RESIDUS')]],
+ ['P1-04','P1','Conseil','Axi','Médias du Conseil et Échanges',all(A,['TROMBONE-PRIVE','PIECES-SQLITE','MICRO-DICTEE','ECHANGES-LECTURE-SEULE'])],
+ ['P1-05','P1','Dialogue','Axi','Dialogue, preuve et continuité',[R(A,'REX-CONTINUITE-TON'),P(I,'PASSATION'),...all(D,['PRISE','RECETTE-PREUVE-PROD','SAISIES-ORIGINALES'])]],
+ ['P2-01','P2','Historique & REX','Oni','Contrôle de la copie privée',[R(A,'IMPORT-REX-SELECTIF')]],
+ ['P2-02','P2','Historique & REX','Axi','Index de recherche et REX',[R(A,'INDEX-RECHERCHE-ARCHIVE')]],
+ ['P4-07','P2','Pilotage','Oni','Rapprochement des écarts',all('synchro-oni-pilotage',['ETAT','ECART'])],
+ ['P3-01','P3','Multi-agents','Oni','Architecture documentée',[R(A,'P3-ARCHITECTURE-AGENTS')]],
+ ['P3-02','P3','Multi-agents','Axi','Qualification architecture',[R(A,'P3-QUALIFICATION-ARCHITECTURE')]],
+ ['P4-01','P4','Pilotage','Axi','Suivi par priorité et identité',[R('tableau-taches-agents','BESOIN'),...all('suivi-demandes-multicanal',['RECENSER','ONI','DIALOGUE']),...all('priorite-activite-echeance',['REGLES','COULEURS','COCKPIT-ACTIVITE','STATUTS-TRANSVERSES','HORLOGE-ACTUALISATION-TRAVAUX','ROUTINES-LIGNE-COMPACTE','RECETTE-IPHONE-TRAVAUX','RECETTE-IPHONE-ROUTINES'])]],
+ ['P4-02','P4','Pilotage','Axi','Tableau des 18 domaines et 6 extensions',all(V,['INTERFACE-TEST','CONTRE-VERIFICATION','RACCORDEMENT','COUVERTURE','HISTORIQUE-PILOTE','ESTIMATION-AFFICHAGE','IOS-DIAGNOSTIC-RELEVE','ORDRE-REVUE','SESSION-LECTURE-UNIQUE','POIDS-PROPOSITION','POIDS-PAR-FICHE','ESTIMATION-ABSENTE','PREUVES-ROUTINES'])],
+ ['P4-03','P4','Actions','Axi','Pièces et brouillons',[R('fichier-libre-brouillon','TOUS-BROUILLONS'),R('mail-consignes-et-suivi','PIECES-RECUES-ASSOCIATION')]],
+ ['P4-04','P4','Actions','Axi','Envoi groupé avec confirmation',[...all('envoi-groupe-courriels',['UNITE','LOT']),P(M,'LOT')]],
+ ['P4-05','P4','Actions','Axi','Captures sur une fiche Actions',all('captures-retours-actions',['SELECTEUR','ACCES-DIRECT','RATTACHEMENT'])],
+ ['P4-06','P4','Dialogue','Axi','Recettes et reprise Dialogue',[R(D,'RECETTE-PREUVE-PROD'),P(I,'DIALOGUE-RECETTE'),R('version-utilisable-18-decembre','RECETTE-ASSEMBLAGE')]],
+ ['P4-08','P4','Ergonomie','Axi','Cartes et portraits',[...all('cartes-ergonomie-commune',['AUDIT','EXEMPLE']),...all('portraits-attribution-conseil',['VISUELS','INTERFACE'])]],
+ ['P4-09','P4','Veille','Oni','Études de veille et infrastructure',[...all('veille-reseaux-sociaux',['ACCES','CADRE']),R('hermes-vps-recette-jonaxi')]],
+ ['P4-10','P4','Inventaire','Oni','Inventaire des projets',[R('suivi-demandes-multicanal','INVENTAIRE-PROJETS-PERSONNELS')]]
+];
+const actualAgent=a=>a==='Axicron'?'Axi':a==='Onicron'?'Oni':a==='Damien'?'Maître':null;
+const completed=x=>['Vérifié','Vérifiée','Clôturée'].includes(x?.status)&&Boolean(x.proof||x.proofRef);
+const active=(x,now)=>x?.status==='En cours'&&x.activity?.state==='active'&&x.owner===x.activity.owner&&Date.parse(x.activity.until)>now&&actualAgent(x.owner);
+export function pilotageProjection(data,now=Date.now()){
+ if(!data||data.partial||!Array.isArray(data.projects)||!Array.isArray(data.modules)||!Number.isSafeInteger(now))throw Error('source-incomplète');
+ const req=new Map(),proj=new Map();
+ for(const p of data.projects){proj.set(p.id,p);for(const d of p.requests||[])req.set(d.id,d);}
+ for(const m of data.modules)for(const d of m.requests||[])req.set(d.id,d);
+ const tasks=[],blocks=[],activities=[],seenActivity=new Set();
+ for(const [id,priority,theme,agent,title,refs] of GROUPS){
+  const records=refs.map(([kind,key,step])=>{const x=(kind==='p'?proj:req).get(key);return step?x?.steps?.find(y=>y.stepId===step):x;});
+  const found=records.filter(Boolean),missing=refs.length-found.length,verified=found.filter(completed).length;
+  const live=found.find(x=>active(x,now));
+  let status='planned';
+  if(missing||found.some(x=>x.status==='Bloqué'))status='block';
+  else if(verified===refs.length)status='done';
+  else if(live)status='open';
+  else if(found.some(x=>['En cours','En test','À vérifier','En attente','En pause','À valider','Vérifié','Vérifiée','Clôturée'].includes(x.status)))status='wait';
+  const displayAgent=live?actualAgent(live.owner):agent;
+  tasks.push({id,priority,theme,agent:displayAgent,status,verified,required:refs.length,known:found.length});
+  if(status==='block')blocks.push({title:id+' · '+title+(missing?' (références manquantes)':''),agent:displayAgent});
+  if(status==='open'&&!seenActivity.has(id)){activities.push({agent:displayAgent,text:id+' · '+title});seenActivity.add(id);}
+ }
+ const priorityNotes={};for(const p of ['P1','P2','P3','P4']){const t=tasks.filter(x=>x.priority===p);priorityNotes[p]=t.filter(x=>x.status==='done').length+'/'+t.length+' groupes vérifiés dans Projets.';}
+ return {schema:1,snapshot:new Date(now).toISOString(),source:'Projets JONAXI · file opérationnelle 19 groupes',synchronized:true,tasks,blocks,activities,priorityNotes};
+}
+const encoder=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
+const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
+const res=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Vary':'Authorization'}});
+let cached=null,flight=null;
+export async function pilotageRoute(request,env,{load=pilotageSource,now=()=>Date.now()}={}){
+ const u=new URL(request.url),expected=env.PILOTAGE_READ_KEY_SHA256;
+ if(env.JONAXI_TEST_MODE==='true'||u.origin!==origin||u.pathname!==pilotagePath||u.search||request.method!=='GET'||request.headers.has('Cookie')||!(/^[a-f0-9]{64}$/).test(expected??''))return res({error:'not-found'},404);
+ const bearer=/^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('Authorization')??'')?.[1];
+ if(!bearer||!same(hex(await crypto.subtle.digest('SHA-256',encoder.encode(bearer))),expected))return res({error:'not-found'},404);
+ try{
+  const time=now();
+  if(cached?.key===expected&&time-cached.at>=0&&time-cached.at<20000)return res(cached.value);
+  if(!flight||flight.key!==expected){
+   const work=(async()=>{const value=pilotageProjection(await load(env),now());cached={key:expected,at:now(),value};return value;})();
+   flight={key:expected,work};
+   work.finally(()=>{if(flight?.work===work)flight=null;}).catch(()=>{});
+  }
+  return res(await flight.work);
+ }catch{return res({error:'lecture-incomplete',synchronized:false},503);}
+}
