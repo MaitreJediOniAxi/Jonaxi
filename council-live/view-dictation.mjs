@@ -7,31 +7,42 @@ export const dictationViewScript=String.raw`
   if(dictationEnabled)mic.setAttribute('aria-pressed','false');
   if(old)try{old.abort();}catch{}
  }
- function voiceFallback(){
+ let useKeyboard=false;
+ function voiceFallback(message,fromClick=false){
   if(closed)return;
-  draft.focus();status.textContent='Utilise le micro du clavier iPhone pour dicter.';
+  useKeyboard=true;
+  const label='Ouvrir le clavier pour dicter';
+  mic.title=label;mic.setAttribute('aria-label',label);
+  if(fromClick)draft.focus();
+  status.textContent=message+(fromClick?'Utilise le micro du clavier iPhone.':'Touche à nouveau ce bouton, puis le micro du clavier iPhone.');
  }
  if(dictationEnabled){
   mic.setAttribute('aria-pressed','false');mic.title='Dicter dans le brouillon avec le navigateur';
   mic.onclick=()=>{
    if(!ready||closed||busy||pending)return;
+   if(useKeyboard){voiceFallback('',true);return;}
    if(voice){try{voice.stop();}catch{stopVoice();}return;}
    const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-   if(!Recognition){voiceFallback();return;}
+   if(!Recognition){voiceFallback('',true);return;}
    try{
     const r=new Recognition();voice=r;r.lang='fr-FR';r.interimResults=false;r.continuous=false;
     r.onresult=e=>{
      if(voice!==r||closed||busy||pending)return;
      const words=Array.from(e.results).slice(e.resultIndex||0).filter(x=>x.isFinal).map(x=>x[0]?.transcript||'').join(' ').trim();
      if(!words)return;
-     const next=[draft.value.trimEnd(),words].filter(Boolean).join(' ');
-     if(new TextEncoder().encode(next).length<=1200){draft.value=next;status.textContent='Dictée ajoutée au brouillon. Relis avant d’envoyer.';}
-     else status.textContent='Dictée trop longue pour ce message.';
+     const before=draft.value;
+     const next=[before.trimEnd(),words].filter(Boolean).join(' ');
+     if(new TextEncoder().encode(next).length>1200){status.textContent='Dictée trop longue. Le brouillon est inchangé.';return;}
+     draft.value=next;
+     if(draft.value!==next||draft.value===before){voiceFallback('La dictée ne s’est pas affichée. ');return;}
+     draft.setSelectionRange(draft.value.length,draft.value.length);
+     draft.scrollTop=draft.scrollHeight;
+     status.textContent='Texte de la dictée ajouté au brouillon. Relis avant d’envoyer.';
     };
-    r.onerror=()=>{if(voice!==r)return;stopVoice();voiceFallback();};
-    r.onend=()=>{if(voice===r){voice=null;mic.setAttribute('aria-pressed','false');if(status.textContent==='Dictée en cours…')status.textContent='Dictée terminée.';}};
+    r.onerror=()=>{if(voice!==r)return;stopVoice();voiceFallback('La dictée du navigateur est indisponible. ');};
+    r.onend=()=>{if(voice===r){voice=null;mic.setAttribute('aria-pressed','false');if(status.textContent==='Dictée en cours…')voiceFallback('Aucun texte reconnu. ');}};
     mic.setAttribute('aria-pressed','true');status.textContent='Dictée en cours…';r.start();
-   }catch{stopVoice();voiceFallback();}
+   }catch{stopVoice();voiceFallback('La dictée du navigateur est indisponible. ',true);}
   };
  }
 `;
