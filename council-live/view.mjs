@@ -1,3 +1,4 @@
+import {github33Markup,github33ViewScript} from './view-github33.mjs';
 import {exchangesMarkup,exchangesViewScript} from './view-exchanges.mjs';
 import {shell} from './shell.mjs';
 import {attachmentViewScript} from './view-attachments.mjs';
@@ -20,6 +21,7 @@ export const councilViewScript=String.raw`(function(){
 /*__COUNCIL_ATTACHMENTS__*/
 /*__COUNCIL_DICTATION__*/
 /*__COUNCIL_EXCHANGES__*/
+/*__COUNCIL_GITHUB33__*/
  function state(msg){
   status.textContent=msg;send.disabled=!ready||closed||busy;draft.readOnly=!!pending;
   if(attachmentEnabled){clip.disabled=!ready||closed||busy||!!pending;showAttachment();}
@@ -107,12 +109,13 @@ export const councilViewScript=String.raw`(function(){
   finally{busy=false;send.disabled=!ready||closed;draft.readOnly=!!pending;if(attachmentEnabled){clip.disabled=!ready||closed||!!pending;showAttachment();}if(dictationEnabled)mic.disabled=!ready||closed||!!pending;}
  };
  void startup();
-})();`.replace('/*__COUNCIL_ATTACHMENTS__*/',()=>attachmentViewScript).replace('/*__COUNCIL_DICTATION__*/',()=>dictationViewScript).replace('/*__COUNCIL_EXCHANGES__*/',()=>exchangesViewScript);
-export function liveView({attachmentsEnabled=false,dictationEnabled=false,exchangesEnabled=false}={}){
+})();`.replace('/*__COUNCIL_ATTACHMENTS__*/',()=>attachmentViewScript).replace('/*__COUNCIL_DICTATION__*/',()=>dictationViewScript).replace('/*__COUNCIL_EXCHANGES__*/',()=>exchangesViewScript).replace('/*__COUNCIL_GITHUB33__*/',()=>github33ViewScript);
+export function liveView({attachmentsEnabled=false,dictationEnabled=false,exchangesEnabled=false,github33Enabled=false}={}){
  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
- const attrs=(exchangesEnabled?' data-council-exchanges="on"':'')+(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
+ const attrs=(github33Enabled?' data-council-github33="on"':'')+(exchangesEnabled?' data-council-exchanges="on"':'')+(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
  const shellWithExchanges=exchangesEnabled?shell.replace('<div id="messages"',exchangesMarkup+'<div id="messages"'):shell;
- const markup=attrs?shellWithExchanges.replace('<body>','<body'+attrs+'>'):shellWithExchanges;
+ const withCommands=github33Enabled?shellWithExchanges.replace('<div id="messages"',github33Markup+'<div id="messages"'):shellWithExchanges;
+ const markup=attrs?withCommands.replace('<body>','<body'+attrs+'>'):withCommands;
  const body=markup.replace('<!--COUNCIL_SCRIPT-->',()=>'<script nonce="'+nonce+'">'+councilViewScript+'</script>');
  return new Response(body,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
   'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"}});
