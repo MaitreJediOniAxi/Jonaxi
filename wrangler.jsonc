@@ -21,6 +21,7 @@
     "COUNCIL_LIVE_ENABLED": "true",
     "COUNCIL_ATTACHMENTS_ENABLED": "true",
     "COUNCIL_DICTATION_ENABLED": "true",
+    "COUNCIL_EXCHANGES_ENABLED": "true",
     "COUNCIL_FREE_PLAN_VERIFIED": "true",
     "COUNCIL_OWNER_DB_PINNED": "true",
     "COUNCIL_OWNER_PROOF_ONLY": "false"
@@ -36,3 +37,4 @@
     ]
   }
 }
+
