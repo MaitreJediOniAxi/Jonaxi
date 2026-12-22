@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {prodRelayRoute,batchMailReady} from '../prod-mail-relay.js';
+import {draftFromCard} from '../action-drafts.js';
+const origin='https://jonaxi-api.damiendethoor.workers.dev',actionPage='433c3da5-045b-8141-9889-cc9b4aa87084',mailPage='433c3da5-045b-8104-99a5-cec249b32ddd';
+const sha=async s=>Buffer.from(await crypto.subtle.digest('SHA-256',Buffer.from(s))).toString('hex');
+const actor='a'.repeat(64),destination='d'.repeat(30);let atomicFail=false;
+const sql=new DatabaseSync(':memory:');const wrapped={prepare(query){const stmt=sql.prepare(query);return bind([]);function bind(args){return {bind:(...v)=>bind(v),run:()=>stmt.run(...args),first:()=>stmt.get(...args),execute:()=>stmt.run(...args)};}},async batch(statements){sql.exec('BEGIN');try{const results=[];for(const [i,s] of statements.entries()){if(atomicFail&&i===1)throw Error('simulated conflict');s.execute();results.push({success:true});}sql.exec('COMMIT');return results;}catch(e){sql.exec('ROLLBACK');throw e;}}};
+const cards=new Map(),drafts=new Map();const id=n=>`12345678-1234-1234-1234-123456789ab${n}`,draftId=n=>`22345678-1234-1234-1234-123456789ab${n}`;
+for(let n=1;n<=4;n++){cards.set(id(n),['ACT-DRAFT-X'+n,'Axicron','Brouillon fictif','À valider','Brouillon privé : '+draftId(n),'Original iCloud : '+('s'+n).repeat(15),'Message-ID original : <fixture'+n+'@example.test>','Dossier iCloud : '+destination,'Dossier affiché : Dossier fictif']);drafts.set(draftId(n),{actionKey:'ACT-DRAFT-X'+n,from:'source@example.test',to:['sink'+n+'@example.test'],subject:'Objet '+n,body:'Texte exact '+n});}
+const env={JONAXI_ENABLE_PROD_RELAY:'true',JONAXI_ENABLE_PROD_BATCH:'true',JONAXI_RELAY_AGENT_SHA256:await sha(actor),JONAXI_RELAY_CANARY_KEY_SHA256:await sha('ACT-DRAFT-X1'),JONAXI_RELAY_EXTRA_DRAFTS_SHA256:(await Promise.all([2,3,4].map(n=>sha('ACT-DRAFT-X'+n)))).join(','),NOTION_TOKEN:'fixture',AUTH_DB:wrapped};
+const block=(page,text)=>({parent:{page_id:page},type:'paragraph',paragraph:{rich_text:[{plain_text:text}]}});
+globalThis.fetch=async target=>{const key=new URL(target).pathname.split('/').at(-1);if(cards.has(key))return Response.json(block(actionPage,cards.get(key).join(' | ')));if(drafts.has(key))return Response.json(block(mailPage,'MAIL-DRAFT-V1 | '+JSON.stringify(drafts.get(key))));throw Error('no external access');};
+const reply=(body,status=200)=>Response.json(body,{status});
+const call=(path,input,{session=true,settings=env,host=origin,source=origin}={})=>prodRelayRoute(new Request(host+'/api/prod-mail-relay/'+path,{method:input?'POST':'GET',headers:{Origin:source,'Content-Type':'application/json'},...(input?{body:JSON.stringify(input)}:{})}),settings,reply,session);
+const build=async n=>({id:id(n),expected:cards.get(id(n)).join(' | '),destination,intent:'send-and-file-read',revision:(await draftFromCard(cards.get(id(n)),{})).revision});
+const rows=await Promise.all([build(1),build(2)]);const count=()=>sql.prepare('SELECT count(*) n FROM jonaxi_mail_relay_v1').get().n;
+assert.equal(batchMailReady(env),true);assert.equal((await call('batch-preview',{items:rows},{settings:{...env,JONAXI_ENABLE_PROD_BATCH:'false'}})).status,404);assert.equal((await call('batch-preview',{items:rows},{session:false})).status,401);assert.equal((await call('batch-preview',{items:rows},{source:'https://outside.invalid'})).status,403);
+assert.equal((await call('batch-preview',{items:[rows[0],rows[0]]})).status,400);
+const p=await (await call('batch-preview',{items:rows})).json();assert.deepEqual(p.items.map(x=>[x.to[0],x.body,x.destination]),[['sink1@example.test','Texte exact 1','Dossier fictif'],['sink2@example.test','Texte exact 2','Dossier fictif']]);assert.equal(p.sent,false);assert.equal(count(),0);
+const confirm={items:rows,batch:p.batch,intent:'confirm-exact-batch'};assert.equal((await call('batch-confirm',{...confirm,batch:'0'.repeat(64)})).status,409);assert.equal(count(),0);
+atomicFail=true;assert.equal((await call('batch-confirm',confirm)).status,409);assert.equal(count(),0);atomicFail=false;
+const done=await (await call('batch-confirm',confirm)).json();assert.equal(done.jobs.length,2);assert.ok(done.jobs.every(x=>x.state==='queued'));assert.equal(count(),2);assert.equal(done.sent,false);
+const replay=await (await call('batch-confirm',confirm)).json();assert.equal(replay.alreadyRecorded,true);assert.equal(count(),2);const status=await (await call('batch-status?id='+p.batch,null)).json();assert.equal(status.jobs.length,2);
+const overlap=await Promise.all([build(2),build(3)]);assert.equal((await call('batch-preview',{items:overlap})).status,409);assert.equal(count(),2);
+const later=await Promise.all([build(3),build(4)]);const p2=await (await call('batch-preview',{items:later})).json();cards.get(id(4))[3]='À revoir';assert.equal((await call('batch-confirm',{items:later,batch:p2.batch,intent:'confirm-exact-batch'})).status,409);assert.equal(count(),2);
+console.log('Lot privé : scope exact, aperçu sans envoi, transaction intégrale, conflit/rejeu/fiche modifiée refusés, états séparés.');

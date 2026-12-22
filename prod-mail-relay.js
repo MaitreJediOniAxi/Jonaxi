@@ -86,8 +86,63 @@ export async function lockDraftRevision(env,parts,id,revision){
 }
 async function agentAuth(r,env){const s=(r.headers.get("Authorization")||"").replace(/^Bearer /,"");return HEX.test(s)&&timedEqual(await hash(s),env.JONAXI_RELAY_AGENT_SHA256);}
 const safePhases=["verified","sent-unfiled","uncertain","rejected","stale"];
+const BATCH_TABLE="CREATE TABLE IF NOT EXISTS jonaxi_mail_batches_v1 (id TEXT PRIMARY KEY, jobs TEXT NOT NULL, queued_at INTEGER NOT NULL)";
+const BATCH_MIN=2,BATCH_MAX=5;
+export const batchMailReady=env=>relayReady(env)&&env.JONAXI_ENABLE_PROD_BATCH==='true'&&typeof env.AUTH_DB?.batch==='function';
+const exactConfirmation=input=>input&&["destination,expected,id,intent,revision","attachment,destination,expected,id,intent,revision"].includes(Object.keys(input).sort().join(","))&&input.intent==='send-and-file-read'&&UUID.test(input.id||'')&&HEX.test(input.revision||'')&&OPAQUE.test(input.destination||'')&&typeof input.expected==='string'&&input.expected.length<=2000;
+async function qualifyBatch(input,env){
+ if(!Array.isArray(input)||input.length<BATCH_MIN||input.length>BATCH_MAX||!input.every(exactConfirmation)||new Set(input.map(x=>x.id.toLowerCase())).size!==input.length)return {error:'Choisis de deux à cinq brouillons distincts, exactement relus.',status:400};
+ const rows=[];const sources=new Set();
+ for(const row of input){
+  const verified=await load(row.id,env),chosen=verified?.plan.options.find(x=>x.id===row.destination);
+  if(!verified||!chosen||verified.card!==row.expected||verified.draft.revision!==row.revision)return {error:'Une fiche a changé ou n’est plus disponible. Aucun envoi groupé enregistré.',status:409};
+  const attachment=row.attachment===undefined?null:await checkAttachment(row.attachment);
+  if(row.attachment!==undefined&&!attachment||!attachmentSatisfiesPlan(verified.plan,attachment))return {error:'Pièce invalide, manquante ou modifiée. Aucun envoi groupé enregistré.',status:400};
+  const id=await hash(row.id+'|'+row.revision),sourceHash=await hash(verified.plan.mailId.toLowerCase());
+  if(sources.has(sourceHash))return {error:'Plusieurs brouillons concernent le même mail original. Aucun envoi groupé enregistré.',status:409};sources.add(sourceHash);
+  const plan={action:row.id,revision:row.revision,cardHash:await hash(verified.card),destination:chosen.id,label:chosen.label,attachment};
+  rows.push({id,sourceHash,plan,presentation:{id:row.id,to:verified.draft.to,subject:verified.draft.subject,body:verified.draft.body,destination:chosen.label,attachment:attachment?{name:attachment.name,mime:attachment.mime,bytes:attachment.bytes,sha:attachment.sha}:null,markRead:true}});
+ }
+ const key=await hash(JSON.stringify(rows.map(r=>[r.id,r.sourceHash,r.plan.cardHash,r.plan.destination,r.plan.label,r.plan.attachment?.sha??null,r.plan.attachment?.name??null,r.plan.attachment?.mime??null])));
+ return {id:key,rows};
+}
+async function batchStatus(db,row){
+ if(!row)return null;let jobs;try{jobs=JSON.parse(row.jobs);}catch{return null;}
+ if(!Array.isArray(jobs)||jobs.length<BATCH_MIN||jobs.length>BATCH_MAX||!jobs.every(x=>typeof x==='string'&&HEX.test(x)))return null;
+ const states=[];for(const id of jobs){const r=await db.prepare('SELECT state FROM jonaxi_mail_relay_v1 WHERE id=?').bind(id).first();if(!r?.state)return null;states.push({job:id,state:r.state});}
+ return states;
+}
+async function batchRoute(r,env,reply,session){
+ const u=new URL(r.url),op=u.pathname.split('/').at(-1);
+ if(u.origin!==PROD||!batchMailReady(env))return reply({error:'Envoi groupé non activé.'},404);
+ if(!session)return reply({error:'Session non autorisée.'},401);
+ const status=op==='batch-status';
+ if(status?r.method!=='GET':r.method!=='POST'||r.headers.get('Origin')!==PROD||!r.headers.get('Content-Type')?.startsWith('application/json'))return reply({error:'Requête interdite.'},403);
+ if(!['batch-preview','batch-confirm','batch-status'].includes(op))return reply({error:'Route introuvable.'},404);
+ try{
+  const db=env.AUTH_DB;await db.prepare(TB).run();await db.prepare(BATCH_TABLE).run();
+  const get=id=>db.prepare('SELECT jobs FROM jonaxi_mail_batches_v1 WHERE id=?').bind(id).first();
+  if(status){const id=u.searchParams.get('id');if(!HEX.test(id||''))return reply({error:'Identifiant invalide.'},400);const states=await batchStatus(db,await get(id));return states?reply({batch:id,jobs:states}):reply({error:'Lot introuvable ou incomplet.'},404);}
+  if(u.search)return reply({error:'Requête invalide.'},400);
+  const input=await requestJson(r,BATCH_MAX*MAX_REQUEST+4096),preview=op==='batch-preview';
+  if(!input||Object.keys(input).sort().join(',')!==(preview?'items':'batch,intent,items')||!preview&&(input.intent!=='confirm-exact-batch'||!HEX.test(input.batch||'')))return reply({error:'Confirmation précise du lot requise.'},400);
+  const q=await qualifyBatch(input.items,env);if(q.error)return reply({error:q.error},q.status);
+  if(!preview&&q.id!==input.batch)return reply({error:'Le lot présenté a changé. Aucun envoi enregistré.'},409);
+  const saved=await get(q.id);if(saved){const jobs=await batchStatus(db,saved);return jobs?reply({batch:q.id,jobs,alreadyRecorded:true}):reply({error:'Lot déjà enregistré, état à vérifier avant toute relance.'},409);}
+  // Refuse the whole group if even one source is reserved independently.
+  for(const row of q.rows){const prior=await db.prepare('SELECT id FROM jonaxi_mail_relay_v1 WHERE source_hash=?').bind(row.sourceHash).first();if(prior)return reply({error:'Au moins un mail est déjà en cours ou traité. Aucun nouveau lot.'},409);}
+  if(preview)return reply({batch:q.id,items:q.rows.map(x=>x.presentation),sent:false});
+  const now=Date.now();
+  const statements=q.rows.map(x=>db.prepare('INSERT INTO jonaxi_mail_relay_v1 (id,source_hash,private_plan,state,queued_at) VALUES (?,?,?,?,?)').bind(x.id,x.sourceHash,JSON.stringify(x.plan),'queued',now));
+  statements.push(db.prepare('INSERT INTO jonaxi_mail_batches_v1 (id,jobs,queued_at) VALUES (?,?,?)').bind(q.id,JSON.stringify(q.rows.map(x=>x.id)),now));
+  try{const result=await db.batch(statements);if(!Array.isArray(result)||result.length!==statements.length||result.some(x=>x.success!==true))throw Error('batch');}
+  catch{const again=await batchStatus(db,await get(q.id));return again?reply({batch:q.id,jobs:again,alreadyRecorded:true}):reply({error:'Lot non confirmé. Ne relance pas avant vérification ; aucune exécution partielle n’est autorisée.'},409);}
+  const jobs=await batchStatus(db,await get(q.id));return jobs?reply({batch:q.id,jobs,confirmed:true,sent:false}):reply({error:'Lot enregistré mais résultat non confirmé. Ne pas renvoyer.'},502);
+ }catch{return reply({error:'Relais indisponible. Aucun renvoi automatique.'},503);}
+}
 export async function prodRelayRoute(r,env,reply,session){
   const u=new URL(r.url),op=u.pathname.split("/").at(-1);
+  if(op.startsWith("batch-"))return batchRoute(r,env,reply,session);
   if(u.origin!==PROD||!relayReady(env))return reply({error:"Relais iCloud non activé."},404);
   const agent=["claim","finish","enroll"].includes(op);
   if(agent?!(await agentAuth(r,env)):!session)return reply({error:"Accès non autorisé"},401);

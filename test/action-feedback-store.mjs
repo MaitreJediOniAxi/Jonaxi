@@ -8,11 +8,11 @@ const origin='https://jonaxi-api.damiendethoor.workers.dev';
 const expected='ACT-FEEDBACK-FIXTURE | Axicron | Demande fictive | À valider | Détail synthétique | Exécutant : Damien';
 const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR5sAAAAASUVORK5CYII=','base64');
 const schema=await readFile(new URL('../action-feedback-schema.sql',import.meta.url),'utf8');
-function fixture(mode='ok',status='À valider'){
+function fixture(mode='ok',status='À valider',extra=''){
  const sql=new DatabaseSync(':memory:');sql.exec(schema);
  const db={prepare(q){return {bind(...v){return {async run(){return {meta:sql.prepare(q).run(...v)};}}}}}};
  const env={ACTION_FEEDBACK_PRIVATE_PAGE:page,ACTION_FEEDBACK_ENABLED:'true',ACTION_FEEDBACK_DB:db,NOTION_TOKEN:'fixture',AUTH_DB:{}};
- const host=origin,expectedRow=expected.replace('À valider',status),fileParent=page;
+ const host=origin,expectedRow=expected.replace('À valider',status)+extra,fileParent=page;
  let value=expectedRow,caption='',attach=0,uploaded=0,patches=0;
  const trace=[];
  const rt=text=>[{type:'text',plain_text:text}];
@@ -79,3 +79,6 @@ let review=fixture('ok','À revoir');assert.equal((await review.send()).status,2
 f=fixture();assert.equal((await f.send({requestOrigin:'https://jonaxi-test.damiendethoor.workers.dev'})).status,404);assert.equal((await f.send({overrides:{ACTION_FEEDBACK_ENABLED:'false'}})).status,404);assert.equal((await f.send({overrides:{ACTION_FEEDBACK_DB:f.env.AUTH_DB}})).status,404);assert.deepEqual(f.trace,[]);
 let lock=await acquireFeedbackLock(f.env,id,f.expectedRow);assert.ok(lock);assert.equal((await f.send()).status,409);assert.deepEqual(f.stats(),{patches:0,attach:0,uploaded:0});await lock.state('verify');assert.equal((await f.send()).status,409);
 console.log('Production uniquement, retour sur fiche À revoir, verrou partagé et refus TEST/DB commune.');
+
+let longCard=fixture('ok','À revoir',' | Historique : '+'x'.repeat(2500));const longResult=await longCard.send({change:{proposal:'Précision utile sur la fiche longue'}});assert.equal(longResult.status,200);assert.ok(longResult.body.actionText.length>2500);assert.equal(longCard.stats().attach,1);
+console.log('Retour sur fiche historique longue : texte conservé, un seul rattachement.');
