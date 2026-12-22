@@ -58,9 +58,13 @@ export function forwardAttachmentTurn({id,text,attachment}){
  form.append('file',new Blob([attachment.data],{type:attachment.type}),attachment.name);
  return form;
 }
-export function attachmentDownload(item){
+export async function attachmentDownload(item){
  const data=item?.data instanceof ArrayBuffer?new Uint8Array(item.data):item?.data instanceof Uint8Array?item.data:null;
  if(!data||!['image/png','image/jpeg','application/pdf'].includes(item.type)||!/^[a-zA-Z0-9 _-]{1,60}\.(?:png|jpg|pdf)$/.test(item.name)||data.byteLength!==item.size||item.size<1||item.size>MAX_COUNCIL_FILE_BYTES)return null;
+ const kind=detected(data);
+ if(!kind||kind[0]!==item.type||!item.name.endsWith('.'+kind[1])||!(/^[a-f0-9]{64}$/).test(item.sha256??''))return null;
+ const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
+ if(actual!==item.sha256)return null;
  return new Response(data,{headers:{
   'Content-Type':item.type,'Content-Length':String(item.size),
   'Content-Disposition':'attachment; filename="'+item.name+'"',

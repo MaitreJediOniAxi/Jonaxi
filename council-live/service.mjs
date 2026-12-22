@@ -93,7 +93,7 @@ export class LiveCouncilService {
   if(request.method==='GET'&&u.pathname==='/attachment'){
    const id=attachmentQuery(u.search);
    if(!attachmentsEnabled||!id)return hidden();
-   try{return attachmentDownload(this.log.attachment(id))??hidden();}catch{return hidden();}
+   try{return (await attachmentDownload(this.log.attachment(id)))??hidden();}catch{return hidden();}
   }
   if(request.method==='GET'&&u.pathname==='/history'&&/^\?after=(0|[1-9][0-9]{0,8})(?:&media=1)?$/.test(u.search))
    return reply(this.log.history(Number(u.searchParams.get('after')),attachmentsEnabled&&u.searchParams.get('media')==='1'));

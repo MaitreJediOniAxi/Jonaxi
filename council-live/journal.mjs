@@ -70,7 +70,7 @@ export class LiveCouncilJournal {
  stop(id){this.select("UPDATE council_live_turns SET phase='stopped' WHERE id=? AND phase='pending'",id);}
  attachment(id){
   if(!this.withAttachments||typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id))return null;
-  return this.select("SELECT name,type,size,data FROM council_live_attachments WHERE turn=?",id)[0]??null;
+  return this.select("SELECT name,type,size,sha256,data FROM council_live_attachments WHERE turn=?",id)[0]??null;
  }
  history(after=0,withAttachments=false){
   if(!Number.isSafeInteger(after)||after<0)return null;
