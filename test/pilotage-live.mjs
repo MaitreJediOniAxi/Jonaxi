@@ -51,3 +51,14 @@ test('only scoped bearer GET can reach source; failure never emits partial statu
  const failure=await pilotageRoute(req(),env,{load:async()=>({...source,partial:true}),now:()=>now+21000});
  assert.equal(failure.status,503);assert.deepEqual(await failure.json(),{error:'lecture-incomplete',synchronized:false});
 });
+
+test('legacy Conseil Jedi and Dot source identities remain linked to the exact operational requests',()=>{
+ const oldCouncil=block('code','PROJECT-REQUEST-V1',{id:req,title:'Conseil fixture',module:'architecture',status:'En cours',owner,sources:[{channel:'Conseil Jedi',ref:'AXI-P0-JALON6-FIXTURE'}]},0);
+ const oldDot=block('paragraph','PROJECT-REQUEST-V1',{id:'hermes-vps-recette-jonaxi',title:'Étude fixture',module:'architecture',status:'À évaluer',owner,sources:[{channel:'Dot',ref:'Sentinel_fixture'}]},0);
+ const ms=requestRegister([oldCouncil,oldDot,e('code','RECONCILIATION-RESIDUS','Vérifié',1),e('code','IMPORT-REX-SELECTIF','Vérifié',2),e('code','INDEX-RECHERCHE-ARCHIVE','Vérifié',3),e('code','P3-ARCHITECTURE-AGENTS','Vérifié',4)],[],false);
+ const p=pilotageProjection({projects:[],modules:ms},now);
+ for(const id of ['P1-03','P2-01','P2-02','P3-01'])assert.equal(p.tasks.find(t=>t.id===id).status,'done',id);
+ const d=ms.find(m=>m.id==='architecture').requests;
+ assert(d.some(x=>x.id===req&&x.sources[0].channel==='Conseil Jedi'));
+ assert(d.some(x=>x.id==='hermes-vps-recette-jonaxi'&&x.sources[0].channel==='Dot'));
+});

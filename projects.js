@@ -16,7 +16,8 @@ const MODULES=[
   ["resume","Résumé"],["challenge","Challenge"],["conseil","Conseil Jedi"]
 ];
 const MODULE_IDS=new Set(MODULES.map(x=>x[0]));
-const SOURCES=new Set(["JONAXI","Axicron","Onicron"]);
+// Legacy signed register records also name the Conseil and Dot as their original source.
+const SOURCES=new Set(["JONAXI","Axicron","Onicron","Conseil Jedi","Dot"]);
 const INTAKE_STATES=new Set(["À évaluer","Planifiée","En cours","En test","En attente","À valider","Vérifiée","Clôturée"]);
 const REQ_KEY=/^[a-z0-9][a-z0-9-]{0,69}$/;
 
