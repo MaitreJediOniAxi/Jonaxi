@@ -31,7 +31,9 @@
     "COUNCIL_GITHUB33_ORIGIN": "https://jonaxi-api.damiendethoor.workers.dev",
     "COUNCIL_FREE_PLAN_VERIFIED": "true",
     "COUNCIL_OWNER_DB_PINNED": "true",
-    "COUNCIL_OWNER_PROOF_ONLY": "false"
+    "COUNCIL_OWNER_PROOF_ONLY": "false",
+    "COUNCIL_NATIVE_RELAY_ENABLED": "false",
+    "COUNCIL_NATIVE_DISPATCH_ENABLED": "false"
   },
   "keep_vars": true,
   "durable_objects": {
@@ -44,4 +46,3 @@
     ]
   }
 }
-

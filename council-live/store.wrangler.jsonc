@@ -10,7 +10,9 @@
   "vars": {
     "COUNCIL_LIVE_ENABLED": "true",
     "COUNCIL_ATTACHMENTS_ENABLED": "true",
-    "COUNCIL_FREE_PLAN_VERIFIED": "true"
+    "COUNCIL_FREE_PLAN_VERIFIED": "true",
+    "COUNCIL_NATIVE_RELAY_ENABLED": "false",
+    "COUNCIL_NATIVE_DISPATCH_ENABLED": "false"
   },
   "durable_objects": {
     "bindings": [

@@ -47,3 +47,9 @@ test('private download refuses a same-size modified attachment, missing hash or 
  assert.equal(await attachmentDownload({...item,type:'image/jpeg',name:'piece.jpg'}),null);
  assert.equal(await attachmentDownload({...item,name:'piece.jpg'}),null);
 });
+
+// Native gates and safety invariants are included in the existing required CI suite.
+import './native-relay.test.mjs';
+import './protocol.test.mjs';
+import './dispatch.test.mjs';
+import './broker.test.mjs';

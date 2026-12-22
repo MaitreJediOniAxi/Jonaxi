@@ -19,9 +19,11 @@ export class LiveCouncilJournal {
   }
  }
  select(q,...args){return this.sql.exec(q,...args).toArray();}
- reserve(id,body,now,attachment=null){
+ reserve(id,body,now,attachment=null,provider='gemma'){
   if(typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id)||(!bounded(body,1200)&&!(attachment&&body===''))||!Number.isSafeInteger(now)||now<0)return {state:'invalid'};
   if(attachment&&!this.withAttachments)return {state:'invalid'};
+  if(!['gemma','native'].includes(provider))return {state:'invalid'};
+  if(provider==='native'&&body!=='')this.sql.exec("CREATE TABLE IF NOT EXISTS council_turn_native(turn TEXT PRIMARY KEY NOT NULL)");
   const day=new Date(now).toISOString().slice(0,10);
   return this.storage.transactionSync(()=>{
    const [prior]=this.select("SELECT t.phase,m.body FROM council_live_turns t JOIN council_live_messages m ON m.turn=t.id AND m.role='maitre' WHERE t.id=?",id);
@@ -43,15 +45,17 @@ export class LiveCouncilJournal {
    }
    this.select("INSERT INTO council_live_turns VALUES (?,?,?,?)",id,day,body===''?'done':'pending',now);
    this.select("INSERT INTO council_live_messages(turn,role,body,created) VALUES (?,'maitre',?,?)",id,body,now);
+   if(provider==='native'&&body!=='')this.select("INSERT INTO council_turn_native(turn) VALUES (?)",id);
    return {state:'reserved'};
   });
  }
- claim(id,now){
+ claim(id,now,checkNative=false){
   return this.storage.transactionSync(()=>{
    const [r]=this.select("SELECT t.created,m.body FROM council_live_turns t JOIN council_live_messages m ON m.turn=t.id AND m.role='maitre' WHERE t.id=? AND t.phase='pending' AND NOT EXISTS (SELECT 1 FROM council_live_claims c WHERE c.turn=t.id)",id);
    if(!r)return null;
    if(now-r.created>=15000){this.stop(id);return null;}
    this.select("INSERT INTO council_live_claims VALUES (?)",id);
+   if(checkNative){const table=this.select("SELECT name FROM sqlite_master WHERE type='table' AND name='council_turn_native'");if(table.length&&this.select("SELECT turn FROM council_turn_native WHERE turn=?",id).length)return {...r,provider:'native'};}
    return r;
   });
  }
@@ -67,15 +71,43 @@ export class LiveCouncilJournal {
    return true;
   });
  }
- stop(id){this.select("UPDATE council_live_turns SET phase='stopped' WHERE id=? AND phase='pending'",id);}
+ turnExists(id){return typeof id==='string'&&/^[a-f0-9]{32}$/.test(id)&&!!this.select("SELECT id FROM council_live_turns WHERE id=?",id)[0];}
+ ownerText(id){
+  if(typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id))return null;
+  return this.select("SELECT body FROM council_live_messages WHERE turn=? AND role='maitre'",id)[0]?.body??null;
+ }
+ appendNativeReply(id,role,body,now){
+  // The broker verified the native one-use event capability. Distinguish providers
+  // with a separate durable table; never alter historical Gemma rows.
+  this.sql.exec("CREATE TABLE IF NOT EXISTS council_native_role(turn TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('axi','oni')),PRIMARY KEY(turn,role))");
+  if(!['axi','oni'].includes(role)||!bounded(body,1200)||!Number.isSafeInteger(now))return false;
+  return this.storage.transactionSync(()=>{
+   const [turn]=this.select("SELECT phase,created FROM council_live_turns WHERE id=?",id);
+   if(!turn||now<turn.created||!this.select("SELECT turn FROM council_turn_native WHERE turn=?",id).length)return false;
+   const [existing]=this.select("SELECT body FROM council_live_messages WHERE turn=? AND role=?",id,role);
+   if(existing)return existing.body===body&&!!this.select("SELECT role FROM council_native_role WHERE turn=? AND role=?",id,role)[0];
+   if(turn.phase!=='pending')return false;
+   const rows=this.select("SELECT role,created FROM council_live_messages WHERE turn=? ORDER BY seq",id);
+   if(rows.map(x=>x.role).join(',')!==(role==='axi'?'maitre':'maitre,axi'))return false;
+   // Display order is stable, while actual chronology remains in broker.responded.
+   const displayed=Math.max(now,rows.at(-1).created);
+   this.select("INSERT INTO council_live_messages(turn,role,body,created) VALUES (?,?,?,?)",id,role,body,displayed);
+   this.select("INSERT INTO council_native_role(turn,role) VALUES (?,?)",id,role);
+   if(role==='oni')this.select("UPDATE council_live_turns SET phase='done' WHERE id=? AND phase='pending'",id);
+   return true;
+  });
+ }
+  stop(id){this.select("UPDATE council_live_turns SET phase='stopped' WHERE id=? AND phase='pending'",id);}
  attachment(id){
   if(!this.withAttachments||typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id))return null;
   return this.select("SELECT name,type,size,sha256,data FROM council_live_attachments WHERE turn=?",id)[0]??null;
  }
- history(after=0,withAttachments=false){
+ history(after=0,withAttachments=false,includeNative=false){
   if(!Number.isSafeInteger(after)||after<0)return null;
   const rows=this.select("SELECT seq,turn,role,body,created FROM council_live_messages WHERE seq>? ORDER BY seq LIMIT 51",after);
+  const hasNative=includeNative&&this.select("SELECT name FROM sqlite_master WHERE type='table' AND name='council_native_role'").length;
   const items=rows.slice(0,50).map(row=>{
+   if(hasNative&&row.role!=='maitre'&&this.select("SELECT role FROM council_native_role WHERE turn=? AND role=?",row.turn,row.role).length)row={...row,provider:'native'};
    if(!this.withAttachments||!withAttachments||row.role!=='maitre')return row;
    const [attachment]=this.select("SELECT name,type,size,sha256 FROM council_live_attachments WHERE turn=?",row.turn);
    return attachment?{...row,attachment}:row;
