@@ -1,3 +1,4 @@
+import {architectureScope} from "./dashboard-scope-live.mjs";
 const PROJECT_PAGE = "433c3da5-045b-81d4-987b-f6f24177101a";
 const API = "https://api.notion.com/v1/blocks/" + PROJECT_PAGE + "/children";
 const COUNCIL_PAGE = "433c3da5-045b-814a-a705-e7ecd2851999";
@@ -517,5 +518,5 @@ export async function pilotageSource(env){
   if(x.partial)throw Error("source-partielle");
   const projects=projectRecords(x.blocks,false);
   const modules=requestRegister(x.blocks,projects,false);
-  return {projects,modules,partial:false};
+  return {projects,modules,partial:false,architecture:architectureScope(x.blocks,modules)};
 }
