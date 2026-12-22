@@ -49,7 +49,7 @@ export function pilotageProjection(data,now=Date.now()){
   if(status==='open'&&!seenActivity.has(id)){activities.push({agent:displayAgent,text:id+' · '+title});seenActivity.add(id);}
  }
  const priorityNotes={};for(const p of ['P1','P2','P3','P4']){const t=tasks.filter(x=>x.priority===p);priorityNotes[p]=t.filter(x=>x.status==='done').length+'/'+t.length+' groupes vérifiés dans Projets.';}
- return {schema:1,snapshot:new Date(now).toISOString(),source:'Projets JONAXI · file opérationnelle 19 groupes',synchronized:true,tasks,blocks,activities,priorityNotes};
+ return {schema:1,snapshot:new Date(now).toISOString(),source:'Projets JONAXI · file opérationnelle 19 groupes',synchronized:true,tasks,blocks,activities,priorityNotes,architecture:data.architecture??null};
 }
 const encoder=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};

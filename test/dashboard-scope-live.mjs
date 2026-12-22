@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {architectureScope} from '../dashboard-scope-live.mjs';
+const domains=['architecture','accueil','actions','dialogue','resume','projets','taches','routines','icloud','agenda','documents','administration','finances','contacts','moteur-veille','harley','automobile','immobilier','facebook','linkedin','coordination','autonomie','claude','memoire'];
+const base={revision:'jonaxi-reference-20261213',domains:domains.map(id=>[id,id,99])};
+const step={requestId:'dashboard-pilotage-jonaxi',stepId:'ARBITRAGE-PERIMETRE',ref:'AXI-DASHBOARD-ARBITRAGE-APPROUVE-1828',status:'Vérifié',owner:'Damien',proof:'https://app.notion.com/p/433c3da5045b81419889cc9b4aa87084'};
+const b=(prefix,x)=>({type:'code',code:{rich_text:[{plain_text:prefix+' | '+JSON.stringify(x)}]}});
+test('exact scope approval yields 18/6 and weights 45 but no percentage or task score',()=>{
+ const source=[b('DASHBOARD-BASELINE-V1',base),b('PROJECT-REQUEST-STEP-V1',step)];
+ const p=architectureScope(source,[{id:'dialogue',requests:[{private:'never exposed'}]}]);
+ assert.equal(p.domainCount,18);assert.equal(p.extensions,6);assert.equal(p.totalWeight,45);assert.equal(p.score,null);
+ assert.deepEqual(p.groups.map(g=>g.domains.length),[9,9,6]);assert.deepEqual(p.groups.map(g=>g.weight),[3,2,null]);
+ assert.equal(p.groups[0].domains.find(d=>d.id==='dialogue').requestCount,1);
+ assert(!JSON.stringify(p).includes('99'));assert(!JSON.stringify(p).includes('never exposed'));
+});
+test('scope approval missing, later revision or duplicate cannot present old scope as approved',()=>{
+ const source=[b('DASHBOARD-BASELINE-V1',base),b('PROJECT-REQUEST-STEP-V1',step)];
+ assert.equal(architectureScope(source.slice(0,1),[]),null);
+ assert.equal(architectureScope([...source,source[1]],[]),null);
+ assert.equal(architectureScope([...source,b('PROJECT-REQUEST-STEP-V1',{...step,ref:'AUTRE',status:'À vérifier'})],[]),null);
+ assert.equal(architectureScope([b('DASHBOARD-BASELINE-V1',{...base,domains:base.domains.slice(0,23)}),source[1]],[]),null);
+});
