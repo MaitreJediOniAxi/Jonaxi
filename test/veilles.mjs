@@ -35,7 +35,7 @@ const call=(path='/api/modules/veilles',withSession=true,method='GET',settings=e
   worker.fetch(new Request(host+path,{method,headers:withSession?{cookie:session}:{}}),settings);
 const old=documentPlaceholder();
 const release=(await (await call('/health/version')).json());
-assert.equal(release.build,'actions-lot-confirme-inactif-01');
+assert.equal(release.build,'portraits-attribution-01');
 assert.equal(release.dialoguePickupProof,'council-exact-01');
 assert.equal(release.cockpitRecent,'verified-work-01');
 assert.equal(release.dialogueMulti,'explicit-choice-01');
@@ -131,3 +131,5 @@ execFileSync(process.execPath, [new URL("./prod-mail-relay.mjs",import.meta.url)
 
 execFileSync(process.execPath, [new URL("./mail-batch.mjs",import.meta.url).pathname], {stdio:"inherit"});
 execFileSync(process.execPath, [new URL("./mail-batch-ui.mjs",import.meta.url).pathname], {stdio:"inherit"});
+
+execFileSync(process.execPath, [new URL("./agent-portraits.mjs",import.meta.url).pathname], {stdio:"inherit"});
