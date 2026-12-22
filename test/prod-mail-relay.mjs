@@ -6,7 +6,7 @@ const origin="https://jonaxi-api.damiendethoor.workers.dev",other="https://jonax
 const id="12345678-1234-1234-1234-123456789abc",draftId="12345678-1234-1234-1234-123456789def",mailPage="433c3da5-045b-8104-99a5-cec249b32ddd",actionPage="433c3da5-045b-8141-9889-cc9b4aa87084";
 const cap="a".repeat(64),digest=async s=>Buffer.from(await crypto.subtle.digest("SHA-256",Buffer.from(s))).toString("hex");
 const db=new DatabaseSync(":memory:");const one=(p,a)=>({run:()=>p.run(...a),first:()=>p.get(...a)});
-const env={JONAXI_ENABLE_PROD_RELAY:"true",JONAXI_RELAY_AGENT_SHA256:await digest(cap),NOTION_TOKEN:"fixture",AUTH_DB:{prepare(s){const p=db.prepare(s);return {...one(p,[]),bind(...a){return one(p,a)}}}}};
+const env={JONAXI_ENABLE_PROD_RELAY:"true",JONAXI_RELAY_CANARY_KEY_SHA256:await digest("ACT-DRAFT-X"),JONAXI_RELAY_AGENT_SHA256:await digest(cap),NOTION_TOKEN:"fixture",AUTH_DB:{prepare(s){const p=db.prepare(s);return {...one(p,[]),bind(...a){return one(p,a)}}}}};
 const dest="d".repeat(30),source="i".repeat(30),alt="z".repeat(30);
 const normal=["ACT-DRAFT-X","Axicron","Brouillon","À valider","Brouillon privé : "+draftId,"Original iCloud : "+source,"Message-ID original : <fixture@example.test>","Dossier iCloud : "+dest,"Dossier affiché : Immobilier","Classements possibles : "+JSON.stringify([{id:alt,label:"Appartement"}])];
 let current=normal.join(" | "), body="Un texte de test.", parent=actionPage;

@@ -35,7 +35,7 @@ const call=(path='/api/modules/veilles',withSession=true,method='GET',settings=e
   worker.fetch(new Request(host+path,{method,headers:withSession?{cookie:session}:{}}),settings);
 const old=documentPlaceholder();
 const release=(await (await call('/health/version')).json());
-assert.equal(release.build,'pilotage-perimetre-18-6-01');
+assert.equal(release.build,'actions-retours-piece-exacte-01');
 assert.equal(release.dialoguePickupProof,'council-exact-01');
 assert.equal(release.cockpitRecent,'verified-work-01');
 assert.equal(release.dialogueMulti,'explicit-choice-01');
@@ -122,3 +122,9 @@ for(const file of ["photo-picker.mjs","mail-enrollment.mjs","sav-photo.mjs","dia
 // Projection of the actual private operational queue; no test writes or external calls.
 execFileSync(process.execPath, [new URL('./pilotage-live.mjs',import.meta.url).pathname], {stdio:'inherit'});
 execFileSync(process.execPath, [new URL('./dashboard-scope-live.mjs',import.meta.url).pathname], {stdio:'inherit'});
+
+execFileSync(process.execPath, [new URL("./action-feedback-store.mjs",import.meta.url).pathname], {stdio:"inherit"});
+execFileSync(process.execPath, [new URL("./actions-feedback-picker.mjs",import.meta.url).pathname], {stdio:"inherit"});
+
+execFileSync(process.execPath, [new URL("./draft-file-revision.mjs",import.meta.url).pathname], {stdio:"inherit"});
+execFileSync(process.execPath, [new URL("./prod-mail-relay.mjs",import.meta.url).pathname], {stdio:"inherit"});
