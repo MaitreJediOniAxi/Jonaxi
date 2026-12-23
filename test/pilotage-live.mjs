@@ -66,3 +66,14 @@ test('legacy Conseil Jedi and Dot source identities remain linked to the exact o
 test('recent recorded proof history derives only bounded real timestamps and no private proof text or estimate',()=>{
  const p=pilotageProjection(source,now);assert.equal(p.remainingEstimate,null);assert.deepEqual(p.recentProofs.map(x=>x.id),['P3-01','P2-02','P2-01','P1-03']);assert(p.recentProofs.every(x=>Number.isFinite(Date.parse(x.recordedAt))&&Date.parse(x.recordedAt)<=now));assert(p.recentProofs.every(x=>Object.keys(x).sort().join(',')==='id,recordedAt'));assert(!JSON.stringify(p.recentProofs).includes('PRIVÉ-FIXTURE'));
 });
+
+test('operational reconciliation keeps verified proof while a separate independent review waits; explicit blocker remains visible',()=>{
+ const id='synchro-oni-pilotage',request=block('code','PROJECT-REQUEST-V1',{id,title:'Rapprochement',module:'architecture',status:'En cours',owner:'Axicron',sources:[{channel:'Axicron',ref:'FIXTURE-ECART'}]},0);
+ const st=(stepId,owner,status,i,extra={})=>block('code','PROJECT-REQUEST-STEP-V1',{requestId:id,stepId,title:stepId,status,owner,proof,ref:'FIXTURE-ECART-'+i,detail:'preuve '+owner,...extra},i);
+ const base=[request,st('ETAT','Onicron','Vérifié',1),st('ECART','Axicron','Vérifié',2),st('ECART','Onicron','À vérifier',3)];
+ const resolve=records=>{const modules=requestRegister(records,[],false),entry=modules.flatMap(m=>m.requests).find(d=>d.id===id).steps.find(s=>s.stepId==='ECART');return {entry,group:pilotageProjection({projects:[],modules,partial:false},now).tasks.find(t=>t.id==='P4-07')};};
+ let x=resolve(base);assert.equal(x.entry.owner,'Axicron');assert.equal(x.entry.status,'Vérifié');assert.equal(x.entry.independentReview.status,'À vérifier');assert.match(x.entry.detail,/Contrôle indépendant Oni/);assert.equal(x.group.status,'done');
+ x=resolve([...base,st('ECART','Onicron','Bloqué',4)]);assert.equal(x.entry.status,'Bloqué');assert.equal(x.group.status,'block');
+ x=resolve([...base,st('ECART','Axicron','À vérifier',4)]);assert.equal(x.group.status,'wait');
+ x=resolve([request,st('ETAT','Onicron','Vérifié',1),st('ECART','Onicron','À vérifier',3)]);assert.equal(x.group.status,'wait');
+});

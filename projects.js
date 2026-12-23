@@ -242,10 +242,25 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
     demands.set(id,{...current,sources:[...all.values()]});
   }
   const stepsByRequest=new Map();
+  // The operational ECART proof and the independent post-delivery review have separate owners.
+  // Preserve both, without a routine review in waiting state undoing the operational proof.
+  // A newer explicit blocker remains visible and blocks closure; no status is inferred from free text.
+  let ecartOperational=null,ecartReview=null;
   for(const s of requestSteps.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
     if(!demands.has(s.requestId))continue;
     if(!stepsByRequest.has(s.requestId))stepsByRequest.set(s.requestId,new Map());
     stepsByRequest.get(s.requestId).set(s.stepId,s);
+    if(s.requestId==='synchro-oni-pilotage'&&s.stepId==='ECART'){
+      if(s.owner==='Axicron')ecartOperational=s;
+      if(s.owner==='Onicron')ecartReview=s;
+    }
+  }
+  if(ecartOperational&&ecartReview){
+    const steps=stepsByRequest.get('synchro-oni-pilotage');
+    const later=(ecartReview.at||'')>=(ecartOperational.at||'');
+    const selected=later&&ecartReview.status==='Bloqué'?ecartReview:ecartOperational;
+    const detail=(selected.detail||'')+' | Contrôle indépendant Oni : '+ecartReview.status+' (preuve distincte).';
+    steps.set('ECART',{...selected,detail,independentReview:{owner:ecartReview.owner,status:ecartReview.status,at:ecartReview.at,detail:ecartReview.detail,proof:ecartReview.proof,proofRef:ecartReview.proofRef}});
   }
   const pickups=new Map();
   for(const n of pickupNotes.sort((a,b)=>(a.at||"").localeCompare(b.at||"")))pickups.set(n.id+":"+String(n.stage),n);
