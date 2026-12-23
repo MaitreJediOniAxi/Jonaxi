@@ -8,9 +8,9 @@ export function createOwnerGitHub33Route({env,ledger,read}){
   const u=new URL(request.url);
   const hidden=()=>Response.json({}, {status:404,headers:{'Cache-Control':'private, no-store'}});
   if(env.COUNCIL_GITHUB33_ENABLED!=='true'||u.origin!==env.COUNCIL_GITHUB33_ORIGIN||u.search||
-     (u.pathname!==path&&u.pathname!==path+'/status')||['cross-site','same-site'].includes(request.headers.get('Sec-Fetch-Site'))||request.headers.has('Origin')&&request.headers.get('Origin')!==u.origin)return hidden();
+     (![path,path+'/status',path+'/retry'].includes(u.pathname))||['cross-site','same-site'].includes(request.headers.get('Sec-Fetch-Site'))||request.headers.has('Origin')&&request.headers.get('Origin')!==u.origin)return hidden();
   if(request.method==='POST'&&request.headers.get('Origin')!==u.origin)return hidden();
-  const result=await gateway(request,u.pathname===path?'submit':'status');
+  const result=await gateway(request,u.pathname===path?'submit':u.pathname===path+'/retry'?'retry':'status');
   return Response.json(result.status===200?{receipt:result.receipt}:{},{status:result.status,headers:{'Cache-Control':'private, no-store'}});
  };
 }
