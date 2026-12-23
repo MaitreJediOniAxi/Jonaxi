@@ -277,3 +277,15 @@ test('long exchange register is retrieved in bounded batches through the latest 
  assert.equal(calls,27);assert.equal(batches,7);assert.equal(items.map(x=>x.ref).sort().at(-1),'AXI-RELEVE-002600');
  assert.equal((await exchangesRoute(new Request(origin+path+'?batch=1'),env,async()=>false,source)).status,404);
 });
+test('batched exchange reads recover from a bounded upstream 429 and report an unready source',async()=>{
+ const {exchangesRoute}=await import('./exchanges.mjs');
+ const url='https://jonaxi-api.damiendethoor.workers.dev/api/council/exchanges?batch=1';
+ const env={COUNCIL_EXCHANGES_ENABLED:'true',NOTION_TOKEN:'fixture'};
+ let count=0;
+ const source=async()=>++count===1?new Response(null,{status:429,headers:{'Retry-After':'0'}}):Response.json({results:[],has_more:false});
+ const result=await exchangesRoute(new Request(url),env,async()=>true,source);
+ assert.equal(result.status,200);assert.equal(count,2);assert.equal((await result.json()).next,null);
+ count=0;
+ const limited=await exchangesRoute(new Request(url),env,async()=>true,async()=>{count++;return new Response(null,{status:429,headers:{'Retry-After':'30'}})});
+ assert.equal(limited.status,503);assert.equal(count,1);assert.equal((await limited.json()).reason,'rate_limit');
+});

@@ -203,7 +203,7 @@ function councilPickupIndex(blocks){
   }
   return found;
 }
-export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unresolved=null}={}){
+export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unresolved=null,showCandidate=false}={}){
   const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[], requestSteps=[], pickupNotes=[];
   for(const block of blocks){
     if(!recordBlock(block))continue;
@@ -271,6 +271,7 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
       d.dialoguePickup={state:"received"};
       if(n?.status==="Vérifié"&&n.owner===d.owner&&["Axicron","Onicron"].includes(n.owner)&&n.at){
         if(n.ref){
+          if(showCandidate)d.dialoguePickup={state:"received",candidate:true,candidateAt:n.at};
           unresolved?.add(n.ref);
           const match=proofs.get(n.ref);
           if(match?.id===id&&match.owner===n.owner&&match.stage===n.stage&&match.at<=n.at)
@@ -473,9 +474,9 @@ export async function projectsRoute(request,env,reply){
     if(method==="GET"){
       const x=await scan(headers);
       const projects=projectRecords(x.blocks,env.JONAXI_TEST_MODE==="true");
-      const test=env.JONAXI_TEST_MODE==="true", count=new URL(request.url).searchParams.get("view")==="count";
+      const test=env.JONAXI_TEST_MODE==="true", mode=new URL(request.url).searchParams.get("view"), count=mode==="count", fast=mode==="fast";
       const pendingProofs=new Set();
-      let modules=requestRegister(x.blocks,projects,test,{unresolved:count?null:pendingProofs});
+      let modules=requestRegister(x.blocks,projects,test,{unresolved:count||fast?null:pendingProofs,showCandidate:fast});
       if(count)return reply({active:1+projects.filter(project=>!project.parentModule&&project.status!=="Terminé").length,partial:x.partial});
       if(!x.partial&&pendingProofs.size){
         try{

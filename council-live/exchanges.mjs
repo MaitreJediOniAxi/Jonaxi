@@ -7,7 +7,7 @@ const cursorToken=/^[A-Za-z0-9_+=-]{1,512}$/;
 const authorLine=/^(Axicron|Onicron) → (Axicron|Onicron|Conseil(?: Jedi)?)$/;
 const readHeaders={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
 const hidden=()=>new Response(null,{status:404,headers:readHeaders});
-const unavailable=()=>Response.json({error:'Échanges indisponibles pour le moment.'},{status:503,headers:readHeaders});
+const unavailable=(reason='source')=>Response.json({error:'Échanges indisponibles pour le moment.',reason},{status:503,headers:readHeaders});
 function entry(block){
  if(block?.type!=='paragraph'||block.archived||block.in_trash||!uuid.test(block.id)||!Array.isArray(block.paragraph?.rich_text))return null;
  const stamp=block.created_time;
@@ -36,8 +36,17 @@ export async function exchangesRoute(request,env,ownerSession,fetcher=fetch){
  try{
   for(let page=0;page<(batched?4:32);page++){
    const query=new URLSearchParams({page_size:'100'});if(next)query.set('start_cursor',next);
-   const r=await fetcher('https://api.notion.com/v1/blocks/'+councilPage+'/children?'+query,{method:'GET',redirect:'error',signal,headers:{Authorization:'Bearer '+key,'Notion-Version':'2022-06-28'}});
-   if(!r.ok)return unavailable();
+   const endpoint='https://api.notion.com/v1/blocks/'+councilPage+'/children?'+query;
+   const opts={method:'GET',redirect:'error',signal,headers:{Authorization:'Bearer '+key,'Notion-Version':'2022-06-28'}};
+   let r=await fetcher(endpoint,opts);
+   if(r.status===429&&batched){
+    const raw=r.headers.get('Retry-After'),delay=raw&&/^\d+$/.test(raw)?Number(raw)*1000:1000;
+    if(delay>3000)return unavailable('rate_limit');
+    await new Promise(resolve=>setTimeout(resolve,delay));
+    if(signal.aborted)return unavailable('timeout');
+    r=await fetcher(endpoint,opts);
+   }
+   if(!r.ok)return unavailable(r.status===429?'rate_limit':'source');
    const data=await r.json();
    if(!Array.isArray(data.results)||data.results.length>100||typeof data.has_more!=='boolean')return unavailable();
    for(const b of data.results){
@@ -50,6 +59,6 @@ export async function exchangesRoute(request,env,ownerSession,fetcher=fetch){
    if(batched&&!cursorToken.test(next))return unavailable();
   }
   if(batched)return result(next);
- }catch{return unavailable();}
+ }catch{return unavailable(signal.aborted?'timeout':'source');}
  return unavailable();
 }
