@@ -77,3 +77,15 @@ test('operational reconciliation keeps verified proof while a separate independe
  x=resolve([...base,st('ECART','Axicron','À vérifier',4)]);assert.equal(x.group.status,'wait');
  x=resolve([request,st('ETAT','Onicron','Vérifié',1),st('ECART','Onicron','À vérifier',3)]);assert.equal(x.group.status,'wait');
 });
+
+// The text-feedback fix must be covered by the same captures group, not a separate list.
+test('P4-05 remains pending until all four exact return criteria have evidence',()=>{
+ const id='captures-retours-actions', keys=['SELECTEUR','ACCES-DIRECT','RATTACHEMENT','RETOUR-TEXTE'];
+ const proof='https://github.com/MaitreJediOniAxi/Jonaxi/pull/72';
+ const data=(status,include=true)=>({projects:[],modules:[{id:'actions',requests:[{id,steps:keys.slice(0,include?4:3).map((stepId,i)=>({stepId,status:i===3?status:'Vérifié',proof,owner:'Axicron',at:at(i)}))}]}]});
+ const group=d=>pilotageProjection(d,now).tasks.find(t=>t.id==='P4-05');
+ assert.deepEqual([group(data('À vérifier')).status,group(data('À vérifier')).required,group(data('À vérifier')).verified],['wait',4,3]);
+ assert.equal(group(data('Vérifié')).status,'done');
+ assert.equal(group(data('Bloqué')).status,'block');
+ assert.equal(group(data('Vérifié',false)).status,'block');
+});

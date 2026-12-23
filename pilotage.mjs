@@ -19,7 +19,7 @@ const GROUPS=[
  ['P4-02','P4','Pilotage','Axi','Tableau des 18 domaines et 6 extensions',all(V,['INTERFACE-TEST','CONTRE-VERIFICATION','RACCORDEMENT','COUVERTURE','HISTORIQUE-PILOTE','ESTIMATION-AFFICHAGE','IOS-DIAGNOSTIC-RELEVE','ORDRE-REVUE','SESSION-LECTURE-UNIQUE','POIDS-PROPOSITION','POIDS-PAR-FICHE','ESTIMATION-ABSENTE','PREUVES-ROUTINES'])],
  ['P4-03','P4','Actions','Axi','Pièces et brouillons',[R('fichier-libre-brouillon','TOUS-BROUILLONS'),R('mail-consignes-et-suivi','PIECES-RECUES-ASSOCIATION')]],
  ['P4-04','P4','Actions','Axi','Envoi groupé avec confirmation',[...all('envoi-groupe-courriels',['UNITE','LOT']),P(M,'LOT')]],
- ['P4-05','P4','Actions','Axi','Captures sur une fiche Actions',all('captures-retours-actions',['SELECTEUR','ACCES-DIRECT','RATTACHEMENT'])],
+ ['P4-05','P4','Actions','Axi','Captures sur une fiche Actions',all('captures-retours-actions',['SELECTEUR','ACCES-DIRECT','RATTACHEMENT','RETOUR-TEXTE'])],
  ['P4-06','P4','Dialogue','Axi','Recettes et reprise Dialogue',[R(D,'RECETTE-PREUVE-PROD'),P(I,'DIALOGUE-RECETTE'),R('version-utilisable-18-decembre','RECETTE-ASSEMBLAGE')]],
  ['P4-08','P4','Ergonomie','Axi','Cartes et portraits',[...all('cartes-ergonomie-commune',['AUDIT','EXEMPLE']),...all('portraits-attribution-conseil',['VISUELS','INTERFACE'])]],
  ['P4-09','P4','Veille','Oni','Études de veille et infrastructure',[...all('veille-reseaux-sociaux',['ACCES','CADRE']),R('hermes-vps-recette-jonaxi')]],
