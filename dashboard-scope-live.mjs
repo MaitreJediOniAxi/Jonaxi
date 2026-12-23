@@ -20,7 +20,24 @@ const approvalRef='AXI-DASHBOARD-ARBITRAGE-APPROUVE-1828';
 const proof='https://app.notion.com/p/433c3da5045b81419889cc9b4aa87084';
 const plain=b=>Array.isArray(b?.[b.type]?.rich_text)?b[b.type].rich_text.map(x=>typeof x.plain_text==='string'?x.plain_text:(x.text?.content??'')).join(''):'';
 const parse=(s,p)=>{if(!s.startsWith(p)||s.length>9000)return null;try{const x=JSON.parse(s.slice(p.length));return typeof x==='object'&&x!==null&&!Array.isArray(x)?x:null}catch{return null}};
-export function architectureScope(blocks,modules,projects=[]){
+const routineKeys={
+ 'routine-axi-mail':['mail','MAIL'],'routine-axi-projets':['projets','PROJETS'],'routine-axi-drive':['drive','DRIVE'],
+ 'routine-axi-conseil':['conseil','CONSEIL'],'routine-axi-harley':['harley','HARLEY'],'routine-axi-ioniq':['ioniq','IONIQ'],
+ 'routine-axi-parite':['parite','PARITE'],'routine-oni-controle':['oni','CONTROLE']
+};
+const exactInstant=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(x)&&Number.isFinite(Date.parse(x))?new Date(x).toISOString():null;
+// Structured receipts are separate from routine registration. Never infer execution from status, a scheduled time, or free text.
+function routineRecords(blocks,routines,now){
+ const ids=new Map(routines.filter(r=>Object.hasOwn(routineKeys,r.id)).map(r=>[r.id,r]));const latest=new Map();
+ for(const b of blocks){if(!['paragraph','code'].includes(b.type))continue;const s=parse(plain(b),'PROJECT-REQUEST-STEP-V1 | '),x=s?.routineReceipt,k=routineKeys[s?.requestId];
+  if(!k||!ids.has(s.requestId)||s.stepId!==k[1]||s.stage||!x||x.version!==1||s.owner!==ids.get(s.requestId).owner||!['Axicron','Onicron'].includes(s.owner)||!['Vérifié','Bloqué','À vérifier'].includes(s.status)||typeof s.proof!=='string'||!/^https:\/\//.test(s.proof)||!['verified','partial','blocked'].includes(x.result)||!['scheduled','event'].includes(x.trigger))continue;
+  if((x.result==='verified'&&s.status!=='Vérifié')||(x.result==='blocked'&&s.status!=='Bloqué'))continue;
+  const at=exactInstant(x.at),next=exactInstant(x.nextAt);if(!at||Date.parse(at)>now||(x.nextAt!==null&&(!next||Date.parse(next)<=Date.parse(at)))||(x.trigger==='event'&&x.nextAt!==null))continue;
+  const row={key:k[0],at,result:x.result,nextAt:next,trigger:x.trigger};const prev=latest.get(k[0]);if(!prev||prev.at<at)latest.set(k[0],row);else if(prev.at===at&&JSON.stringify(prev)!==JSON.stringify(row))latest.set(k[0],{key:k[0],at,result:'partial',nextAt:null,trigger:x.trigger});
+ }
+ return [...latest.values()].sort((a,b)=>a.key.localeCompare(b.key));
+}
+export function architectureScope(blocks,modules,projects=[],now=Date.now()){
  if(!Array.isArray(blocks)||!Array.isArray(modules)||!Array.isArray(projects))return null;
  const baseline=[],approvals=[],links=[],milestoneLinks=[];
  for(const b of blocks){if(!['paragraph','code'].includes(b.type))continue;const line=plain(b);
@@ -52,7 +69,7 @@ export function architectureScope(blocks,modules,projects=[]){
   if(g.weight!==null&&link?.ref===linkRef&&link.scopeRevision===d.revision&&uuid.test(link.projectId??'')&&claimed.get(link.projectId)===1){
    const project=projectRows.get(link.projectId);
    if(project&&!project.parentModule&&Array.isArray(project.steps)){
-    if(id==='routines'&&Array.isArray(project.requests)){const routines=project.requests.filter(r=>typeof r?.id==='string'&&r.id.startsWith('routine-'));const ids=new Set(routines.map(r=>r.id));if(ids.size===routines.length)return {id,title,mapped:true,kind:'routines',requestCount:null,routineCount:ids.size};}
+    if(id==='routines'&&Array.isArray(project.requests)){const routines=project.requests.filter(r=>typeof r?.id==='string'&&r.id.startsWith('routine-'));const ids=new Set(routines.map(r=>r.id));if(ids.size===routines.length)return {id,title,mapped:true,kind:'routines',requestCount:null,routineCount:ids.size,routineReceipts:routineRecords(blocks,routines,now)};}
     const steps=project.steps;const verified=steps.filter(isVerified).length;return {id,title,mapped:true,kind:'project',requestCount:null,stepCount:steps.length,verifiedSteps:verified};
    }
   }
