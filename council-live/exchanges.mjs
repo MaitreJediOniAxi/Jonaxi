@@ -3,6 +3,7 @@ export const exchangesPath='/api/council/exchanges';
 const councilPage='433c3da5-045b-814a-a705-e7ecd2851999';
 const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const prefix=/^(?:AXI|ONI)-[A-Z0-9][A-Z0-9-]{3,110}$/i;
+const cursorToken=/^[A-Za-z0-9_+=-]{1,512}$/;
 const authorLine=/^(Axicron|Onicron) → (Axicron|Onicron|Conseil(?: Jedi)?)$/;
 const readHeaders={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
 const hidden=()=>new Response(null,{status:404,headers:readHeaders});
@@ -21,14 +22,19 @@ function entry(block){
 }
 export async function exchangesRoute(request,env,ownerSession,fetcher=fetch){
  const url=new URL(request.url);
- if(url.origin!==origin||url.pathname!==exchangesPath||url.search||request.method!=='GET'||env.COUNCIL_EXCHANGES_ENABLED!=='true'||env.JONAXI_TEST_MODE==='true')return hidden();
+ if(url.origin!==origin||url.pathname!==exchangesPath||request.method!=='GET'||env.COUNCIL_EXCHANGES_ENABLED!=='true'||env.JONAXI_TEST_MODE==='true')return hidden();
  if(['cross-site','same-site'].includes(request.headers.get('Sec-Fetch-Site'))||request.headers.has('Origin')&&request.headers.get('Origin')!==origin||!await ownerSession())return hidden();
+ const params=url.searchParams;
+ const batched=params.get('batch')==='1';
+ const startCursor=params.get('cursor')||'';
+ if(url.search&&(!batched||params.getAll('batch').length!==1||params.getAll('cursor').length>1||Array.from(params.keys()).some(k=>!['batch','cursor'].includes(k))||startCursor&&!cursorToken.test(startCursor)))return hidden();
  const key=typeof env.NOTION_TOKEN==='string'?env.NOTION_TOKEN.trim():'';
  if(!key)return unavailable();
- const byRef=new Map(),seen=new Set(),signal=AbortSignal.timeout(8500);
- let next='';
+ const byRef=new Map(),seen=new Set(),signal=AbortSignal.timeout(batched?14000:30000);
+ let next=startCursor; if(next)seen.add(next);
+ const result=(cursor=null)=>Response.json({items:[...byRef.values()].sort((a,b)=>b.date.localeCompare(a.date)||a.ref.localeCompare(b.ref)).slice(0,20),...(batched?{next:cursor}:{}),source:'Signatures consignées dans le registre du Conseil, pas des réponses instantanées.'},{headers:readHeaders});
  try{
-  for(let page=0;page<28;page++){
+  for(let page=0;page<(batched?4:32);page++){
    const query=new URLSearchParams({page_size:'100'});if(next)query.set('start_cursor',next);
    const r=await fetcher('https://api.notion.com/v1/blocks/'+councilPage+'/children?'+query,{method:'GET',redirect:'error',signal,headers:{Authorization:'Bearer '+key,'Notion-Version':'2022-06-28'}});
    if(!r.ok)return unavailable();
@@ -39,12 +45,11 @@ export async function exchangesRoute(request,env,ownerSession,fetcher=fetch){
     const former=byRef.get(row.ref);
     if(!former||row.date>former.date)byRef.set(row.ref,row);
    }
-   if(!data.has_more){
-    const items=[...byRef.values()].sort((a,b)=>b.date.localeCompare(a.date)||a.ref.localeCompare(b.ref)).slice(0,20);
-    return Response.json({items,source:'Signatures consignées dans le registre du Conseil, pas des réponses instantanées.'},{headers:readHeaders});
-   }
+   if(!data.has_more)return result();
    next=data.next_cursor;if(typeof next!=='string'||!next||next.length>512||seen.has(next))return unavailable();seen.add(next);
+   if(batched&&!cursorToken.test(next))return unavailable();
   }
+  if(batched)return result(next);
  }catch{return unavailable();}
  return unavailable();
 }
