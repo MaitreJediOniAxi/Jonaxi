@@ -7,17 +7,22 @@ export const dictationViewScript=String.raw`
   if(dictationEnabled)mic.setAttribute('aria-pressed','false');
   if(old)try{old.abort();}catch{}
  }
- let useKeyboard=false;
+ // Safari on iPhone/iPad can expose SpeechRecognition without delivering a result in the embedded Council.
+ // Keep focus synchronous with the tap so the system keyboard can open; never attempt audio recording.
+ const ua=window.navigator?.userAgent||'',platform=window.navigator?.platform||'';
+ const appleTouch=/iPhone|iPad|iPod/i.test(ua)||(/Mac/i.test(platform)&&(window.navigator?.maxTouchPoints||0)>1);
+ let useKeyboard=appleTouch;
  function voiceFallback(message,fromClick=false){
   if(closed)return;
   useKeyboard=true;
   const label='Ouvrir le clavier pour dicter';
   mic.title=label;mic.setAttribute('aria-label',label);
-  if(fromClick)draft.focus();
+  if(fromClick){draft.focus();draft.setSelectionRange(draft.value.length,draft.value.length);}
   status.textContent=message+(fromClick?'Utilise le micro du clavier iPhone.':'Touche à nouveau ce bouton, puis le micro du clavier iPhone.');
  }
  if(dictationEnabled){
-  mic.setAttribute('aria-pressed','false');mic.title='Dicter dans le brouillon avec le navigateur';
+  mic.setAttribute('aria-pressed','false');mic.title=appleTouch?'Ouvrir le clavier pour dicter':'Dicter dans le brouillon avec le navigateur';
+  if(appleTouch)mic.setAttribute('aria-label','Ouvrir le clavier pour dicter');
   mic.onclick=()=>{
    if(!ready||closed||busy||pending)return;
    if(useKeyboard){voiceFallback('',true);return;}

@@ -127,6 +127,20 @@ test('dictation reports only text actually inserted, and keyboard fallback never
 });
 
 
+test('Apple touch opens the native keyboard on the first Council tap, without speech API or any send',async()=>{
+ const real=new Function('document','fetch','window','parent','location',(await liveView({dictationEnabled:true}).text()).match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)[1]);
+ for(const navigator of [{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',platform:'iPhone',maxTouchPoints:5},{userAgent:'Mozilla/5.0 Macintosh',platform:'MacIntel',maxTouchPoints:5}]){
+  const ids=new Map(),reads=[];const node=()=>({children:[],dataset:{},setAttribute(){},replaceChildren(...args){this.children=args}});
+  const document={body:{dataset:{councilDictation:'on'}},getElementById(id){if(!ids.has(id))ids.set(id,node());return ids.get(id);},querySelectorAll:()=>[]};
+  const draft=document.getElementById('draft');draft.value='Début';draft.focus=()=>{draft.focused=true};draft.setSelectionRange=(a,b)=>{draft.range=[a,b]};
+  class UnreliableSpeech{constructor(){assert.fail('native keyboard must be preferred on iOS')}}
+  real(document,async(path,options)=>{reads.push([path,options.method??'GET']);return Response.json({items:[],more:false,cursor:0});},{navigator,webkitSpeechRecognition:UnreliableSpeech,addEventListener(){}},{},{origin});
+  await new Promise(setImmediate);const mic=ids.get('mic');assert.equal(mic.disabled,false);mic.onclick();
+  assert.equal(draft.focused,true);assert.equal(draft.value,'Début');assert.deepEqual(draft.range,[5,5]);assert.match(ids.get('status').textContent,/micro du clavier iPhone/);
+  draft.value+=' bonjour';assert.equal(draft.value,'Début bonjour');assert.deepEqual(reads,[['/api/council/live?after=0','GET']]);
+ }
+});
+
 test('private exchanges are read-only, signed, bounded and do not enter the message composer',async()=>{
  const origin='https://jonaxi-api.damiendethoor.workers.dev',path='/api/council/exchanges';
  const env={AUTH_DB:{prepare(){return {bind(){return {first:async()=>({ok:true})}}}}},COUNCIL_LIVE_ENABLED:'true',COUNCIL_FREE_PLAN_VERIFIED:'true',COUNCIL_OWNER_DB_PINNED:'true',COUNCIL_LIVE_ROOMS:{},COUNCIL_EXCHANGES_ENABLED:'true',COUNCIL_DICTATION_ENABLED:'true',COUNCIL_ATTACHMENTS_ENABLED:'true',NOTION_TOKEN:'fixture'};
