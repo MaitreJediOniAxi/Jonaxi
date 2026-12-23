@@ -33,11 +33,13 @@ export function pilotageProjection(data,now=Date.now()){
  const req=new Map(),proj=new Map();
  for(const p of data.projects){proj.set(p.id,p);for(const d of p.requests||[])req.set(d.id,d);}
  for(const m of data.modules)for(const d of m.requests||[])req.set(d.id,d);
- const tasks=[],blocks=[],activities=[],seenActivity=new Set();
+ const tasks=[],blocks=[],activities=[],recentProofs=[],seenActivity=new Set();
  for(const [id,priority,theme,agent,title,refs] of GROUPS){
   const records=refs.map(([kind,key,step])=>{const x=(kind==='p'?proj:req).get(key);return step?x?.steps?.find(y=>y.stepId===step):x;});
   const found=records.filter(Boolean),missing=refs.length-found.length,verified=found.filter(completed).length;
   const live=found.find(x=>active(x,now));
+  const recent=found.filter(completed).map(x=>Date.parse(x.at)).filter(t=>Number.isFinite(t)&&t<=now).sort((a,b)=>b-a)[0];
+  if(Number.isFinite(recent))recentProofs.push({id,recordedAt:new Date(recent).toISOString()});
   let status='planned';
   if(missing||found.some(x=>x.status==='Bloqué'))status='block';
   else if(verified===refs.length)status='done';
@@ -49,7 +51,7 @@ export function pilotageProjection(data,now=Date.now()){
   if(status==='open'&&!seenActivity.has(id)){activities.push({agent:displayAgent,text:id+' · '+title});seenActivity.add(id);}
  }
  const priorityNotes={};for(const p of ['P1','P2','P3','P4']){const t=tasks.filter(x=>x.priority===p);priorityNotes[p]=t.filter(x=>x.status==='done').length+'/'+t.length+' groupes vérifiés dans Projets.';}
- return {schema:1,snapshot:new Date(now).toISOString(),source:'Projets JONAXI · file opérationnelle 19 groupes',synchronized:true,tasks,blocks,activities,priorityNotes,architecture:data.architecture??null};
+ return {schema:1,snapshot:new Date(now).toISOString(),source:'Projets JONAXI · file opérationnelle 19 groupes',synchronized:true,tasks,blocks,activities,priorityNotes,architecture:data.architecture??null,recentProofs:recentProofs.sort((a,b)=>b.recordedAt.localeCompare(a.recordedAt)||a.id.localeCompare(b.id)).slice(0,5),remainingEstimate:null};
 }
 const encoder=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
