@@ -53,10 +53,10 @@ jobs:
             assert.equal(String(url),'https://api.notion.com/v1/blocks/'+id);
             if(opts.method==='PATCH'){
               if(fail)return new Response(null,{status:403});
-              current=JSON.parse(opts.body).paragraph.rich_text[0].text.content;writes++;
+              current=JSON.parse(opts.body).paragraph.rich_text.map(x=>x.text.content).join('');writes++;
               return Response.json({});
             }
-            return Response.json({parent:{page_id:parent},type:'paragraph',paragraph:{rich_text:[{plain_text:current}]}});
+            return Response.json({id,parent:{page_id:parent},type:'paragraph',paragraph:{rich_text:[{plain_text:current}]}});
           };
           env.JONAXI_TEST_MODE='false'; // isolated mocked writes only
           const post=(body,origin=base,auth=true)=>worker.fetch(new Request(base+'/api/modules/actions',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(auth?{Cookie:'__Host-jonaxi='+token}:{})},body:JSON.stringify({id,expected:original,...body})}),env);
@@ -64,7 +64,7 @@ jobs:
           assert.equal((await post({status:'Approuvé'},'https://example.invalid')).status,403);
           assert.equal((await post({status:'Exécuté'})).status,400);
           assert.equal((await post({status:'À revoir',proposal:''})).status,400);
-          assert.equal((await post({status:'À revoir',proposal:'x'.repeat(501)})).status,400);
+          assert.equal((await post({status:'À revoir',proposal:'x'.repeat(3001)})).status,413);
           assert.equal((await post({status:'Approuvé',expected:'stale'})).status,409);
           parent='other';assert.equal((await post({status:'Approuvé'})).status,403);parent=page;
           assert.equal(writes,0);
@@ -83,7 +83,9 @@ jobs:
       - name: Qualify authenticated Veilles display
         run: node test/veilles.mjs
       - name: Exercise draft review without sending
-        run: node test/actions-draft.mjs
+        run: |
+          node test/actions-draft.mjs
+          node test/actions-long-return.mjs
       - name: Exercise project intake and tracking
         run: node test/projets.mjs
 
