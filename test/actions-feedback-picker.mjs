@@ -36,7 +36,7 @@ assert.equal(revised.open,true);
 const picker=revised.children[1].children.find(n=>n.textContent==='📎 Joindre une capture');
 assert.ok(picker);picker.onclick();
 const newForm=revised.children[1].children.find(n=>n.dataset.feedbackPicker);
-const [newHelp,newNote,newInput]=newForm.children;
+const [newHelp,newNote,newInput]=newForm.children;assert.equal(newNote.value,'Voir la capture');
 newNote.value='Retour';newInput.files=[new Blob(['abc'],{type:'image/png'})];
 renderCtx.fetch=async(path,init)=>{assert.equal(path,'/api/action-feedback');assert.equal(init.body.get('expected'),amended);capturedRevision=init.body.get('expected');return {ok:true,json:async()=>({ok:true,actionText:amended+' | Pièce de retour : 11111111-2222-3333-4444-555555555555'})}};
 revised.replaceWith=()=>{};

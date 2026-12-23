@@ -16,18 +16,27 @@ export const exchangesViewScript=String.raw`
    panel.hidden=false;exchangeButton.setAttribute('aria-expanded','true');note.textContent='Lecture du registre…';
    const control=new AbortController();exchangeRead=control;
    try{
-    const r=await fetch('/api/council/exchanges',{method:'GET',credentials:'same-origin',cache:'no-store',signal:control.signal});
-    if(!r.ok)throw Error('journal');
-    const data=await r.json();
-    if(exchangeRead!==control)return;
-    if(!Array.isArray(data.items)||data.items.length>20)throw Error('journal');
-    const rows=data.items.map(row=>{
-     const li=document.createElement('li'),heading=document.createElement('strong'),body=document.createElement('p'),ref=document.createElement('small');
-     heading.textContent=row.signataire+' → '+row.destinataire+' · '+dateFmt.format(new Date(row.date));
-     body.textContent=row.text;ref.textContent=row.ref;li.append(heading,body,ref);return li;
-    });
-    messages.replaceChildren(...rows);note.textContent=rows.length?'Derniers échanges consignés.':'Aucun échange consigné dans ce périmètre.';
-   }catch{if(exchangeRead===control)note.textContent='Lecture indisponible. Referme puis réouvre les échanges.';}
+    const collected=new Map(),seen=new Set();let cursor=null;
+    for(let page=0;page<16;page++){
+     const endpoint='/api/council/exchanges?batch=1'+(cursor?'&cursor='+encodeURIComponent(cursor):'');
+     const r=await fetch(endpoint,{method:'GET',credentials:'same-origin',cache:'no-store',signal:control.signal});
+     if(!r.ok)throw Error('journal');
+     const data=await r.json();if(exchangeRead!==control)return;
+     if(!Array.isArray(data.items)||data.items.length>20||!(data.next===null||typeof data.next==='string'))throw Error('journal');
+     for(const row of data.items){const prior=collected.get(row.ref);if(!prior||row.date>prior.date)collected.set(row.ref,row);}
+     const latest=[...collected.values()].sort((a,b)=>b.date.localeCompare(a.date)||a.ref.localeCompare(b.ref)).slice(0,20);
+     const rows=latest.map(row=>{
+      const li=document.createElement('li'),heading=document.createElement('strong'),body=document.createElement('p'),ref=document.createElement('small');
+      heading.textContent=row.signataire+' → '+row.destinataire+' · '+dateFmt.format(new Date(row.date));
+      body.textContent=row.text;ref.textContent=row.ref;li.append(heading,body,ref);return li;
+     });
+     messages.replaceChildren(...rows);
+     if(data.next===null){note.textContent=rows.length?'Derniers échanges consignés.':'Aucun échange consigné dans ce périmètre.';return;}
+     if(seen.has(data.next))throw Error('journal');seen.add(data.next);cursor=data.next;
+     note.textContent='Lecture du registre en cours… '+(page+1)+' lot(s) reçu(s). Les échanges affichés sont provisoires.';
+    }
+    note.textContent='Lecture partielle : limite atteinte. Les échanges affichés ne sont pas forcément les derniers.';
+   }catch{if(exchangeRead===control)note.textContent=messages.children.length?'Lecture interrompue. Échanges partiels ; referme pour réessayer.':'Lecture indisponible. Referme puis réouvre les échanges.';}
    finally{if(exchangeRead===control)exchangeRead=null;}
   };
  }

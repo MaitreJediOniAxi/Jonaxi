@@ -127,17 +127,19 @@ test('dictation reports only text actually inserted, and keyboard fallback never
 });
 
 
-test('Apple touch opens the native keyboard on the first Council tap, without speech API or any send',async()=>{
+test('Apple mobile explicitly starts actual speech when supported, with separate keyboard fallback',async()=>{
  const real=new Function('document','fetch','window','parent','location',(await liveView({dictationEnabled:true}).text()).match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)[1]);
  for(const navigator of [{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',platform:'iPhone',maxTouchPoints:5},{userAgent:'Mozilla/5.0 Macintosh',platform:'MacIntel',maxTouchPoints:5}]){
   const ids=new Map(),reads=[];const node=()=>({children:[],dataset:{},setAttribute(){},replaceChildren(...args){this.children=args}});
   const document={body:{dataset:{councilDictation:'on'}},getElementById(id){if(!ids.has(id))ids.set(id,node());return ids.get(id);},querySelectorAll:()=>[]};
   const draft=document.getElementById('draft');draft.value='Début';draft.focus=()=>{draft.focused=true};draft.setSelectionRange=(a,b)=>{draft.range=[a,b]};
-  class UnreliableSpeech{constructor(){assert.fail('native keyboard must be preferred on iOS')}}
-  real(document,async(path,options)=>{reads.push([path,options.method??'GET']);return Response.json({items:[],more:false,cursor:0});},{navigator,webkitSpeechRecognition:UnreliableSpeech,addEventListener(){}},{},{origin});
+  let recognition,started=0;class Speech{constructor(){recognition=this}start(){started++}abort(){this.onend()}}
+  real(document,async(path,options)=>{reads.push([path,options.method??'GET']);return Response.json({items:[],more:false,cursor:0});},{navigator,webkitSpeechRecognition:Speech,addEventListener(){}},{},{origin});
   await new Promise(setImmediate);const mic=ids.get('mic');assert.equal(mic.disabled,false);mic.onclick();
-  assert.equal(draft.focused,true);assert.equal(draft.value,'Début');assert.deepEqual(draft.range,[5,5]);assert.match(ids.get('status').textContent,/micro du clavier iPhone/);
-  draft.value+=' bonjour';assert.equal(draft.value,'Début bonjour');assert.deepEqual(reads,[['/api/council/live?after=0','GET']]);
+  assert.equal(started,1);assert.match(ids.get('status').textContent,/Activation/);assert.equal(draft.focused,undefined);
+  recognition.onstart();assert.match(ids.get('status').textContent,/Micro activé/);recognition.onaudiostart();assert.match(ids.get('status').textContent,/Dictée en cours/);
+  recognition.onerror({error:'not-allowed'});assert.match(ids.get('status').textContent,/Micro refusé/);mic.onclick();assert.equal(draft.focused,true);assert.equal(draft.value,'Début');assert.deepEqual(draft.range,[5,5]);
+  assert.match(ids.get('status').textContent,/micro du clavier iPhone/);assert.deepEqual(reads,[['/api/council/live?after=0','GET']]);
  }
 });
 
@@ -258,4 +260,20 @@ test('failed GitHub receipt permits a deliberate recovery click once, never on p
  real(document,async(path,options)=>{reads.push([path,options.method??'GET']);if(path==='/api/council/live?after=0')return Response.json({items:[],more:false,cursor:0});if(path.endsWith('/retry'))completed=true;return Response.json({receipt:completed?{status:'complete',recovery:true,retryAvailable:false,result:{number:33,state:'open',title:'Titre fictif',updatedAt:'2026-12-23T12:00:00Z'}}:{status:'failed',retryAvailable:true,result:null}});},{addEventListener(){}},{},{origin});
  await new Promise(setImmediate);ids.get('github33Open').onclick();await new Promise(setImmediate);const button=ids.get('github33Read');assert.equal(button.textContent,'Réessayer la lecture');assert.equal(button.disabled,false);assert.equal(reads.filter(x=>x[1]==='POST').length,0);
  button.onclick();button.onclick();await new Promise(setImmediate);assert.equal(button.disabled,true);assert.match(ids.get('github33Status').textContent,/Premier échec conservé/);assert.equal(reads.filter(x=>x[1]==='POST').length,1);assert.equal(reads.filter(x=>x[1]==='POST')[0][0],'/api/council/commands/github-33/retry');assert.equal(draft.value,'Brouillon');
+});
+
+test('long exchange register is retrieved in bounded batches through the latest signed row',async()=>{
+ const {exchangesRoute}=await import('./exchanges.mjs');
+ const origin='https://jonaxi-api.damiendethoor.workers.dev',path='/api/council/exchanges';
+ const env={COUNCIL_EXCHANGES_ENABLED:'true',NOTION_TOKEN:'fixture'};
+ const owner=async()=>true;let calls=0;
+ const source=async(url,init)=>{calls++;assert.equal(init.method,'GET');const u=new URL(url);const offset=Number((u.searchParams.get('start_cursor')||'opaque-0').split('-')[1]);const end=Math.min(offset+100,2601);
+ const results=Array.from({length:end-offset},(_,i)=>({id:'00000000-0000-4000-8000-'+String(offset+i).padStart(12,'0'),type:'paragraph',created_time:new Date(Date.UTC(2026,11,1)+60000*(offset+i)).toISOString(),paragraph:{rich_text:[{plain_text:'AXI-RELEVE-'+String(offset+i).padStart(6,'0')+' | Axicron → Conseil Jedi | Fictif'}]}}));
+ return Response.json({results,has_more:end<2601,next_cursor:end<2601?'opaque-'+end:null});};
+ const call=q=>exchangesRoute(new Request(origin+path+q),env,owner,source);
+ assert.equal((await call('?batch=1&cursor=../../other')).status,404);assert.equal(calls,0);
+ let cursor=null,items=[],batches=0;
+ do{const r=await call('?batch=1'+(cursor?'&cursor='+encodeURIComponent(cursor):''));assert.equal(r.status,200);const d=await r.json();items.push(...d.items);cursor=d.next;batches++;}while(cursor);
+ assert.equal(calls,27);assert.equal(batches,7);assert.equal(items.map(x=>x.ref).sort().at(-1),'AXI-RELEVE-002600');
+ assert.equal((await exchangesRoute(new Request(origin+path+'?batch=1'),env,async()=>false,source)).status,404);
 });

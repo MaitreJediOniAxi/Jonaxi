@@ -7,7 +7,7 @@ const req=json('PROJECT-REQUEST-V1',{id:requestId,module:'dialogue',title:'Deman
 const step=json('PROJECT-REQUEST-STEP-V1',{requestId,stepId:'PRISE-EN-CHARGE',title:'Prise en charge',status:'Vérifié',owner:'Axicron',proofRef},2,'2026-12-21T11:02:00Z');
 const proof=i=>json('DIALOGUE-PICKUP-V1',{ref:proofRef,requestId,owner:'Axicron'},i,'2026-12-21T11:01:00Z');
 const env={NOTION_TOKEN:'fixture'};
-async function run(route,{size=1150,duplicate=false,mode='',failure=false}={}){
+async function run(route,{size=1150,duplicate=false,mode='',failure=false,proofAt=1105,duplicateAt=1149}={}){
  let count=0;
  globalThis.fetch=async (url,options)=>{
   const u=new URL(url);
@@ -20,7 +20,7 @@ async function run(route,{size=1150,duplicate=false,mode='',failure=false}={}){
   const end=Math.min(start+100,size);
   const items=Array.from({length:end-start},(_,x)=>{
    const i=start+x;
-   return i===1105||duplicate&&i===1149?proof(i):p('Autre entrée fictive',i,'2026-12-21T11:00:00Z');
+   return i===proofAt||duplicate&&i===duplicateAt?proof(i):p('Autre entrée fictive',i,'2026-12-21T11:00:00Z');
   });
   return Response.json({results:items,has_more:end<size,next_cursor:end<size?'opaque-'+end:null});
  };
@@ -29,7 +29,9 @@ async function run(route,{size=1150,duplicate=false,mode='',failure=false}={}){
 }
 const fixed=await run(candidate);assert.equal(fixed.count,12);assert.equal(fixed.state,'recorded');assert.match(fixed.link,/#00000000000040008000000000001105$/);
 assert.deepEqual(await run(candidate,{duplicate:true}),{state:'received',count:12,link:undefined});
-assert.deepEqual(await run(candidate,{size:1801}),{state:'received',count:18,link:undefined});
+const long=await run(candidate,{size:2601,proofAt:2305});assert.equal(long.count,27);assert.equal(long.state,'recorded');assert.match(long.link,/#00000000000040008000000000002305$/);
+assert.deepEqual(await run(candidate,{size:2601,duplicate:true,duplicateAt:2599}),{state:'received',count:27,link:undefined});
+assert.deepEqual(await run(candidate,{size:3201}),{state:'received',count:32,link:undefined});
 assert.deepEqual(await run(candidate,{failure:true}),{state:'received',count:11,link:undefined});
 assert.equal((await run(candidate,{mode:'?view=count'})).count,0);
 console.log('Cinq contrôles : preuve au-delà de 1 000 blocs lue, doublon tardif refusé, source incomplète et échec fermé, compteur intact.');

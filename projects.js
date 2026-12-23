@@ -68,12 +68,12 @@ async function scan(headers,endpoint=API,signal,maxPages=20){
     if(!r.ok)throw Error("Notion HTTP "+r.status);
     const x=await r.json();if(!Array.isArray(x.results))throw Error("Réponse Notion invalide");
     blocks.push(...x.results);
-    if(!x.has_more)return {blocks,partial:false};
+    if(!x.has_more)return {blocks,partial:false,pages:page+1};
     cursor=x.next_cursor;
     if(typeof cursor!=="string"||!cursor||seen.has(cursor))throw Error("Pagination Notion invalide");
     seen.add(cursor);
   }
-  return {blocks,partial:true};
+  return {blocks,partial:true,pages:maxPages};
 }
 export function projectRecords(blocks,test=false){
   const projects=new Map(),notes=[],docs=[],briefs=[],steps=[],priorities=[],activities=[],deadlines=[];
@@ -480,7 +480,7 @@ export async function projectsRoute(request,env,reply){
       if(!x.partial&&pendingProofs.size){
         try{
           // Read the whole bounded register: a later duplicate must still invalidate the link.
-          const council=await scan(headers,COUNCIL_API,AbortSignal.timeout(6500),18);
+          const council=await scan(headers,COUNCIL_API,AbortSignal.timeout(35000),Math.min(32,47-x.pages));
           if(!council.partial)modules=requestRegister(x.blocks,projects,test,{proofs:councilPickupIndex(council.blocks)});
         }catch{/* No source confirmation: keep the receipt, never attest a pickup. */}
       }
