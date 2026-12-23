@@ -62,3 +62,7 @@ test('legacy Conseil Jedi and Dot source identities remain linked to the exact o
  assert(d.some(x=>x.id===req&&x.sources[0].channel==='Conseil Jedi'));
  assert(d.some(x=>x.id==='hermes-vps-recette-jonaxi'&&x.sources[0].channel==='Dot'));
 });
+
+test('recent recorded proof history derives only bounded real timestamps and no private proof text or estimate',()=>{
+ const p=pilotageProjection(source,now);assert.equal(p.remainingEstimate,null);assert.deepEqual(p.recentProofs.map(x=>x.id),['P3-01','P2-02','P2-01','P1-03']);assert(p.recentProofs.every(x=>Number.isFinite(Date.parse(x.recordedAt))&&Date.parse(x.recordedAt)<=now));assert(p.recentProofs.every(x=>Object.keys(x).sort().join(',')==='id,recordedAt'));assert(!JSON.stringify(p.recentProofs).includes('PRIVÉ-FIXTURE'));
+});
