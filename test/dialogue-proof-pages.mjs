@@ -34,4 +34,5 @@ assert.deepEqual(await run(candidate,{size:2601,duplicate:true,duplicateAt:2599}
 assert.deepEqual(await run(candidate,{size:3201}),{state:'received',count:32,link:undefined});
 assert.deepEqual(await run(candidate,{failure:true}),{state:'received',count:11,link:undefined});
 assert.equal((await run(candidate,{mode:'?view=count'})).count,0);
+assert.deepEqual(await run(candidate,{mode:'?view=fast'}),{state:'received',count:0,link:undefined});
 console.log('Cinq contrôles : preuve au-delà de 1 000 blocs lue, doublon tardif refusé, source incomplète et échec fermé, compteur intact.');

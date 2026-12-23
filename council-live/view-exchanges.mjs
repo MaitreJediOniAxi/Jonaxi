@@ -20,7 +20,11 @@ export const exchangesViewScript=String.raw`
     for(let page=0;page<16;page++){
      const endpoint='/api/council/exchanges?batch=1'+(cursor?'&cursor='+encodeURIComponent(cursor):'');
      const r=await fetch(endpoint,{method:'GET',credentials:'same-origin',cache:'no-store',signal:control.signal});
-     if(!r.ok)throw Error('journal');
+     if(!r.ok){
+      const error=await r.json().catch(()=>({}));if(exchangeRead!==control)return;
+      const explanation=r.status===404?'Session ou accès au registre non confirmé.':error.reason==='rate_limit'?'Le registre limite momentanément les lectures.':error.reason==='timeout'?'La lecture du registre a dépassé son délai.':'La source du registre est indisponible.';
+      note.textContent=explanation+(messages.children.length?' Échanges partiels conservés.':' Aucun échange confirmé.');return;
+     }
      const data=await r.json();if(exchangeRead!==control)return;
      if(!Array.isArray(data.items)||data.items.length>20||!(data.next===null||typeof data.next==='string'))throw Error('journal');
      for(const row of data.items){const prior=collected.get(row.ref);if(!prior||row.date>prior.date)collected.set(row.ref,row);}
