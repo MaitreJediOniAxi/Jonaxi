@@ -11,5 +11,5 @@ assert.equal(c.open,false);assert.equal(c.children[0].children[0].textContent,'A
 assert.match(c.children[1].children[0].textContent,/Détail privé <img>/);assert.equal(c.children[1].children[0].tag,'p');assert.equal(c.dataset.executor,'axi');
 assert.ok(!c.children[0].children.map(x=>x.textContent).join(' ').includes('Détail privé'));
 assert.equal(create().open,false);assert.equal(create().children[0].textContent,'Informations sur les actions');
-assert.ok(script.includes('history.append(renderActionHistory(parts,projectName))'));
+assert.ok(script.includes('history.append(revised)'));
 console.log('Historique : titre et statut dans la liste ; contenu complet et informations repliés par défaut.');

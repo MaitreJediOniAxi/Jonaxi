@@ -22,3 +22,29 @@ input.files=[{size:6*1024*1024}];input.onchange();assert.match(input.validity,/v
 input.files=[new Blob(['abc'],{type:'image/png'})];input.onchange();await panel.onsubmit(event);assert.equal(posted,1);assert.equal(submitted,'preuve privée');assert.equal(submit.disabled,true);
 assert.match(src,/Ouvrir la pièce de retour dans Notion/);assert.match(src,/renderActionHistory\(parts,projectName,\{item,flags:x\}\)/);
 console.log('Capture Actions : sélection, validation explicite, contrôle taille, fiche À revoir, route privée et rendu compilé.');
+
+// A real text modification used to immediately remove the capture control until refresh.
+// Execute the exact post-decision rendering, preserving the server-confirmed revision.
+const historySource=src.slice(src.indexOf('function renderActionHistory('),src.indexOf('function createActionHistoryInfo('));
+const amended=item.text.replace('À valider','À revoir')+' | Contre-proposition : Voir la capture';
+const revisedParts=amended.split(' | ');
+let capturedRevision=null;
+const renderCtx={...ctx,actorBadge:()=>node('span'),actionExecutor:()=>({group:'axi',name:'Axicron'}),refreshActionCount(){}};
+const render=vm.runInNewContext(body+historySource+';renderActionAfterDecision',renderCtx);
+const revised=render(revisedParts,'JONAXI',item,flags,amended);
+assert.equal(revised.open,true);
+const picker=revised.children[1].children.find(n=>n.textContent==='📎 Joindre une capture');
+assert.ok(picker);picker.onclick();
+const newForm=revised.children[1].children.find(n=>n.dataset.feedbackPicker);
+const [newHelp,newNote,newInput]=newForm.children;
+newNote.value='Retour';newInput.files=[new Blob(['abc'],{type:'image/png'})];
+renderCtx.fetch=async(path,init)=>{assert.equal(path,'/api/action-feedback');assert.equal(init.body.get('expected'),amended);capturedRevision=init.body.get('expected');return {ok:true,json:async()=>({ok:true,actionText:amended+' | Pièce de retour : 11111111-2222-3333-4444-555555555555'})}};
+revised.replaceWith=()=>{};
+await newForm.onsubmit(event);assert.equal(capturedRevision,amended);
+const missing=render(revisedParts,'JONAXI',item,flags,undefined);
+assert.equal(missing.open,false);assert.equal(missing.children[1].children.some(n=>n.textContent==='📎 Joindre une capture'),false);
+const approved=amended.replace('À revoir','Approuvé');
+const closed=render(approved.split(' | '),'JONAXI',item,flags,approved);
+assert.equal(closed.open,false);assert.equal(closed.children[1].children.some(n=>n.textContent==='📎 Joindre une capture'),false);
+assert.match(src,/renderActionAfterDecision\(parts,projectName,item,x,result.actionText\)/);
+console.log('Retour écrit : capture immédiate sur révision exacte, aucun clic ou envoi automatique.');
