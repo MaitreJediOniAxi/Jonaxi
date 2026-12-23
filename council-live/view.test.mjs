@@ -227,3 +227,35 @@ test('native provider is shown only on proven history rows; inactive relay never
  const endpoint=origin+'/api/council/native/relay/read';
  assert.equal((await worker.fetch(new Request(endpoint,{method:'POST',body:'{}'}),{})).status,404);
 });
+
+test('real failed receipt survives one explicit recovery, with concurrency and owner isolation',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const {openReceiptD1,schema}=await import('../council-github33/receipt-d1.mjs');
+ const {receiptGateway}=await import('../council-github33/receipt.mjs');
+ const {readPublicIssue}=await import('../council-github33/github33.mjs');
+ for(const successful of [true,false]){
+  const db=new DatabaseSync(':memory:');try{
+   db.exec(schema);db.prepare("INSERT INTO council_command_github33 VALUES ('github-public-issue-33',123,'failed',NULL)").run();
+   const proxy={prepare(sql){const stmt=db.prepare(sql);const wrap=args=>({first:async()=>stmt.get(...args)??null,run:async()=>({meta:{changes:Number(stmt.run(...args).changes)}})});return {...wrap([]),bind:(...args)=>wrap(args)};}};
+   let calls=0;const gateway=receiptGateway({checkOwner:r=>r.headers.get('Owner')==='yes',ledger:openReceiptD1(proxy),read:()=>readPublicIssue(async()=>{calls++;return successful?Response.json({number:33,html_url:'https://github.com/maitrejedioniaxi/Jonaxi/issues/33',state:'open',title:'Ticket fictif',updated_at:'2026-12-23T12:00:00Z'}):new Response('{}',{status:429});})});
+   const req=(method='GET',owner=true)=>new Request('https://example.invalid',{method,headers:owner?{Owner:'yes'}:{}});
+   assert.equal((await gateway(req('POST',false),'retry')).status,404);assert.equal(calls,0);
+   assert.equal((await gateway(req(),'status')).receipt.retryAvailable,true);assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='council_command_github33_retry'").get().n,0);
+   assert.equal((await gateway(req('POST'),'submit')).receipt.retryAvailable,true);assert.equal(calls,0);
+   const both=await Promise.all([gateway(req('POST'),'retry'),gateway(req('POST'),'retry')]);assert.ok(both.every(x=>x.status===200));assert.equal(calls,1);
+   let result=(await gateway(req(),'status')).receipt;assert.equal(result.recovery,true);assert.equal(result.retryAvailable,false);assert.equal(result.status,successful?'complete':'failed');if(successful)assert.equal(result.result.number,33);else assert.equal(result.failure,'limite-github');
+   assert.deepEqual((await gateway(req('POST'),'retry')).receipt,result);assert.equal(calls,1);
+   const old=db.prepare('SELECT arrived_ms,status,result FROM council_command_github33').get();assert.deepEqual({...old},{arrived_ms:123,status:'failed',result:null});assert.equal(db.prepare('SELECT COUNT(*) AS n FROM council_command_github33_retry').get().n,1);
+  }finally{db.close();}
+ }
+});
+
+test('failed GitHub receipt permits a deliberate recovery click once, never on panel opening',async()=>{
+ const real=new Function('document','fetch','window','parent','location',(await liveView({github33Enabled:true}).text()).match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)[1]);
+ const ids=new Map(),reads=[];const node=()=>({children:[],dataset:{},setAttribute(){},append(...a){this.children.push(...a)},replaceChildren(...args){this.children=args}});
+ const document={body:{dataset:{councilGithub33:'on'}},getElementById(id){if(!ids.has(id))ids.set(id,node());return ids.get(id);},createElement:node,querySelectorAll:()=>[]};
+ document.getElementById('github33Panel').hidden=true;const draft=document.getElementById('draft');draft.value='Brouillon';let completed=false;
+ real(document,async(path,options)=>{reads.push([path,options.method??'GET']);if(path==='/api/council/live?after=0')return Response.json({items:[],more:false,cursor:0});if(path.endsWith('/retry'))completed=true;return Response.json({receipt:completed?{status:'complete',recovery:true,retryAvailable:false,result:{number:33,state:'open',title:'Titre fictif',updatedAt:'2026-12-23T12:00:00Z'}}:{status:'failed',retryAvailable:true,result:null}});},{addEventListener(){}},{},{origin});
+ await new Promise(setImmediate);ids.get('github33Open').onclick();await new Promise(setImmediate);const button=ids.get('github33Read');assert.equal(button.textContent,'Réessayer la lecture');assert.equal(button.disabled,false);assert.equal(reads.filter(x=>x[1]==='POST').length,0);
+ button.onclick();button.onclick();await new Promise(setImmediate);assert.equal(button.disabled,true);assert.match(ids.get('github33Status').textContent,/Premier échec conservé/);assert.equal(reads.filter(x=>x[1]==='POST').length,1);assert.equal(reads.filter(x=>x[1]==='POST')[0][0],'/api/council/commands/github-33/retry');assert.equal(draft.value,'Brouillon');
+});
