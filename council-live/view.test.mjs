@@ -289,3 +289,43 @@ test('batched exchange reads recover from a bounded upstream 429 and report an u
  const limited=await exchangesRoute(new Request(url),env,async()=>true,async()=>{count++;return new Response(null,{status:429,headers:{'Retry-After':'30'}})});
  assert.equal(limited.status,503);assert.equal(count,1);assert.equal((await limited.json()).reason,'rate_limit');
 });
+
+test('a later 429 preserves the first real page and gives the exact next cursor',async()=>{
+ const {exchangesRoute}=await import('./exchanges.mjs');
+ const path=origin+'/api/council/exchanges?batch=1';
+ const env={COUNCIL_EXCHANGES_ENABLED:'true',NOTION_TOKEN:'fixture'};
+ const row=(id,ref,stamp)=>({id,type:'paragraph',created_time:stamp,paragraph:{rich_text:[{plain_text:ref+' | Axicron → Onicron | Texte fictif'}]}});
+ const signed=row('00000000-0000-0000-0000-000000000001','AXI-REPRISE-PAGE-1','2026-12-23T12:00:00Z');
+ const last=row('00000000-0000-0000-0000-000000000002','AXI-REPRISE-PAGE-2','2026-12-24T12:00:00Z');
+ let interrupted=true;const calls=[];
+ const source=async(url)=>{const cursor=new URL(url).searchParams.get('start_cursor');calls.push(cursor);
+  if(!cursor)return Response.json({results:[signed],has_more:true,next_cursor:'suite_1'});
+  if(interrupted)return new Response(null,{status:429,headers:{'Retry-After':'60'}});
+  return Response.json({results:[last],has_more:false});
+ };
+ const r=await exchangesRoute(new Request(path),env,async()=>true,source);
+ assert.equal(r.status,200);const data=await r.json();assert.equal(data.partial,true);assert.equal(data.reason,'rate_limit');assert.equal(data.next,'suite_1');assert.equal(data.items[0].ref,'AXI-REPRISE-PAGE-1');assert.deepEqual(calls,[null,'suite_1']);
+ interrupted=false;
+ const final=await exchangesRoute(new Request(path+'&cursor='+data.next),env,async()=>true,source);
+ const result=await final.json();assert.equal(result.next,null);assert.equal(result.items[0].ref,'AXI-REPRISE-PAGE-2');assert.deepEqual(calls,[null,'suite_1','suite_1']);
+});
+
+test('visible partial exchanges resume the unread cursor without replaying the draft or restarting',async()=>{
+ const map=new Map(),reads=[];
+ const node=()=>({children:[],dataset:{},value:'',hidden:false,style:{setProperty(){}},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a;},prepend(...a){this.children.unshift(...a);},setAttribute(){},addEventListener(){}});
+ const doc={body:{dataset:{councilExchanges:'on'}},getElementById(id){if(!map.has(id))map.set(id,node());return map.get(id)},querySelectorAll:()=>[],createElement:node};
+ doc.getElementById('councilExchangesPanel').hidden=true;doc.getElementById('councilExchangesResume').hidden=true;
+ doc.getElementById('draft').value='Brouillon préservé';
+ const real=new Function('document','fetch','window','parent','location',(await liveView({exchangesEnabled:true}).text()).match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)[1]);
+ let attempt=0;
+ const row=(ref,date)=>({ref,date,signataire:'Axicron',destinataire:'Onicron',text:'Fictif'});
+ const a=row('AXI-PAGE-1','2026-12-23T12:00:00Z'),b=row('AXI-PAGE-2','2026-12-24T12:00:00Z');
+ real(doc,async(path,options)=>{reads.push([path,options.method??'GET']);if(path==='/api/council/live?after=0')return Response.json({items:[],more:false,cursor:0});
+  if(attempt++===0)return Response.json({items:[a],next:'suite_1',partial:true,reason:'rate_limit'});
+  assert.equal(path,'/api/council/exchanges?batch=1&cursor=suite_1');return Response.json({items:[a,b],next:null});
+ },{addEventListener(){}},{},{origin});
+ await new Promise(setImmediate);await map.get('councilExchanges').onclick();
+ assert.equal(map.get('councilExchangesList').children.length,1);assert.equal(map.get('councilExchangesResume').hidden,false);assert.match(map.get('councilExchangesStatus').textContent,/partiels conservés/);
+ await map.get('councilExchangesResume').onclick();assert.equal(map.get('councilExchangesList').children.length,2);assert.equal(map.get('councilExchangesList').children[0].children[2].textContent,'AXI-PAGE-2');assert.equal(map.get('councilExchangesResume').hidden,true);assert.match(map.get('councilExchangesStatus').textContent,/Derniers échanges/);
+ assert.equal(map.get('draft').value,'Brouillon préservé');assert.deepEqual(reads,[['/api/council/live?after=0','GET'],['/api/council/exchanges?batch=1','GET'],['/api/council/exchanges?batch=1&cursor=suite_1','GET']]);
+});
