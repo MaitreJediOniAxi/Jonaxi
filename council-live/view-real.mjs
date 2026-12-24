@@ -29,18 +29,20 @@ export const realViewScript=String.raw`
   const control=new AbortController();realRead=control;realRefresh.disabled=true;
   try{
    const r=await fetch(realPath,{cache:'no-store',credentials:'same-origin',signal:control.signal});
-   if(!r.ok)throw Error('lecture');const data=await r.json();if(realRead!==control||!realMode||closed)return;
+   if(!r.ok){const detail=await r.json().catch(()=>({}));throw Error(r.status===404?'session':detail.reason||'source');}const data=await r.json();if(realRead!==control||!realMode||closed)return;
    if(data.mode!=='real-delayed'||!Array.isArray(data.turns)||data.turns.length>30||data.turns.some(t=>!(/^[a-f0-9]{32}$/).test(t.turn)||!Array.isArray(t.replies)||t.replies.length>2))throw Error('format');
    renderReal(data.turns);ready=true;
    // Exact persisted turn resolves an uncertain write; never resend it automatically.
    if(pending&&data.turns.some(t=>t.turn===pending.id&&t.text===pending.text)){pending=null;draft.value='';}
    const last=data.turns.at(-1),waiting=last&&last.replies.length<2;
    state(waiting?'Message consigné. Réponses réelles en attente.':'Fil réel prêt. Réponses différées.');
-  }catch{if(realRead===control&&realMode&&!closed){state('Lecture du fil réel indisponible. Actualise sans renvoyer.');}}
+  }catch(e){if(realRead===control&&realMode&&!closed){ready=false;const why={session:'Session Conseil expirée ou indisponible.',source_access:'Accès au registre refusé.',source_identity:'Registre introuvable ou déplacé.',rate_limit:'Limite temporaire du registre.',timeout:'Lecture du registre trop lente.'}[e?.message]||'Lecture du fil réel indisponible.';state(why+' Texte conservé. Réessayer la lecture.');}}
   finally{if(realRead===control){realRead=null;realRefresh.disabled=false;scheduleReal();}}
  }
  async function submitReal(){
-  if(!realMode||!ready||busy||closed)return;stopVoice();
+  if(!realMode||busy||closed)return;
+  if(!ready){const unresolved=!!pending;if(realRead){state('Lecture du fil en cours. Texte conservé.');return;}await refreshReal();if(!ready||busy||closed||!realMode||(unresolved&&!pending))return;}
+  stopVoice();
   if(!pending){
    const text=draft.value.trim();if(!text||new TextEncoder().encode(text).length>1200){state('Écris un texte de 1 à 1 200 octets.');return;}
    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');pending={id,text};

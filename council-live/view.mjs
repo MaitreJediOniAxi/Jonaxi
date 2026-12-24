@@ -27,7 +27,7 @@ export const councilViewScript=String.raw`(function(){
 /*__COUNCIL_GITHUB33__*/
 /*__COUNCIL_REAL__*/
  function state(msg){
-  status.textContent=msg;send.disabled=!ready||closed||busy;draft.readOnly=!!pending;
+  status.textContent=msg;send.disabled=(!ready&&!realMode)||closed||busy;draft.readOnly=!!pending;
   if(attachmentEnabled){clip.disabled=realMode||!ready||closed||busy||!!pending;showAttachment();}
   if(dictationEnabled)mic.disabled=!ready||closed||busy||!!pending;
  }
