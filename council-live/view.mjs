@@ -120,11 +120,13 @@ export const councilViewScript=String.raw`(function(){
  };
  if(realEnabled)void refreshReal();else void startup();
 })();`.replace('/*__COUNCIL_ATTACHMENTS__*/',()=>attachmentViewScript).replace('/*__COUNCIL_DICTATION__*/',()=>dictationViewScript).replace('/*__COUNCIL_EXCHANGES__*/',()=>exchangesViewScript).replace('/*__COUNCIL_GITHUB33__*/',()=>github33ViewScript).replace('/*__COUNCIL_REAL__*/',()=>realViewScript);
-export function liveView({realEnabled=false,attachmentsEnabled=false,dictationEnabled=false,exchangesEnabled=false,github33Enabled=false,nativeEnabled=false}={}){
+const webCouncilMarkup='<section id="webCouncilAccess" aria-label="Conseil web" style="border:1px solid #32648a;border-radius:12px;padding:12px;margin:12px 0;background:#102234;display:grid;gap:10px"><a id="openCouncilWeb" href="https://jonaxi-conseil-test.scentedivy65.chatgpt.site/" target="_blank" rel="noopener noreferrer" style="display:block;background:#183c53;color:#f0f8ff;text-decoration:none;text-align:center;border-radius:10px;padding:14px;font-weight:700">Ouvrir le Conseil web</a><a id="openCouncilJournal" href="https://jonaxi-conseil-test.scentedivy65.chatgpt.site/#journal" target="_blank" rel="noopener noreferrer" style="display:block;color:#9bdcff;text-decoration:none;text-align:center;border:1px solid #32648a;border-radius:10px;padding:12px">Échanges des agents sur leurs actions</a><small>Conversation active via le Conseil web ; anciens fils et pièces conservés ci-dessous. Claude et Hermès restent à raccorder.</small></section>';
+export function liveView({webCouncilEnabled=false,realEnabled=false,attachmentsEnabled=false,dictationEnabled=false,exchangesEnabled=false,github33Enabled=false,nativeEnabled=false}={}){
  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
  const attrs=(realEnabled?' data-council-real="on"':'')+(nativeEnabled?' data-council-native="on"':'')+(github33Enabled?' data-council-github33="on"':'')+(exchangesEnabled?' data-council-exchanges="on"':'')+(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
  const roleShell=nativeEnabled?shell.replace('Axicron et Onicron · réponses générées par Gemma','Connexion des agents natifs en cours de vérification'):shell;
- const shellWithExchanges=exchangesEnabled?roleShell.replace('<div id="messages"',exchangesMarkup+'<div id="messages"'):roleShell;
+ const webShell=webCouncilEnabled?roleShell.replace('<div id="messages"',webCouncilMarkup+'<div id="messages"'):roleShell;
+ const shellWithExchanges=exchangesEnabled?webShell.replace('<div id="messages"',exchangesMarkup+'<div id="messages"'):webShell;
  const withCommands=github33Enabled?shellWithExchanges.replace('<div id="messages"',github33Markup+'<div id="messages"'):shellWithExchanges;
  const withReal=realEnabled?withCommands.replace('<div id="messages"',realMarkup+'<div id="messages"'):withCommands;
  const markup=attrs?withReal.replace('<body>','<body'+attrs+'>'):withReal;
