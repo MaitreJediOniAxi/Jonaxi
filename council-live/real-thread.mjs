@@ -9,7 +9,7 @@ export const realEnabled=env=>env.JONAXI_TEST_MODE!=='true'&&env.COUNCIL_LIVE_EN
 const plain=block=>block?.paragraph?.rich_text?.map(r=>r.plain_text??r.text?.content??'').join('')??'';
 const textOk=v=>typeof v==='string'&&v.trim()===v&&v.length>0&&enc.encode(v).length<=1200;
 function parse(block,prefix,page){
- if(block?.type!=='paragraph'||block.archived||block.in_trash||block.parent?.type!=='block_id'||block.parent?.block_id!==page||!uuid.test(block.id??'')||!Number.isFinite(Date.parse(block.created_time)))return null;
+ if(block?.type!=='paragraph'||block.archived||block.in_trash||block.parent?.block_id!==page||!uuid.test(block.id??'')||!Number.isFinite(Date.parse(block.created_time)))return null;
  const line=plain(block);if(!line.startsWith(prefix)||line.length>7000)return null;
  try{const x=JSON.parse(line.slice(prefix.length));if(!idPattern.test(x.turn??'')||!textOk(x.text))return null;return {...x,date:new Date(block.created_time).toISOString(),blockId:block.id}}catch{return null}
 }
@@ -32,7 +32,7 @@ async function sourceRequest(url,options,fetcher){
 async function verifyContainer(page,headers,fetcher,signal){
  const options={headers,method:'GET',redirect:'error',signal};
  const parent=await (await sourceRequest('https://api.notion.com/v1/blocks/'+page,options,fetcher)).json();
- if(parent.id!==page||parent.type!=='toggle'||parent.archived||parent.in_trash||parent.parent?.type!=='page_id'||parent.parent?.page_id!==councilPage||parent.toggle?.rich_text?.map(r=>r.plain_text??r.text?.content??'').join('')!==containerTitle)throw Error('source_identity');
+ if(parent.id!==page||parent.type!=='toggle'||parent.archived||parent.in_trash||parent.parent?.page_id!==councilPage||parent.toggle?.rich_text?.map(r=>r.plain_text??r.text?.content??'').join('')!==containerTitle)throw Error('source_identity');
  return options;
 }
 
@@ -50,17 +50,17 @@ async function scan(page,headers,fetcher,signal){
 let readinessCache=null,readinessFlight=null;
 // Public deployment readiness: no record text, identifier, error detail or count returned.
 export async function realReadiness(env,fetcher=fetch,now=Date.now){
- if(!realEnabled(env))return false;
+ if(!realEnabled(env))return {ready:false,stage:'configuration'};
  const page=env.COUNCIL_REAL_BLOCK,t=now();
- if(readinessCache?.page===page&&t-readinessCache.at>=0&&t-readinessCache.at<60000)return readinessCache.ok;
+ if(readinessCache?.page===page&&t-readinessCache.at>=0&&t-readinessCache.at<60000)return readinessCache.result;
  if(!readinessFlight||readinessFlight.page!==page){
-  const work=(async()=>{let ok=false;try{
+  const work=(async()=>{let result={ready:false,stage:'container'};let stage='container';try{
    const headers={Authorization:'Bearer '+env.NOTION_TOKEN.trim(),'Notion-Version':'2022-06-28','Content-Type':'application/json'},signal=AbortSignal.timeout(6000);
    const options=await verifyContainer(page,headers,fetcher,signal);
-   const u='https://api.notion.com/v1/blocks/'+page+'/children?page_size=1';
+   stage='children';const u='https://api.notion.com/v1/blocks/'+page+'/children?page_size=100';
    const r=await sourceRequest(u,options,fetcher),data=await r.json();
-   ok=Array.isArray(data.results)&&data.results.length<=1&&typeof data.has_more==='boolean';
-  }catch{}readinessCache={page,at:now(),ok};return ok;})();
+   const ok=Array.isArray(data.results)&&data.results.length<=100&&typeof data.has_more==='boolean';result={ready:ok,stage:ok?'ready':'children_format'};
+  }catch(e){const kind=['source_access','source_identity','rate_limit','timeout'].includes(e?.message)?e.message:'source';result={ready:false,stage:stage+'_'+kind};}readinessCache={page,at:now(),result};return result;})();
   readinessFlight={page,work};work.finally(()=>{if(readinessFlight?.work===work)readinessFlight=null;}).catch(()=>{});
  }
  return readinessFlight.work;
