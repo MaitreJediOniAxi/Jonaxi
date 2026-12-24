@@ -10,7 +10,7 @@ test('real delayed thread saves only authenticated messages; exact replay and tw
  const container={id:page,type:'toggle',parent:{type:'page_id',page_id:'433c3da5-045b-814a-a705-e7ecd2851999'},toggle:{rich_text:[{plain_text:'FIL-REEL-CONSEIL-V2 — Conversation réelle privée'}]}};
  const db={prepare(sql){return {bind(id){return {run:async()=>{if(sql.startsWith('INSERT')){if(locks.has(id))return {meta:{changes:0}};locks.add(id);return {meta:{changes:1}};}locks.delete(id);return {meta:{changes:1}}}}}}}};
  const env={AUTH_DB:db,COUNCIL_LIVE_ENABLED:'true',COUNCIL_REAL_ENABLED:'true',COUNCIL_REAL_BLOCK:page,NOTION_TOKEN:'fixture'};
- const source=async(url,o)=>{const u=new URL(url);assert.equal(u.origin,'https://api.notion.com');assert.equal(o.redirect,'error');assert.equal(o.headers.Authorization,'Bearer fixture');
+ const source=async(url,o)=>{const u=new URL(url);assert.equal(u.origin,'https://api.notion.com');assert.equal(o.redirect,o.method==='GET'?'manual':'error');assert.equal(o.headers.Authorization,'Bearer fixture');
   if(o.method==='GET'){reads++;if(u.pathname.endsWith(page))return sourceAuthorized?Response.json(container):Response.json({error:'not-found'},{status:404});if(u.pathname.endsWith('/children'))return Response.json({results:list,has_more:false});return Response.json(list.find(x=>u.pathname.endsWith(x.id)));}
   writes++;const row=JSON.parse(o.body).children[0];const line=row.paragraph.rich_text.map(x=>x.text.content).join('');const item=b(line,writes+1);list.push(item);return Response.json({results:[item]});
  };
@@ -52,5 +52,5 @@ test('readiness checks only the dedicated block and a bounded child page, never 
  let count=0;const get=async(url,o)=>{count++;assert.equal(o.method,'GET');const u=new URL(url);if(u.pathname.endsWith('/children')){assert.equal(u.search,'?page_size=100');return Response.json({results:[{text:'PRIVATE'}],has_more:false});}
  assert.equal(u.pathname,'/v1/blocks/'+block);return Response.json({id:block,type:'toggle',parent:{type:'page_id',page_id:'433c3da5-045b-814a-a705-e7ecd2851999'},toggle:{rich_text:[{plain_text:'FIL-REEL-CONSEIL-V2 — Conversation réelle privée'}]}});};
  assert.deepEqual(await realReadiness(env,get,()=>1000),{ready:true,stage:'ready'});assert.equal(count,2);assert.deepEqual(await realReadiness(env,get,()=>1001),{ready:true,stage:'ready'});assert.equal(count,2);
- const denied={...env,COUNCIL_REAL_BLOCK:'00000000-0000-4000-8000-000000000076'};assert.deepEqual(await realReadiness(denied,async()=>Response.json({}, {status:404}),()=>1002),{ready:false,stage:'container_source_access'});
+ const denied={...env,COUNCIL_REAL_BLOCK:'00000000-0000-4000-8000-000000000076'};assert.deepEqual(await realReadiness(denied,async()=>Response.json({}, {status:404}),()=>1002),{ready:false,stage:'container_source_access',baseline:'access'});
 });
