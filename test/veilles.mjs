@@ -35,7 +35,7 @@ const call=(path='/api/modules/veilles',withSession=true,method='GET',settings=e
   worker.fetch(new Request(host+path,{method,headers:withSession?{cookie:session}:{}}),settings);
 const old=documentPlaceholder();
 const release=(await (await call('/health/version')).json());
-assert.equal(release.build,'conseil-web-prod-01');
+assert.equal(release.build,'conseil-web-direct-01');
 assert.equal(release.dialoguePickupProof,'council-exact-01');
 assert.equal(release.cockpitRecent,'verified-work-01');
 assert.equal(release.dialogueMulti,'explicit-choice-01');
