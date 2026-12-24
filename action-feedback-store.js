@@ -48,8 +48,8 @@ export async function actionFeedbackRoute(request,env,reply,{authenticated,upstr
  if(!/^multipart\/form-data;\s*boundary=/i.test(request.headers.get('Content-Type')??''))return fail('Format de retour invalide.',415);
  const bytes=Number(request.headers.get('Content-Length'));if(bytes>REQUEST_MAX)return fail('Pièce trop volumineuse.',413);
  let body;try{body=await boundedForm(request);}catch(e){return fail('Pièce trop volumineuse ou formulaire illisible.',e instanceof RangeError?413:400);}
- const id=extract(body,'id'),expected=extract(body,'expected'),proposal=extract(body,'proposal').trim(),files=body.getAll('file'),file=files[0];
- if(!UUID.test(id)||!expected||expected.length>8000||!proposal||proposal.length>500||proposal.includes(' | ')||files.length!==1)return fail('Retour incomplet ou invalide.',400);
+ const id=extract(body,'id'),expected=extract(body,'expected'),notes=body.getAll('proposal'),proposal=notes.length===1&&typeof notes[0]==='string'?notes[0].trim():null,files=body.getAll('file'),file=files[0];
+ if(!UUID.test(id)||!expected||expected.length>9000||proposal===null||proposal.length>3000||proposal.includes(' | ')||files.length!==1)return fail('Retour incomplet ou invalide.',400);
  const type=await format(file);if(!type)return fail('Joins une capture PNG, JPEG, HEIC ou un PDF de 5 Mio maximum.',415);
  const [ext,mime]=type, filename='piece-retour.'+ext;
  const part=expected.split(' | ');
@@ -89,7 +89,7 @@ export async function actionFeedbackRoute(request,env,reply,{authenticated,upstr
   const verified=await call('/blocks/'+receipt);
   if(verified.id!==receipt||verified.parent?.block_id!==id||verified.type!=='file'||verified.file?.type!=='file'||(verified.file?.caption??[]).map(v=>v.plain_text??v.text?.content??'').join('')!==tag)throw Error('child-proof');
   if(!matching(await call(base))){await updateState('attached',receipt);return fail('Pièce rattachée, mais la fiche a changé. Le statut n’a pas été modifié.',409);}
-  part[3]='À revoir';part.push('Décision Maître Jedi '+new Date().toISOString(),'Contre-proposition : '+proposal,'Pièce de retour : '+receipt);
+  part[3]='À revoir';part.push('Décision Maître Jedi '+new Date().toISOString());if(proposal)part.push('Contre-proposition : '+proposal);part.push('Pièce de retour : '+receipt);
   const actionText=part.join(' | '),segments=Array.from(actionText.matchAll(/[\s\S]{1,950}/gu),m=>rich(m[0]));
   const done=await call(base,'PATCH',{paragraph:{rich_text:segments}});
   if(done.id!==id||from(done)!==actionText||(await call(base).then(from))!==actionText)throw Error('decision-proof');
