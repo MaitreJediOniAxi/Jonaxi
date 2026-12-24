@@ -25,9 +25,13 @@ assert.ok(out.includes('https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.sit
 assert.ok(out.includes("const openActionsFromSite=new URLSearchParams(location.search).get('open')==='actions'"));
 assert.ok(out.includes("if(openActionsFromSite)document.getElementById('jonaxi-actions-module')?.click()"));
 assert.ok(worker.includes('/face?open=actions'));
-assert.ok(worker.includes("new URLSearchParams(location.search).get('open')==='actions'?'&open=actions':''"));
+assert.ok(worker.includes("new URLSearchParams(location.search).get('open')==='actions'?'&open=actions'"));assert.ok(worker.includes("'&open=conseil-archives'"));
 now+=30000;mode='partial';await pending();
 assert.match(target.children[1].textContent,/17:50:00.*17:51:00.*Relevé incomplet/);assert.equal(actionSnapshot,null);
 now+=30000;mode='complete';await pending();
 assert.match(target.children[1].textContent,/17:51:00.*17:51:30/);assert.doesNotMatch(target.children[1].textContent,/incomplet/);
 console.log('Horloge du cockpit : HTML/JS, heure de Paris, compteurs, échec partiel, récupération vérifiés');
+
+// The production Council click is now an immediate top-level navigation, never an old-panel request.
+const nav=js.slice(js.indexOf('let councilExternal=false;'),js.indexOf('async function councilChoose()'));let assigned=[],oldClicks=0;const navCtx={location:{origin:'https://jonaxi-api.damiendethoor.workers.dev',assign:u=>assigned.push(u)},councilChoose:()=>oldClicks++};vm.createContext(navCtx);vm.runInContext(nav+';council()',navCtx);assert.deepEqual(assigned,['https://jonaxi-conseil-test.scentedivy65.chatgpt.site/']);assert.equal(oldClicks,0);assert.equal(vm.runInContext('councilExternal',navCtx),true);navCtx.location.origin='https://jonaxi-test.damiendethoor.workers.dev';vm.runInContext('council()',navCtx);assert.equal(oldClicks,1);assert.equal(assigned.length,1);
+const footer=[...out.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];const lockSrc=footer.slice(footer.indexOf('let locked=false;'),footer.indexOf('session();refreshDaily()'));let revokes=0,redirects=[];const lctx={councilExternal:true,document:{documentElement:{style:{}}},fetch:(u,o)=>{assert.equal(u,'/logout');assert.equal(o.keepalive,true);revokes++;return Promise.resolve({})},location:{replace:u=>redirects.push(u)}};vm.createContext(lctx);vm.runInContext(lockSrc+';lock();lock()',lctx);assert.equal(revokes,1);assert.equal(lctx.document.documentElement.style.visibility,'hidden');assert.equal(redirects.length,0);lctx.councilExternal=false;vm.runInContext('locked=false;lock()',lctx);assert.deepEqual(redirects,['/face']);assert.ok(footer.includes('else if(openCouncilArchives)void councilChoose()'));console.log('Conseil direct : PROD navigation unique, TEST inchangé, verrou sécurité et logout préservés, archives accessibles sur demande.');
