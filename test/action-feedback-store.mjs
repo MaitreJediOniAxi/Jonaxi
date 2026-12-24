@@ -82,3 +82,8 @@ console.log('Production uniquement, retour sur fiche À revoir, verrou partagé 
 
 let longCard=fixture('ok','À revoir',' | Historique : '+'x'.repeat(2500));const longResult=await longCard.send({change:{proposal:'Précision utile sur la fiche longue'}});assert.equal(longResult.status,200);assert.ok(longResult.body.actionText.length>2500);assert.equal(longCard.stats().attach,1);
 console.log('Retour sur fiche historique longue : texte conservé, un seul rattachement.');
+
+let only=fixture('ok','À valider',' | Contre-proposition : Retour historique');
+let re=await only.send({change:{proposal:''}});assert.equal(re.status,200);assert.equal(re.body.sent,false);assert.equal(re.body.actionText.split('Contre-proposition :').length,2);assert.match(re.body.actionText,/Pièce de retour :/);assert.equal(only.stats().attach,1);assert.equal((await only.send({change:{proposal:''}})).status,409);
+for(const size of [558,3000,3001]){const sample=fixture();const x=await sample.send({change:{proposal:'a'.repeat(size)}});assert.equal(x.status,size<=3000?200:400);assert.equal(sample.stats().attach,size<=3000?1:0);}
+console.log('Dépôt seul et vrais commentaires longs : historique intact, refus 3001, aucun doublon.');
