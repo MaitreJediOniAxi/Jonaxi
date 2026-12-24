@@ -32,7 +32,11 @@ export async function exchangesRoute(request,env,ownerSession,fetcher=fetch){
  if(!key)return unavailable();
  const byRef=new Map(),seen=new Set(),signal=AbortSignal.timeout(batched?14000:30000);
  let next=startCursor; if(next)seen.add(next);
- const result=(cursor=null)=>Response.json({items:[...byRef.values()].sort((a,b)=>b.date.localeCompare(a.date)||a.ref.localeCompare(b.ref)).slice(0,20),...(batched?{next:cursor}:{}),source:'Signatures consignées dans le registre du Conseil, pas des réponses instantanées.'},{headers:readHeaders});
+ let completed=0;
+ const result=(cursor=null,reason=null)=>Response.json({items:[...byRef.values()].sort((a,b)=>b.date.localeCompare(a.date)||a.ref.localeCompare(b.ref)).slice(0,20),...(batched?{next:cursor,...(reason?{partial:true,reason}:{} )}:{}),source:'Signatures consignées dans le registre du Conseil, pas des réponses instantanées.'},{headers:readHeaders});
+ // Return every fully read page and the cursor of the first unread page. Never
+ // substitute a partial list for a final result or a cursor that did not advance.
+ const interrupted=reason=>batched&&completed>0&&cursorToken.test(next)&&next!==startCursor?result(next,reason):unavailable(reason);
  try{
   for(let page=0;page<(batched?4:32);page++){
    const query=new URLSearchParams({page_size:'100'});if(next)query.set('start_cursor',next);
@@ -41,24 +45,24 @@ export async function exchangesRoute(request,env,ownerSession,fetcher=fetch){
    let r=await fetcher(endpoint,opts);
    if(r.status===429&&batched){
     const raw=r.headers.get('Retry-After'),delay=raw&&/^\d+$/.test(raw)?Number(raw)*1000:1000;
-    if(delay>3000)return unavailable('rate_limit');
+    if(delay>3000)return interrupted('rate_limit');
     await new Promise(resolve=>setTimeout(resolve,delay));
-    if(signal.aborted)return unavailable('timeout');
+    if(signal.aborted)return interrupted('timeout');
     r=await fetcher(endpoint,opts);
    }
-   if(!r.ok)return unavailable(r.status===429?'rate_limit':'source');
+   if(!r.ok)return interrupted(r.status===429?'rate_limit':'source');
    const data=await r.json();
-   if(!Array.isArray(data.results)||data.results.length>100||typeof data.has_more!=='boolean')return unavailable();
+   if(!Array.isArray(data.results)||data.results.length>100||typeof data.has_more!=='boolean')return interrupted('source');
    for(const b of data.results){
     const row=entry(b);if(!row)continue;
     const former=byRef.get(row.ref);
     if(!former||row.date>former.date)byRef.set(row.ref,row);
    }
-   if(!data.has_more)return result();
+   completed++;if(!data.has_more)return result();
    next=data.next_cursor;if(typeof next!=='string'||!next||next.length>512||seen.has(next))return unavailable();seen.add(next);
    if(batched&&!cursorToken.test(next))return unavailable();
   }
   if(batched)return result(next);
- }catch{return unavailable(signal.aborted?'timeout':'source');}
+ }catch{return interrupted(signal.aborted?'timeout':'source');}
  return unavailable();
 }
