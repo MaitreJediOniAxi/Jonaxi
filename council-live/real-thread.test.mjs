@@ -49,8 +49,8 @@ test('same avatar view shows real mode explicitly, with a separate legacy histor
 
 test('readiness checks only the dedicated block and a bounded child page, never exposes contents',async()=>{
  const block='00000000-0000-4000-8000-000000000075',env={AUTH_DB:{},COUNCIL_LIVE_ENABLED:'true',COUNCIL_REAL_ENABLED:'true',COUNCIL_REAL_BLOCK:block,NOTION_TOKEN:'fixture'};
- let count=0;const get=async(url,o)=>{count++;assert.equal(o.method,'GET');const u=new URL(url);if(u.pathname.endsWith('/children')){assert.equal(u.search,'?page_size=1');return Response.json({results:[{text:'PRIVATE'}],has_more:false});}
+ let count=0;const get=async(url,o)=>{count++;assert.equal(o.method,'GET');const u=new URL(url);if(u.pathname.endsWith('/children')){assert.equal(u.search,'?page_size=100');return Response.json({results:[{text:'PRIVATE'}],has_more:false});}
  assert.equal(u.pathname,'/v1/blocks/'+block);return Response.json({id:block,type:'toggle',parent:{type:'page_id',page_id:'433c3da5-045b-814a-a705-e7ecd2851999'},toggle:{rich_text:[{plain_text:'FIL-REEL-CONSEIL-V2 — Conversation réelle privée'}]}});};
- assert.equal(await realReadiness(env,get,()=>1000),true);assert.equal(count,2);assert.equal(await realReadiness(env,get,()=>1001),true);assert.equal(count,2);
- const denied={...env,COUNCIL_REAL_BLOCK:'00000000-0000-4000-8000-000000000076'};assert.equal(await realReadiness(denied,async()=>Response.json({}, {status:404}),()=>1002),false);
+ assert.deepEqual(await realReadiness(env,get,()=>1000),{ready:true,stage:'ready'});assert.equal(count,2);assert.deepEqual(await realReadiness(env,get,()=>1001),{ready:true,stage:'ready'});assert.equal(count,2);
+ const denied={...env,COUNCIL_REAL_BLOCK:'00000000-0000-4000-8000-000000000076'};assert.deepEqual(await realReadiness(denied,async()=>Response.json({}, {status:404}),()=>1002),{ready:false,stage:'container_source_access'});
 });
