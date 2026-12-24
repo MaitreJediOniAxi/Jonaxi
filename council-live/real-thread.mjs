@@ -25,12 +25,13 @@ function records(blocks,page){
  return {owners,turns};
 }
 async function sourceRequest(url,options,fetcher){
- let r=await fetcher(String(url),options);
+ let r;try{r=await fetcher(String(url),options);}catch(e){throw Error(options.signal?.aborted?'timeout':/illegal invocation/i.test(String(e?.message||''))?'runtime_call':'network');}
  if(r.status===429){const raw=r.headers.get('Retry-After'),delay=raw&&/^\d+$/.test(raw)?Number(raw)*1000:1000;if(delay>3000)throw Error('rate_limit');await new Promise(resolve=>setTimeout(resolve,delay));if(options.signal?.aborted)throw Error('timeout');r=await fetcher(String(url),options);}
- if(!r.ok)throw Error(r.status===429?'rate_limit':[401,403,404].includes(r.status)?'source_access':'source');return r;
+ if(!r.ok)throw Error(r.status===429?'rate_limit':[401,403,404].includes(r.status)?'source_access':r.status===400?'request_format':r.status>=300&&r.status<400?'redirect':r.status>=500?'upstream':'source');return r;
 }
 async function verifyContainer(page,headers,fetcher,signal){
- const options={headers,method:'GET',redirect:'error',signal};
+ const readHeaders={Authorization:headers.Authorization,'Notion-Version':headers['Notion-Version']};
+ const options={headers:readHeaders,method:'GET',redirect:'manual',signal};
  const parent=await (await sourceRequest('https://api.notion.com/v1/blocks/'+page,options,fetcher)).json();
  if(parent.id!==page||parent.type!=='toggle'||parent.archived||parent.in_trash||parent.parent?.page_id!==councilPage||parent.toggle?.rich_text?.map(r=>r.plain_text??r.text?.content??'').join('')!==containerTitle)throw Error('source_identity');
  return options;
@@ -49,7 +50,7 @@ async function scan(page,headers,fetcher,signal){
 
 let readinessCache=null,readinessFlight=null;
 // Public deployment readiness: no record text, identifier, error detail or count returned.
-export async function realReadiness(env,fetcher=fetch,now=Date.now){
+export async function realReadiness(env,fetcher=(...args)=>fetch(...args),now=Date.now){
  if(!realEnabled(env))return {ready:false,stage:'configuration'};
  const page=env.COUNCIL_REAL_BLOCK,t=now();
  if(readinessCache?.page===page&&t-readinessCache.at>=0&&t-readinessCache.at<60000)return readinessCache.result;
@@ -60,13 +61,15 @@ export async function realReadiness(env,fetcher=fetch,now=Date.now){
    stage='children';const u='https://api.notion.com/v1/blocks/'+page+'/children?page_size=100';
    const r=await sourceRequest(u,options,fetcher),data=await r.json();
    const ok=Array.isArray(data.results)&&data.results.length<=100&&typeof data.has_more==='boolean';result={ready:ok,stage:ok?'ready':'children_format'};
-  }catch(e){const kind=['source_access','source_identity','rate_limit','timeout'].includes(e?.message)?e.message:'source';result={ready:false,stage:stage+'_'+kind};}readinessCache={page,at:now(),result};return result;})();
+  }catch(e){const kind=['source_access','source_identity','rate_limit','timeout','runtime_call','network','request_format','redirect','upstream'].includes(e?.message)?e.message:'source';result={ready:false,stage:stage+'_'+kind};
+   try{const h={Authorization:'Bearer '+env.NOTION_TOKEN.trim(),'Notion-Version':'2022-06-28'};const r=await fetcher('https://api.notion.com/v1/blocks/'+councilPage+'/children?page_size=1',{headers:h,method:'GET',redirect:'manual',signal:AbortSignal.timeout(6000)});result.baseline=r.ok?'reachable':[401,403,404].includes(r.status)?'access':r.status===429?'limit':r.status>=500?'upstream':'failed';}catch{result.baseline='network';}
+  }readinessCache={page,at:now(),result};return result;})();
   readinessFlight={page,work};work.finally(()=>{if(readinessFlight?.work===work)readinessFlight=null;}).catch(()=>{});
  }
  return readinessFlight.work;
 }
 
-export async function realRoute(request,env,ownerSession,fetcher=fetch){
+export async function realRoute(request,env,ownerSession,fetcher=(...args)=>fetch(...args)){
  const url=new URL(request.url);
  if(!realEnabled(env)||url.origin!==origin||url.pathname!==realPath||url.search||!['GET','POST'].includes(request.method)||['cross-site','same-site'].includes(request.headers.get('Sec-Fetch-Site'))||!await ownerSession())return hidden();
  if(request.method==='POST'&&(request.headers.get('Origin')!==origin||!request.headers.get('Content-Type')?.startsWith('application/json')))return hidden();
@@ -101,9 +104,9 @@ export async function realRoute(request,env,ownerSession,fetcher=fetch){
   }
   const result=await u.json();const saved=result.results?.length===1?parse(result.results[0],ownerPrefix,page):null;
   if(saved?.turn!==x.id||saved.role!=='maitre'||saved.text!==x.text)return response({error:'Résultat à vérifier. Même référence conservée.'},502);
-  const check=await fetcher('https://api.notion.com/v1/blocks/'+saved.blockId,{method:'GET',headers,signal,redirect:'error'});
+  const check=await fetcher('https://api.notion.com/v1/blocks/'+saved.blockId,{method:'GET',headers:{Authorization:headers.Authorization,'Notion-Version':headers['Notion-Version']},signal,redirect:'manual'});
   const read=check.ok?parse(await check.json(),ownerPrefix,page):null;
   if(read?.turn!==x.id||read.role!=='maitre'||read.text!==x.text)return response({error:'Enregistrement à vérifier. Même référence conservée.'},502);
   return response({ok:true,id:x.id,replayed:false},201);
- }catch(e){const reason=signal.aborted?'timeout':['source_access','source_identity','rate_limit','timeout'].includes(e?.message)?e.message:'source';return response({error:locked?'Résultat à vérifier. Même référence conservée.':'Lecture du registre indisponible.',reason},503)}
+ }catch(e){const reason=signal.aborted?'timeout':['source_access','source_identity','rate_limit','timeout','runtime_call','network','request_format','redirect','upstream'].includes(e?.message)?e.message:'source';return response({error:locked?'Résultat à vérifier. Même référence conservée.':'Lecture du registre indisponible.',reason},503)}
 }
