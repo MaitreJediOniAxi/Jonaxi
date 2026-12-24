@@ -36,3 +36,25 @@ assert.deepEqual(await run(candidate,{failure:true}),{state:'received',count:11,
 assert.equal((await run(candidate,{mode:'?view=count'})).count,0);
 assert.deepEqual(await run(candidate,{mode:'?view=fast'}),{state:'received',count:0,link:undefined});
 console.log('Cinq contrôles : preuve au-delà de 1 000 blocs lue, doublon tardif refusé, source incomplète et échec fermé, compteur intact.');
+const pinnedId='00000000-0000-4000-8000-000000000022';
+const councilPage='433c3da5-045b-814a-a705-e7ecd2851999';
+async function pinnedRun(kind,mode=''){
+ let direct=0,search=0;
+ const pin=json('PROJECT-REQUEST-STEP-V1',{requestId,stepId:'PRISE-EN-CHARGE',title:'Prise en charge',status:'Vérifié',owner:'Axicron',proofRef,proofBlockId:kind==='malformed'?'invalid':pinnedId},2,'2026-12-21T11:02:00Z');
+ globalThis.fetch=async (url,options)=>{
+  const u=new URL(url);
+  if(u.pathname.includes('433c3da5-045b-81d4-987b-f6f24177101a'))return Response.json({results:[req,pin],has_more:false});
+  if(u.pathname.endsWith('/'+pinnedId)){
+   direct++;assert.ok(options.signal);if(kind==='gone')return new Response(null,{status:404});
+   return Response.json({...proof(22),id:pinnedId,parent:{page_id:kind==='outside'?'bad':councilPage},archived:kind==='archived',...(kind==='wrongref'?{paragraph:{rich_text:[{plain_text:'DIALOGUE-PICKUP-V1 | '+JSON.stringify({ref:'AXI-DIALOGUE-PRISE-AUTRE',requestId,owner:'Axicron'})}]}}:{})});
+  }
+  search++;throw Error('Scanning the Council is not permitted for a pinned proof');
+ };
+ const r=await candidate(new Request('https://fixture.invalid/api/modules/projects'+mode),env,(data,status)=>Response.json(data,{status}));
+ const data=await r.json(),pickup=data.modules?.find(m=>m.id==='dialogue')?.requests[0].dialoguePickup;
+ return {pickup,direct,search};
+}
+const pinnedOk=await pinnedRun('valid');assert.equal(pinnedOk.direct,1);assert.equal(pinnedOk.search,0);assert.equal(pinnedOk.pickup.state,'recorded');assert.match(pinnedOk.pickup.proof,/#00000000000040008000000000000022$/);
+for(const kind of ['gone','outside','archived','wrongref','malformed']){const result=await pinnedRun(kind);assert.equal(result.pickup.state,'received');assert.equal(result.search,0);assert.equal(result.pickup.proof,undefined);}
+const pinnedFast=await pinnedRun('valid','?view=fast');assert.equal(pinnedFast.direct,0);assert.equal(pinnedFast.search,0);assert.equal(pinnedFast.pickup.candidate,true);
+console.log('Pointeur exact : une lecture, parent/identité confirmés ; preuve absente ou invalide refusée sans scan de secours.');

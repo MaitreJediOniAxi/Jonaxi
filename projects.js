@@ -203,14 +203,22 @@ function councilPickupIndex(blocks){
   }
   return found;
 }
-export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unresolved=null,showCandidate=false}={}){
+async function pinnedCouncilPickup(headers,ref,id){
+  if(!PICKUP_REF.test(ref)||!UUID.test(id))return null;
+  const r=await fetch("https://api.notion.com/v1/blocks/"+id,{headers,signal:AbortSignal.timeout(8000)});
+  if(!r.ok)return null;
+  const b=await r.json();
+  if(b.id!==id||b.type!=="paragraph"||b.parent?.page_id!==COUNCIL_PAGE||b.archived||b.in_trash)return null;
+  return councilPickupIndex([b]).get(ref)??null;
+}
+export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unresolved=null,pinned=null,showCandidate=false}={}){
   const knownProjects=new Set(projects.map(p=>p.id)), demands=new Map(), seen=new Map(), revisions=[], requestSteps=[], pickupNotes=[];
   for(const block of blocks){
     if(!recordBlock(block))continue;
     const line=blockText(block);
     const step=parse(line,"PROJECT-REQUEST-STEP-V1 | ");
     if(step&&REQ_KEY.test(step.requestId)&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
-      if(step.stepId==='PRISE-EN-CHARGE'){pickupNotes.push({id:step.requestId,owner:step.owner,status:step.status,stage:step.stage||null,at:iso(block.created_time),proof:step.proofRef===undefined?dialoguePickupProof(step.proof):null,ref:typeof step.proofRef==="string"&&PICKUP_REF.test(step.proofRef)?step.proofRef:null});continue;}
+      if(step.stepId==='PRISE-EN-CHARGE'){pickupNotes.push({id:step.requestId,owner:step.owner,status:step.status,stage:step.stage||null,at:iso(block.created_time),proof:step.proofRef===undefined?dialoguePickupProof(step.proof):null,ref:typeof step.proofRef==="string"&&PICKUP_REF.test(step.proofRef)?step.proofRef:null,pin:step.proofBlockId===undefined?undefined:UUID.test(step.proofBlockId??"")?step.proofBlockId:null});continue;}
       requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:stepStatus(step),owner:step.owner,activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
       continue;
     }
@@ -272,8 +280,12 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
       if(n?.status==="Vérifié"&&n.owner===d.owner&&["Axicron","Onicron"].includes(n.owner)&&n.at){
         if(n.ref){
           if(showCandidate)d.dialoguePickup={state:"received",candidate:true,candidateAt:n.at};
-          unresolved?.add(n.ref);
-          const match=proofs.get(n.ref);
+          if(n.pin===undefined)unresolved?.add(n.ref);
+          else if(pinned&&n.pin){
+            const existing=pinned.get(n.ref);
+            pinned.set(n.ref,existing===undefined?n.pin:existing===n.pin?existing:null);
+          }
+          const match=n.pin===null?null:proofs.get(n.ref);
           if(match?.id===id&&match.owner===n.owner&&match.stage===n.stage&&match.at<=n.at)
             d.dialoguePickup={state:"recorded",owner:n.owner,at:match.at,proof:match.proof};
         }else if(n.proof){
@@ -475,15 +487,26 @@ export async function projectsRoute(request,env,reply){
       const x=await scan(headers);
       const projects=projectRecords(x.blocks,env.JONAXI_TEST_MODE==="true");
       const test=env.JONAXI_TEST_MODE==="true", mode=new URL(request.url).searchParams.get("view"), count=mode==="count", fast=mode==="fast";
-      const pendingProofs=new Set();
-      let modules=requestRegister(x.blocks,projects,test,{unresolved:count||fast?null:pendingProofs,showCandidate:fast});
+      const pendingProofs=new Set(),pins=new Map();
+      let modules=requestRegister(x.blocks,projects,test,{unresolved:count||fast?null:pendingProofs,pinned:count||fast?null:pins,showCandidate:fast});
       if(count)return reply({active:1+projects.filter(project=>!project.parentModule&&project.status!=="Terminé").length,partial:x.partial});
-      if(!x.partial&&pendingProofs.size){
-        try{
-          // Read the whole bounded register: a later duplicate must still invalidate the link.
-          const council=await scan(headers,COUNCIL_API,AbortSignal.timeout(35000),Math.min(32,47-x.pages));
-          if(!council.partial)modules=requestRegister(x.blocks,projects,test,{proofs:councilPickupIndex(council.blocks)});
-        }catch{/* No source confirmation: keep the receipt, never attest a pickup. */}
+      if(!x.partial&&(pendingProofs.size||pins.size)){
+        const proofs=new Map();
+        if(pendingProofs.size){
+          try{
+            // Legacy references need the full bounded register and duplicate detection.
+            const council=await scan(headers,COUNCIL_API,AbortSignal.timeout(35000),Math.min(32,47-x.pages-Math.min(4,pins.size)));
+            if(!council.partial)for(const [ref,row] of councilPickupIndex(council.blocks))proofs.set(ref,row);
+          }catch{/* No source confirmation: keep the receipt. */}
+        }
+        // A pinned proof is exact, not a reference search. Re-read the current
+        // parent, ref, owner, request and timestamp; do not fall back if it is gone.
+        for(const [ref] of pins)proofs.delete(ref);
+        for(const [ref,blockId] of [...pins].slice(0,4)){
+          if(!blockId||pendingProofs.has(ref))continue;
+          try{const row=await pinnedCouncilPickup(headers,ref,blockId);if(row)proofs.set(ref,row);}catch{/* Unavailable proof remains received. */}
+        }
+        modules=requestRegister(x.blocks,projects,test,{proofs});
       }
       return reply({projects,modules,partial:x.partial});
     }
