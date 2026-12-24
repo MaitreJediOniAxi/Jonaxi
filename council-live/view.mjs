@@ -3,6 +3,7 @@ import {exchangesMarkup,exchangesViewScript} from './view-exchanges.mjs';
 import {shell} from './shell.mjs';
 import {attachmentViewScript} from './view-attachments.mjs';
 import {dictationViewScript} from './view-dictation.mjs';
+import {realMarkup,realViewScript} from './view-real.mjs';
 export const liveViewPath='/conseil/direct';
 // Keep browser code opaque to Wrangler: bundling a function and serializing its
 // source can inject references to helpers that only exist in the Worker.
@@ -24,9 +25,10 @@ export const councilViewScript=String.raw`(function(){
 /*__COUNCIL_DICTATION__*/
 /*__COUNCIL_EXCHANGES__*/
 /*__COUNCIL_GITHUB33__*/
+/*__COUNCIL_REAL__*/
  function state(msg){
   status.textContent=msg;send.disabled=!ready||closed||busy;draft.readOnly=!!pending;
-  if(attachmentEnabled){clip.disabled=!ready||closed||busy||!!pending;showAttachment();}
+  if(attachmentEnabled){clip.disabled=realMode||!ready||closed||busy||!!pending;showAttachment();}
   if(dictationEnabled)mic.disabled=!ready||closed||busy||!!pending;
  }
  async function read(){
@@ -83,6 +85,7 @@ export const councilViewScript=String.raw`(function(){
  $('back').onclick=()=>{closed=true;stopVoice();parent.postMessage({type:'jonaxi-council-close'},location.origin);};
  window.addEventListener('pagehide',()=>{closed=true;stopVoice();log.replaceChildren();pending=null;draft.value='';if(attachmentEnabled)clearAttachment();});
  send.onclick=async()=>{
+  if(realMode)return submitReal();
   if(!ready||busy||closed)return;
   stopVoice();
   if(!pending){
@@ -115,15 +118,16 @@ export const councilViewScript=String.raw`(function(){
   }catch{if(!closed)state(pending?'Envoi non confirmé. Un nouvel appui réutilise la même référence.':'Lecture non confirmée. Rouvre le fil, ne renvoie pas le message.');}
   finally{busy=false;send.disabled=!ready||closed;draft.readOnly=!!pending;if(attachmentEnabled){clip.disabled=!ready||closed||!!pending;showAttachment();}if(dictationEnabled)mic.disabled=!ready||closed||!!pending;}
  };
- void startup();
-})();`.replace('/*__COUNCIL_ATTACHMENTS__*/',()=>attachmentViewScript).replace('/*__COUNCIL_DICTATION__*/',()=>dictationViewScript).replace('/*__COUNCIL_EXCHANGES__*/',()=>exchangesViewScript).replace('/*__COUNCIL_GITHUB33__*/',()=>github33ViewScript);
-export function liveView({attachmentsEnabled=false,dictationEnabled=false,exchangesEnabled=false,github33Enabled=false,nativeEnabled=false}={}){
+ if(realEnabled)void refreshReal();else void startup();
+})();`.replace('/*__COUNCIL_ATTACHMENTS__*/',()=>attachmentViewScript).replace('/*__COUNCIL_DICTATION__*/',()=>dictationViewScript).replace('/*__COUNCIL_EXCHANGES__*/',()=>exchangesViewScript).replace('/*__COUNCIL_GITHUB33__*/',()=>github33ViewScript).replace('/*__COUNCIL_REAL__*/',()=>realViewScript);
+export function liveView({realEnabled=false,attachmentsEnabled=false,dictationEnabled=false,exchangesEnabled=false,github33Enabled=false,nativeEnabled=false}={}){
  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
- const attrs=(nativeEnabled?' data-council-native="on"':'')+(github33Enabled?' data-council-github33="on"':'')+(exchangesEnabled?' data-council-exchanges="on"':'')+(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
+ const attrs=(realEnabled?' data-council-real="on"':'')+(nativeEnabled?' data-council-native="on"':'')+(github33Enabled?' data-council-github33="on"':'')+(exchangesEnabled?' data-council-exchanges="on"':'')+(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
  const roleShell=nativeEnabled?shell.replace('Axicron et Onicron · réponses générées par Gemma','Connexion des agents natifs en cours de vérification'):shell;
  const shellWithExchanges=exchangesEnabled?roleShell.replace('<div id="messages"',exchangesMarkup+'<div id="messages"'):roleShell;
  const withCommands=github33Enabled?shellWithExchanges.replace('<div id="messages"',github33Markup+'<div id="messages"'):shellWithExchanges;
- const markup=attrs?withCommands.replace('<body>','<body'+attrs+'>'):withCommands;
+ const withReal=realEnabled?withCommands.replace('<div id="messages"',realMarkup+'<div id="messages"'):withCommands;
+ const markup=attrs?withReal.replace('<body>','<body'+attrs+'>'):withReal;
  const body=markup.replace('<!--COUNCIL_SCRIPT-->',()=>'<script nonce="'+nonce+'">'+councilViewScript+'</script>');
  return new Response(body,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
   'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"}});
