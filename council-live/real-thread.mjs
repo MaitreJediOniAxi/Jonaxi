@@ -1,14 +1,15 @@
 /** Owner-only, real delayed dialogue. Notion is the single source, no model invocation. */
 export const realPath='/api/council/real';
+const councilPage='433c3da5-045b-814a-a705-e7ecd2851999',containerTitle='FIL-REEL-CONSEIL-V2 — Conversation réelle privée';
 const origin='https://jonaxi-api.damiendethoor.workers.dev',idPattern=/^[a-f0-9]{32}$/,uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const ownerPrefix='COUNCIL-REAL-MESSAGE-V1 | ',replyPrefix='COUNCIL-REAL-REPLY-V1 | ',enc=new TextEncoder();
 const response=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 const hidden=()=>response({error:'Accès indisponible.'},404);
-export const realEnabled=env=>env.JONAXI_TEST_MODE!=='true'&&env.COUNCIL_LIVE_ENABLED==='true'&&env.COUNCIL_REAL_ENABLED==='true'&&uuid.test(env.COUNCIL_REAL_PAGE??'')&&!!env.AUTH_DB&&!!env.NOTION_TOKEN;
+export const realEnabled=env=>env.JONAXI_TEST_MODE!=='true'&&env.COUNCIL_LIVE_ENABLED==='true'&&env.COUNCIL_REAL_ENABLED==='true'&&uuid.test(env.COUNCIL_REAL_BLOCK??'')&&!!env.AUTH_DB&&!!env.NOTION_TOKEN;
 const plain=block=>block?.paragraph?.rich_text?.map(r=>r.plain_text??r.text?.content??'').join('')??'';
 const textOk=v=>typeof v==='string'&&v.trim()===v&&v.length>0&&enc.encode(v).length<=1200;
 function parse(block,prefix,page){
- if(block?.type!=='paragraph'||block.archived||block.in_trash||block.parent?.page_id!==page||!uuid.test(block.id??'')||!Number.isFinite(Date.parse(block.created_time)))return null;
+ if(block?.type!=='paragraph'||block.archived||block.in_trash||block.parent?.type!=='block_id'||block.parent?.block_id!==page||!uuid.test(block.id??'')||!Number.isFinite(Date.parse(block.created_time)))return null;
  const line=plain(block);if(!line.startsWith(prefix)||line.length>7000)return null;
  try{const x=JSON.parse(line.slice(prefix.length));if(!idPattern.test(x.turn??'')||!textOk(x.text))return null;return {...x,date:new Date(block.created_time).toISOString(),blockId:block.id}}catch{return null}
 }
@@ -23,20 +24,53 @@ function records(blocks,page){
  const turns=[...owners.values()].filter(Boolean).map(x=>({...x,replies:['axi','oni'].map(a=>answers.get(x.turn+':'+a)).filter(y=>y&&y.date>=x.date)}));
  return {owners,turns};
 }
+async function sourceRequest(url,options,fetcher){
+ let r=await fetcher(String(url),options);
+ if(r.status===429){const raw=r.headers.get('Retry-After'),delay=raw&&/^\d+$/.test(raw)?Number(raw)*1000:1000;if(delay>3000)throw Error('rate_limit');await new Promise(resolve=>setTimeout(resolve,delay));if(options.signal?.aborted)throw Error('timeout');r=await fetcher(String(url),options);}
+ if(!r.ok)throw Error(r.status===429?'rate_limit':[401,403,404].includes(r.status)?'source_access':'source');return r;
+}
+async function verifyContainer(page,headers,fetcher,signal){
+ const options={headers,method:'GET',redirect:'error',signal};
+ const parent=await (await sourceRequest('https://api.notion.com/v1/blocks/'+page,options,fetcher)).json();
+ if(parent.id!==page||parent.type!=='toggle'||parent.archived||parent.in_trash||parent.parent?.type!=='page_id'||parent.parent?.page_id!==councilPage||parent.toggle?.rich_text?.map(r=>r.plain_text??r.text?.content??'').join('')!==containerTitle)throw Error('source_identity');
+ return options;
+}
+
 async function scan(page,headers,fetcher,signal){
+ const options=await verifyContainer(page,headers,fetcher,signal);
  let cursor='',blocks=[],seen=new Set();for(let i=0;i<10;i++){
   const u=new URL('https://api.notion.com/v1/blocks/'+page+'/children');u.searchParams.set('page_size','100');if(cursor)u.searchParams.set('start_cursor',cursor);
-  const r=await fetcher(u,{headers,method:'GET',redirect:'error',signal});if(!r.ok)throw Error('source');
+  const r=await sourceRequest(u,options,fetcher);
   const data=await r.json();if(!Array.isArray(data.results)||data.results.length>100||typeof data.has_more!=='boolean')throw Error('source');
   blocks.push(...data.results);if(!data.has_more)return {blocks,complete:true};
   cursor=data.next_cursor;if(typeof cursor!=='string'||!cursor||seen.has(cursor)||cursor.length>512)throw Error('cursor');seen.add(cursor);
  }return {blocks,complete:false};
 }
+
+let readinessCache=null,readinessFlight=null;
+// Public deployment readiness: no record text, identifier, error detail or count returned.
+export async function realReadiness(env,fetcher=fetch,now=Date.now){
+ if(!realEnabled(env))return false;
+ const page=env.COUNCIL_REAL_BLOCK,t=now();
+ if(readinessCache?.page===page&&t-readinessCache.at>=0&&t-readinessCache.at<60000)return readinessCache.ok;
+ if(!readinessFlight||readinessFlight.page!==page){
+  const work=(async()=>{let ok=false;try{
+   const headers={Authorization:'Bearer '+env.NOTION_TOKEN.trim(),'Notion-Version':'2022-06-28','Content-Type':'application/json'},signal=AbortSignal.timeout(6000);
+   const options=await verifyContainer(page,headers,fetcher,signal);
+   const u='https://api.notion.com/v1/blocks/'+page+'/children?page_size=1';
+   const r=await sourceRequest(u,options,fetcher),data=await r.json();
+   ok=Array.isArray(data.results)&&data.results.length<=1&&typeof data.has_more==='boolean';
+  }catch{}readinessCache={page,at:now(),ok};return ok;})();
+  readinessFlight={page,work};work.finally(()=>{if(readinessFlight?.work===work)readinessFlight=null;}).catch(()=>{});
+ }
+ return readinessFlight.work;
+}
+
 export async function realRoute(request,env,ownerSession,fetcher=fetch){
  const url=new URL(request.url);
  if(!realEnabled(env)||url.origin!==origin||url.pathname!==realPath||url.search||!['GET','POST'].includes(request.method)||['cross-site','same-site'].includes(request.headers.get('Sec-Fetch-Site'))||!await ownerSession())return hidden();
  if(request.method==='POST'&&(request.headers.get('Origin')!==origin||!request.headers.get('Content-Type')?.startsWith('application/json')))return hidden();
- const page=env.COUNCIL_REAL_PAGE,headers={Authorization:'Bearer '+env.NOTION_TOKEN.trim(),'Notion-Version':'2022-06-28','Content-Type':'application/json'};
+ const page=env.COUNCIL_REAL_BLOCK,headers={Authorization:'Bearer '+env.NOTION_TOKEN.trim(),'Notion-Version':'2022-06-28','Content-Type':'application/json'};
  const signal=AbortSignal.timeout(14000);let x,locked=false;
  try{
   if(request.method==='POST'){
@@ -71,5 +105,5 @@ export async function realRoute(request,env,ownerSession,fetcher=fetch){
   const read=check.ok?parse(await check.json(),ownerPrefix,page):null;
   if(read?.turn!==x.id||read.role!=='maitre'||read.text!==x.text)return response({error:'Enregistrement à vérifier. Même référence conservée.'},502);
   return response({ok:true,id:x.id,replayed:false},201);
- }catch{return response({error:locked?'Résultat à vérifier. Même référence conservée.':'Lecture du registre indisponible.'},503)}
+ }catch(e){const reason=signal.aborted?'timeout':['source_access','source_identity','rate_limit','timeout'].includes(e?.message)?e.message:'source';return response({error:locked?'Résultat à vérifier. Même référence conservée.':'Lecture du registre indisponible.',reason},503)}
 }
