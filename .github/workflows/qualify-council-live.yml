@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install --ignore-scripts --no-audit --no-fund
-      - run: node --test council-live/{journal,owner,service,view,workers-ai}.test.mjs
+      - run: node --test council-live/{journal,owner,service,view,real-thread,workers-ai}.test.mjs
       - name: Execute the shipped Council script after the Wrangler bundle
         run: |
           npx --yes wrangler@4.175.0 deploy --dry-run --outdir /tmp/jonaxi-council-bundle

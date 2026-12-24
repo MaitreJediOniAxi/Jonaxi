@@ -32,6 +32,8 @@
     "COUNCIL_ATTACHMENTS_ENABLED": "true",
     "COUNCIL_DICTATION_ENABLED": "true",
     "COUNCIL_EXCHANGES_ENABLED": "true",
+    "COUNCIL_REAL_ENABLED": "true",
+    "COUNCIL_REAL_PAGE": "440c3da5-045b-81b7-a882-fed0f4912696",
     "COUNCIL_GITHUB33_ENABLED": "true",
     "COUNCIL_GITHUB33_ORIGIN": "https://jonaxi-api.damiendethoor.workers.dev",
     "COUNCIL_FREE_PLAN_VERIFIED": "true",
