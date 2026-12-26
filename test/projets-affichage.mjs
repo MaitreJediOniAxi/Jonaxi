@@ -1,7 +1,8 @@
+import {workerSource} from './worker-source.mjs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const w=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8');
+const w=workerSource();
 const x=w.indexOf('let projectActionsScope=null;'),y=w.indexOf('function draftReviewCard(',x);
 const ui=JSON.parse('"'+w.slice(x,y)+'"');
 const make=(tag)=>({tag,children:[],textContent:'',isConnected:true,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},focus(){},contains(){return false},setAttribute(k,v){this[k]=v}});

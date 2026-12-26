@@ -1,7 +1,8 @@
+import {workerSource} from './worker-source.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-const source=await readFile(new URL('../worker.js',import.meta.url),'utf8');
+const source=workerSource();
 const scripts=[...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([,s])=>JSON.parse('"'+s+'"'));
 scripts.forEach(s=>new vm.Script(s));
 const src=scripts.find(s=>s.includes('function actionFeedbackEligible('));

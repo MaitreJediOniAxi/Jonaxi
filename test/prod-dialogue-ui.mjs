@@ -1,9 +1,10 @@
+import {workerSource} from './worker-source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {DatabaseSync} from 'node:sqlite';
 import worker from '../worker.js';
-const source=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8');
+const source=workerSource();
 const start=source.indexOf('function jarvis(){'),stop=source.indexOf('function council(){',start);
 const js=JSON.parse('"'+source.slice(start,stop)+'"');
 const el=()=>({children:[],isConnected:true,focus(){this.focused=true},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(){}});

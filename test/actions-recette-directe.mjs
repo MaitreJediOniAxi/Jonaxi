@@ -1,5 +1,6 @@
+import {workerSource} from './worker-source.mjs';
 import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
-const w=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8');
+const w=workerSource();
 const x=w.indexOf('function isSingleRecipeTest('),y=w.indexOf('function actionWho(',x);
 const f=vm.runInNewContext(JSON.parse('"'+w.slice(x,y)+'"')+';isSingleRecipeTest');
 for(const k of ['PROJETS','ACTIONS','VEILLES','DIALOGUE','ARCHITECTURE'])assert.equal(f('ACT-RECETTE-JONAXI-20261213-'+k),true);

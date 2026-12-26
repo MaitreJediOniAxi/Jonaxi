@@ -1,5 +1,6 @@
+import {workerSource} from './worker-source.mjs';
 import fs from 'node:fs'; import vm from 'node:vm'; import assert from 'node:assert/strict';
-const raw=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8'), start=raw.indexOf('new Response("<!doctype html><html lang='), end=raw.indexOf('</html>"',start);
+const raw=workerSource(), start=raw.indexOf('new Response("<!doctype html><html lang='), end=raw.indexOf('</html>"',start);
 const html=vm.runInNewContext(raw.slice(start+'new Response('.length,end+'</html>"'.length));
 for(const [_,body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(body);
 const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes('function countLiveActions'));

@@ -1,7 +1,8 @@
+import {workerSource} from './worker-source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-const worker=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8');
+const worker=workerSource();
 const out=worker.match(/return new Response\(("(?:[^"\\]|\\.)*"),\{headers:\{"Content-Type":"text\/html; charset=utf-8".*?/gs).map(s=>s.match(/"(?:[^"\\]|\\.)*"/)[0]).map(JSON.parse).find(s=>s.includes('ÉTAT DES TRAVAUX'));
 assert.ok(out);
 const js=out.match(/<script>([\s\S]*?)<\/script>/)[1];

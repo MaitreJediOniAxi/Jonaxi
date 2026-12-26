@@ -1,6 +1,7 @@
+import {workerSource} from './worker-source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-const raw=await fs.readFile(new URL('../worker.js',import.meta.url),'utf8');
+const raw=workerSource();
 const start=raw.indexOf('let projectActionsScope=null;'),stop=raw.indexOf('function actionExecutor',start);
 assert(start>=0&&stop>start);const actual=JSON.parse('"'+raw.slice(start,stop)+'"');
 const proof='https://app.notion.com/p/'+'a'.repeat(32)+'#'+'b'.repeat(32);

@@ -1,3 +1,4 @@
+import {workerSource} from './worker-source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -23,7 +24,7 @@ const newer=await item([request(),step(),step({status:'À vérifier'},'2026-12-1
 const staged=await item([request({stage:'test'}),step()],true);assert.equal(staged.dialoguePickup.state,'received');assert.equal((await item([request({stage:'test'}),step({stage:'test'})],true)).dialoguePickup.state,'recorded');
 assert.equal((await item([request({stage:'test'}),step({stage:'test'})],false)),undefined);
 const unknown=await item([request({sources:[{channel:'Axicron',ref:id}]}),step()]);assert.equal(unknown.dialoguePickup,undefined);
-const w=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8');
+const w=workerSource();
 const pos=w.indexOf('    if(r.dialoguePickup)');const end=w.indexOf('    if(r.sourceText)',pos);
 const helper='(r)=>{'+JSON.parse('"'+w.slice(pos,end)+'"')+'}';
 function render(r){const els=[];const make=(tag,text)=>({tag,text});vm.runInNewContext(helper,{make,area:{append:x=>els.push(x)}})(r);return els;}

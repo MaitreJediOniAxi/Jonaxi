@@ -20,7 +20,8 @@ jobs:
           import fs from 'node:fs';
           import vm from 'node:vm';
           import assert from 'node:assert/strict';
-          const s=fs.readFileSync('worker.js','utf8');
+          const {workerSource}=await import('./test/worker-source.mjs');
+          const s=workerSource();
           const a=s.indexOf('function refreshCockpit()');
           const b=s.indexOf("async function session()",a);
           assert(a>=0&&b>a);

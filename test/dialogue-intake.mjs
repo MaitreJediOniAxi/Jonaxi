@@ -1,3 +1,4 @@
+import {workerSource} from './worker-source.mjs';
 import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
 import {projectsRoute,dialogueDestination} from '../projects.js';
 let state=[],writes=0;
@@ -14,6 +15,6 @@ const live=await send(text,{NOTION_TOKEN:'mock'});assert.equal(live.status,201);
 assert.equal(dialogueDestination('Dossier Maison conteneurs : préparer le plan.',[{id:'maison',title:'Maison conteneurs',category:'Maison et plans'}]).projectId,'maison');
 assert.equal(dialogueDestination('JONAXI : relier Actions et Dialogue',[]).module,'architecture');
 assert.equal(dialogueDestination('chose sans contexte',[]).module,'dialogue');
-const s=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8');const i=s.indexOf('function jarvis(){'),j=s.indexOf('function council(){',i);
+const s=workerSource();const i=s.indexOf('function jarvis(){'),j=s.indexOf('function council(){',i);
 new vm.Script(JSON.parse('"'+s.slice(i,j)+'"'));
 console.log('Dialogue TEST : contrôle origine, texte exact, routage conservateur, reçu idempotent, aucun envoi.');

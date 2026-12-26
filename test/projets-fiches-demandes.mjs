@@ -1,3 +1,4 @@
+import {workerSource} from './worker-source.mjs';
 import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
 import {requestRegister} from '../projects.js';
 const row=(k,x)=>({type:'paragraph',paragraph:{rich_text:[{plain_text:k+' | '+JSON.stringify(x)}]}});
@@ -6,7 +7,7 @@ const step={requestId:request.id,stepId:'RELECTURE',title:'Vérifier la fiche',s
 const rows=[row('PROJECT-REQUEST-V1',request),row('PROJECT-REQUEST-STEP-V1',step)];
 assert.equal(requestRegister(rows,[],false)[0].requests[0].steps.length,0);
 const data=requestRegister(rows,[],true);assert.equal(data[0].requests[0].steps[0].title,'Vérifier la fiche');
-const w=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8'),decode=(a,b)=>JSON.parse('"'+w.slice(w.indexOf(a),w.indexOf(b,w.indexOf(a)))+'"');
+const w=workerSource(),decode=(a,b)=>JSON.parse('"'+w.slice(w.indexOf(a),w.indexOf(b,w.indexOf(a)))+'"');
 const ui=decode('let projectActionsScope=null;','function draftReviewCard(');
 const mk=t=>({tag:t,children:[],textContent:'',isConnected:true,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},focus(){},contains(){return false},setAttribute(k,v){this[k]=v}});
 let status,clicked=false;const d=mk('div');d.querySelector=()=>status;
