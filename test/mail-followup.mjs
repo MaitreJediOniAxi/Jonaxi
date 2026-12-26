@@ -30,11 +30,12 @@ class E {
   querySelector(){return this.children.find(x=>x.tagName==="p")}
 }
 const panel=new E("main"), cockpit=new E("button"), counter=new E("small");
-let succeed=false,saved=false,calls=0;
-const cx={document:{createElement:t=>new E(t),getElementById:()=>cockpit,querySelector:()=>counter},openModule:()=>panel.replaceChildren(new E("p")),d:panel,crypto:{randomUUID:()=>ref},splitMailFollowup,fetch:async(url,opt)=>{
+let succeed=false,calls=0,uuidIndex=0;
+const savedIds=new Set(),requests=[],refs=[ref,"80ce22e2-0011-4333-8444-455555555556","80ce22e2-0011-4333-8444-455555555557"];
+const cx={document:{createElement:t=>new E(t),getElementById:()=>cockpit,querySelector:()=>counter},openModule:()=>panel.replaceChildren(new E("p")),d:panel,crypto:{randomUUID:()=>refs[uuidIndex++]},splitMailFollowup,fetch:async(url,opt)=>{
  assert.ok(["/api/modules/messagerie","/api/council?view=mail-receipts","/api/council"].includes(url));
- if(url==="/api/council"){assert.equal(opt.method,"POST");calls++;if(succeed)saved=true;return {ok:succeed,json:async()=>succeed?{ok:true}:{error:"Refus de test"}};}
- return {ok:true,json:async()=>url.includes("messagerie")?{items:data}:{ids:saved?[id]:[]}};
+ if(url==="/api/council"){assert.equal(opt.method,"POST");calls++;const data=JSON.parse(opt.body);requests.push(data);if(succeed)savedIds.add(data.message.split(" ")[1]);return {ok:succeed,json:async()=>succeed?{ok:true}:{error:"Refus de test"}};}
+ return {ok:true,json:async()=>url.includes("messagerie")?{items:data}:{ids:[...savedIds]}};
 }};
 vm.runInNewContext(daily+code,cx);
 const settle=()=>new Promise(r=>setImmediate(r));
@@ -50,5 +51,15 @@ await get("Confirmer la transmission").onclick();assert.ok(get("Refus de test"))
 succeed=true;await get("Confirmer la transmission").onclick();
 assert.equal(calls,2);assert.equal(counter.textContent,"1");assert.ok(get("À traiter (1)"));assert.ok(!get("Consigne I"));
 get("Suivi (2)").onclick();assert.ok(get("Consigne I"));assert.ok(get("Dossier témoin"));
+get("Consigne I").onclick();
+const followInput=descend(panel,x=>x.tagName==="textarea")[0];
+assert.ok(followInput);assert.ok(get("À classer"));assert.ok(get("À relancer"));
+get("À relancer").onclick();assert.equal(followInput.value,"À relancer");
+get("Préparer la consigne").onclick();assert.equal(calls,2);assert.ok(get("Consigne à confirmer : À relancer"));
+await get("Confirmer la transmission").onclick();assert.equal(calls,3);assert.equal(requests[2].message,"MAIL-ACTION "+id+" : À relancer");assert.notEqual(requests[2].requestId,requests[1].requestId);assert.ok(get("Nouvelle consigne transmise. Le mail reste dans Suivi."));
+assert.ok(get("Suivi (2)"));assert.equal(counter.textContent,"1");
+get("Dossier témoin").onclick();const follow2=descend(panel,x=>x.tagName==="textarea")[0];
+get("À classer").onclick();assert.equal(follow2.value,"À classer");follow2.value="À classer : dossier personnel";
+get("Préparer la consigne").onclick();assert.equal(calls,3);await get("Confirmer la transmission").onclick();assert.equal(calls,4);assert.equal(requests[3].message,"MAIL-ACTION "+wait+" : À classer : dossier personnel");assert.equal(requests[3].requestId,refs[2]);
 cockpit.onclick();await settle();assert.ok(!get("Consigne I"));assert.equal(counter.textContent,"1");assert.ok(get("Suivi (2)"));
 console.log("Mails à traiter/Suivi : états, confirmation, refus, compteur, relecture et provenance vérifiés.");
