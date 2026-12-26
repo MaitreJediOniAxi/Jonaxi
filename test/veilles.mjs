@@ -35,7 +35,7 @@ const call=(path='/api/modules/veilles',withSession=true,method='GET',settings=e
   worker.fetch(new Request(host+path,{method,headers:withSession?{cookie:session}:{}}),settings);
 const old=documentPlaceholder();
 const release=(await (await call('/health/version')).json());
-assert.equal(release.build,'action-piece-preparee-01');
+assert.equal(release.build,'web-modules-readonly-01');
 assert.equal(release.claudeMcp,'owner-enrollment-01');
 assert.equal((await call('/mcp/agents',false,'POST')).status,404);
 assert.equal(release.dialoguePickupProof,'council-exact-01');
@@ -145,3 +145,5 @@ execFileSync(process.execPath, [new URL("./mail-followup.mjs",import.meta.url).p
 execFileSync(process.execPath,["--test",new URL("../council-live/partner-route.test.mjs",import.meta.url).pathname],{stdio:"inherit"});
 
 execFileSync(process.execPath,[new URL('./prepared-action-attachment.mjs',import.meta.url).pathname],{stdio:'inherit'});
+
+execFileSync(process.execPath,[new URL("./web-modules-readonly.mjs",import.meta.url).pathname],{stdio:"inherit"});
