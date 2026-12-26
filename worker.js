@@ -1,3 +1,5 @@
+import {messagerieRoute} from "./web-modules/messagerie.mjs";
+import {veillesRoute} from "./web-modules/veilles.mjs";
 import {agendaRoute} from "./web-modules/agenda.mjs";
 import {resumeRoute} from "./web-modules/resume.mjs";
 import {partnerPath,partnerRoute} from "./council-live/partner-route.mjs";
@@ -44,7 +46,7 @@ export default {
     }
     const reply = (data,status=200) => Response.json(data,{status,headers:{...headers,"Content-Type":"application/json; charset=utf-8"}});
     if(url.pathname==="/health/version"&&request.method==="GET"&&url.search==="?check=conseil-real")return reply(await realReadiness(env));
-    if(url.pathname==="/health/version"&&request.method==="GET")return reply({version:"V1.49.74",build:"web-modules-navigation-01",webModules:"seven-direct-01",actionPreparedAttachment:"private-mail-block-01",claudeMcp:"owner-enrollment-01",actionTextFeedback:"verified-long-01",pilotageIndependentReview:"separate-proof-01",pilotageProofs:"recorded-only-01",innerCards:"thematic-01",agentPortraits:portraitsReady(),actionsFeedback:feedbackEnabled(env,url),batchMail:batchMailReady(env),pilotageLive:typeof env.PILOTAGE_READ_KEY_SHA256==="string",councilNativeTransport:{enrollment:env.COUNCIL_NATIVE_RELAY_ENABLED==="true",dispatch:nativeDispatchEnabled(env)},councilLiveRelease:"owner-transport-reprise-01",councilExchanges:env.COUNCIL_EXCHANGES_ENABLED==="true",councilGitHub33:env.COUNCIL_GITHUB33_ENABLED==="true"&&!!env.COUNCIL_GITHUB33_D1&&env.COUNCIL_GITHUB33_D1!==env.AUTH_DB,councilMedia:{attachments:env.COUNCIL_FREE_PLAN_VERIFIED==="true"&&env.COUNCIL_ATTACHMENTS_ENABLED==="true",dictation:env.COUNCIL_DICTATION_ENABLED==="true"},dialoguePickupProof:"council-exact-01",cockpitClock:"verified-next-refresh-01",cockpitRecent:"verified-work-01",dialogueMulti:"explicit-choice-01",dialoguePreviewInput:"ios-quoted-list-03",mailAttachmentBinding:"exact-id-01",routinesProject:"compact-subprojects-01",...(env.JONAXI_RELAY_ENROLLMENT==="true"?{mailDraftEnrollment:"exact-card-01"}:{}),dialogueIntake:"project-receipt-01",dialogueRouting:"module-queue-01",mailFollowup:"separate-receipts-01",actionsHistory:"compact-01",projectsLive:"verified-auto-01",projectsHierarchy:"root-project-01",projectsPriority:"triage-01",projectsRegister:"module-register-01",projectsDeadline:"dates-01",projectsModuleRows:"one-line-01",projectsActivityDot:"live-signal-01",projectsSubactions:"leaf-status-01",projectStateRollup:"verified-leaves-01",cockpitStatus:"active-waiting-owner-01",cockpitLayout:"below-board-01",projectsTestingColor:"orange-01",projectsRequestDetail:"request-fiche-01",projectsStepFold:"compact-01",projectUserActions:"jonaxi-scope-01",actionsDirectReview:"recipe-one-tap-01",actionsRecipe:"five-checks-01",...(relayReady(env)?{mailRelay:"queue-01",actionsAttachment:"bound-01",actionsBadge:"live-01"}:{})});
+    if(url.pathname==="/health/version"&&request.method==="GET")return reply({version:"V1.49.75",build:"web-modules-readonly-split-02",webModules:"seven-direct-04-readonly",actionPreparedAttachment:"private-mail-block-01",claudeMcp:"owner-enrollment-01",actionTextFeedback:"verified-long-01",pilotageIndependentReview:"separate-proof-01",pilotageProofs:"recorded-only-01",innerCards:"thematic-01",agentPortraits:portraitsReady(),actionsFeedback:feedbackEnabled(env,url),batchMail:batchMailReady(env),pilotageLive:typeof env.PILOTAGE_READ_KEY_SHA256==="string",councilNativeTransport:{enrollment:env.COUNCIL_NATIVE_RELAY_ENABLED==="true",dispatch:nativeDispatchEnabled(env)},councilLiveRelease:"owner-transport-reprise-01",councilExchanges:env.COUNCIL_EXCHANGES_ENABLED==="true",councilGitHub33:env.COUNCIL_GITHUB33_ENABLED==="true"&&!!env.COUNCIL_GITHUB33_D1&&env.COUNCIL_GITHUB33_D1!==env.AUTH_DB,councilMedia:{attachments:env.COUNCIL_FREE_PLAN_VERIFIED==="true"&&env.COUNCIL_ATTACHMENTS_ENABLED==="true",dictation:env.COUNCIL_DICTATION_ENABLED==="true"},dialoguePickupProof:"council-exact-01",cockpitClock:"verified-next-refresh-01",cockpitRecent:"verified-work-01",dialogueMulti:"explicit-choice-01",dialoguePreviewInput:"ios-quoted-list-03",mailAttachmentBinding:"exact-id-01",routinesProject:"compact-subprojects-01",...(env.JONAXI_RELAY_ENROLLMENT==="true"?{mailDraftEnrollment:"exact-card-01"}:{}),dialogueIntake:"project-receipt-01",dialogueRouting:"module-queue-01",mailFollowup:"separate-receipts-01",actionsHistory:"compact-01",projectsLive:"verified-auto-01",projectsHierarchy:"root-project-01",projectsPriority:"triage-01",projectsRegister:"module-register-01",projectsDeadline:"dates-01",projectsModuleRows:"one-line-01",projectsActivityDot:"live-signal-01",projectsSubactions:"leaf-status-01",projectStateRollup:"verified-leaves-01",cockpitStatus:"active-waiting-owner-01",cockpitLayout:"below-board-01",projectsTestingColor:"orange-01",projectsRequestDetail:"request-fiche-01",projectsStepFold:"compact-01",projectUserActions:"jonaxi-scope-01",actionsDirectReview:"recipe-one-tap-01",actionsRecipe:"five-checks-01",...(relayReady(env)?{mailRelay:"queue-01",actionsAttachment:"bound-01",actionsBadge:"live-01"}:{})});
     if (url.pathname === "/auth" && request.method === "OPTIONS" && request.headers.get("Origin") === origin) return new Response(null,{status:204,headers});
     const token=(request.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-jonaxi=([a-f0-9]{64})(?:;|$)/)?.[1];
     if(url.pathname==="/api/council/commands/github-33"||url.pathname==="/api/council/commands/github-33/status"||url.pathname==="/api/council/commands/github-33/retry"){
@@ -95,92 +97,8 @@ export default {
         return new Response(null,{status:302,headers:{Location:source.href,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
       }catch{return reply({error:"Fichier indisponible"},502);}
     }
-    if (url.pathname === "/api/modules/messagerie") {
-      if(!await validSession(env.AUTH_DB,token)) return reply({error:"Session non autorisée"},401);
-      if(request.method!=="GET") return reply({error:"Méthode interdite"},405);
-      if(!env.NOTION_TOKEN) return reply({error:"Connexion Notion absente"},503);
-      try {
-        const items=[],files=new Map(),labels=new Map();
-        const blockId=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-        let cursor="",pages=0,marker=null;
-        do {
-          const u=await fetch("https://api.notion.com/v1/blocks/433c3da5-045b-8104-99a5-cec249b32ddd/children?page_size=100"+(cursor?"&start_cursor="+encodeURIComponent(cursor):""),{headers:{Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"}});
-          if(!u.ok)return reply({error:"Notion HTTP "+u.status},502);
-          const x=await u.json();
-          for(const b of x.results||[]){
-            const t=(b[b.type]?.rich_text||[]).map(v=>v.plain_text||"").join("");
-            if(t)items.push({type:b.type,text:t});
-            if(t.startsWith("MAIL-ATTACHMENT | ")){
-              const parts=t.split(" | "),id=parts[1],name=parts[2];
-              marker=(parts.length===3||parts.length===4&&blockId.test(parts[3]))&&id?.trim()&&name?.trim()
-                ?{id,name,expected:parts.length===4?parts[3].toLowerCase():null,legacy:false}:null;
-              continue;
-            }
-            if(marker&&!marker.legacy&&t.startsWith("file-upload://")){marker.legacy=true;continue;}
-            if(marker&&["pdf","file"].includes(b.type)&&b[b.type]?.type==="file"&&blockId.test(b.id||"")){
-              const key=b.id.toLowerCase(),label="MAIL-FILE | "+marker.id+" | "+marker.name;
-              if(!marker.expected||marker.expected===key){
-                if(!files.has(key))files.set(key,label);
-                else if(files.get(key)!==label)files.set(key,null);
-                if(!labels.has(label))labels.set(label,key);
-                else if(labels.get(label)!==key)labels.set(label,null);
-              }
-            }
-            marker=null;
-          }
-          cursor=x.has_more?x.next_cursor:"";
-          pages++;
-        }while(cursor&&pages<30);
-        if(cursor)return reply({error:"Index messagerie incomplet"},503);
-        for(const [key,label] of files)if(label&&labels.get(label)===key)items.push({type:"attachment",text:label,blockId:key});
-        return reply({items,partial:false,source:"Notion — synthèse, pas iCloud en direct"});
-      }catch{return reply({error:"Lecture indisponible"},502);}
-    }
-    if (url.pathname === "/api/modules/veilles") {
-      if(!await validSession(env.AUTH_DB,token)) return reply({error:"Session non autorisée"},401);
-      if(request.method!=="GET") return reply({error:"Méthode interdite"},405);
-      const notionToken=typeof env.NOTION_TOKEN==="string"?env.NOTION_TOKEN.trim():"";
-      if(!notionToken) return reply({error:"Connexion Notion absente"},503);
-      const source="https://app.notion.com/p/433c3da5045b81daab0cf9ceebc55c30";
-      const items=new Map(), watches=new Map();
-      try {
-        let cursor="",pages=0;
-        do {
-          const endpoint=new URL("https://api.notion.com/v1/blocks/433c3da5-045b-81da-ab0c-f9ceebc55c30/children");
-          endpoint.searchParams.set("page_size","100");
-          if(cursor) endpoint.searchParams.set("start_cursor",cursor);
-          const upstream=await fetch(endpoint,{headers:{Authorization:"Bearer "+notionToken,"Notion-Version":"2022-06-28"}});
-          if(!upstream.ok) return reply({error:"Impossible de lire la page Veilles dans Notion (HTTP "+upstream.status+").",source},502);
-          const page=await upstream.json();
-          if(!Array.isArray(page.results)|| (page.has_more&&typeof page.next_cursor!=="string")) throw Error("Réponse Notion invalide");
-          for(const block of page.results){
-            if(block.type!=="paragraph") continue;
-            const rich=block.paragraph?.rich_text;
-            if(!Array.isArray(rich)) continue;
-            const parts=rich.map(part=>{
-              let href;
-              try {const link=new URL(part.href);if(link.protocol==="https:"&&!link.username&&!link.password) href=link.href;} catch {}
-              return {text:typeof part.plain_text==="string"?part.plain_text:"",href};
-            });
-            const line=parts.map(part=>part.text).join("");
-            const definition=/^VEILLE-SUIVI\s*\|\s*([A-Z0-9-]+)\s*\|\s*(Active|Pause|Terminée)\s*\|\s*([^|]{1,120})\s*\|\s*([^|]{1,150})$/i.exec(line.trim());
-            if(definition){const key=definition[1].toUpperCase();watches.set(key,{key,state:definition[2].toLowerCase(),title:definition[3].trim(),cadence:definition[4].trim()});continue;}
-            const match=/^\s*(VEILLE-[A-Z0-9-]+-(\d{4}-\d{2}-\d{2}))\s*\|\s*[^|]+\s*\|\s*Veille\s*\|\s*/i.exec(line);
-            if(!match) continue;
-            let skip=match[0].length;
-            const body=parts.flatMap(part=>{
-              const text=part.text.slice(skip);
-              skip=Math.max(0,skip-part.text.length);
-              return text?[{...part,text}]:[];
-            });
-            if(body.map(part=>part.text).join("").trim()) items.set(match[1].toUpperCase(),{id:match[1].toUpperCase(),date:match[2],parts:body});
-          }
-          cursor=page.has_more?page.next_cursor:"";
-          pages++;
-        }while(cursor&&pages<10);
-        return reply({items:[...items.values()].sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id)),watches:[...watches.values()],partial:!!cursor,source});
-      }catch{return reply({error:"Lecture de Veilles indisponible.",source},502);}
-    }
+    if (url.pathname === "/api/modules/messagerie") return messagerieRoute(request,env,token,reply);
+    if (url.pathname === "/api/modules/veilles") return veillesRoute(request,env,token,reply);
     if (url.pathname === "/api/modules/projets") {
       if(!await validSession(env.AUTH_DB,token))return reply({error:"Session non autorisée"},401);
       return projectsRoute(request,env,reply);
