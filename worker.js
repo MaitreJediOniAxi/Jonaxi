@@ -1,3 +1,5 @@
+import {agendaRoute} from "./web-modules/agenda.mjs";
+import {resumeRoute} from "./web-modules/resume.mjs";
 import {partnerPath,partnerRoute} from "./council-live/partner-route.mjs";
 import {portraitPath,portraitResponse,portraitsReady} from "./agent-portraits.mjs";
 import {actionFeedbackRoute,feedbackEnabled,feedbackCard,acquireFeedbackLock,FEEDBACK_PATH} from "./action-feedback-store.js";
@@ -42,7 +44,7 @@ export default {
     }
     const reply = (data,status=200) => Response.json(data,{status,headers:{...headers,"Content-Type":"application/json; charset=utf-8"}});
     if(url.pathname==="/health/version"&&request.method==="GET"&&url.search==="?check=conseil-real")return reply(await realReadiness(env));
-    if(url.pathname==="/health/version"&&request.method==="GET")return reply({version:"V1.49.71",build:"action-piece-preparee-01",actionPreparedAttachment:"private-mail-block-01",claudeMcp:"owner-enrollment-01",actionTextFeedback:"verified-long-01",pilotageIndependentReview:"separate-proof-01",pilotageProofs:"recorded-only-01",innerCards:"thematic-01",agentPortraits:portraitsReady(),actionsFeedback:feedbackEnabled(env,url),batchMail:batchMailReady(env),pilotageLive:typeof env.PILOTAGE_READ_KEY_SHA256==="string",councilNativeTransport:{enrollment:env.COUNCIL_NATIVE_RELAY_ENABLED==="true",dispatch:nativeDispatchEnabled(env)},councilLiveRelease:"owner-transport-reprise-01",councilExchanges:env.COUNCIL_EXCHANGES_ENABLED==="true",councilGitHub33:env.COUNCIL_GITHUB33_ENABLED==="true"&&!!env.COUNCIL_GITHUB33_D1&&env.COUNCIL_GITHUB33_D1!==env.AUTH_DB,councilMedia:{attachments:env.COUNCIL_FREE_PLAN_VERIFIED==="true"&&env.COUNCIL_ATTACHMENTS_ENABLED==="true",dictation:env.COUNCIL_DICTATION_ENABLED==="true"},dialoguePickupProof:"council-exact-01",cockpitClock:"verified-next-refresh-01",cockpitRecent:"verified-work-01",dialogueMulti:"explicit-choice-01",dialoguePreviewInput:"ios-quoted-list-03",mailAttachmentBinding:"exact-id-01",routinesProject:"compact-subprojects-01",...(env.JONAXI_RELAY_ENROLLMENT==="true"?{mailDraftEnrollment:"exact-card-01"}:{}),dialogueIntake:"project-receipt-01",dialogueRouting:"module-queue-01",mailFollowup:"separate-receipts-01",actionsHistory:"compact-01",projectsLive:"verified-auto-01",projectsHierarchy:"root-project-01",projectsPriority:"triage-01",projectsRegister:"module-register-01",projectsDeadline:"dates-01",projectsModuleRows:"one-line-01",projectsActivityDot:"live-signal-01",projectsSubactions:"leaf-status-01",projectStateRollup:"verified-leaves-01",cockpitStatus:"active-waiting-owner-01",cockpitLayout:"below-board-01",projectsTestingColor:"orange-01",projectsRequestDetail:"request-fiche-01",projectsStepFold:"compact-01",projectUserActions:"jonaxi-scope-01",actionsDirectReview:"recipe-one-tap-01",actionsRecipe:"five-checks-01",...(relayReady(env)?{mailRelay:"queue-01",actionsAttachment:"bound-01",actionsBadge:"live-01"}:{})});
+    if(url.pathname==="/health/version"&&request.method==="GET")return reply({version:"V1.49.72",build:"web-modules-readonly-01",webModules:"agenda-resume-01",actionPreparedAttachment:"private-mail-block-01",claudeMcp:"owner-enrollment-01",actionTextFeedback:"verified-long-01",pilotageIndependentReview:"separate-proof-01",pilotageProofs:"recorded-only-01",innerCards:"thematic-01",agentPortraits:portraitsReady(),actionsFeedback:feedbackEnabled(env,url),batchMail:batchMailReady(env),pilotageLive:typeof env.PILOTAGE_READ_KEY_SHA256==="string",councilNativeTransport:{enrollment:env.COUNCIL_NATIVE_RELAY_ENABLED==="true",dispatch:nativeDispatchEnabled(env)},councilLiveRelease:"owner-transport-reprise-01",councilExchanges:env.COUNCIL_EXCHANGES_ENABLED==="true",councilGitHub33:env.COUNCIL_GITHUB33_ENABLED==="true"&&!!env.COUNCIL_GITHUB33_D1&&env.COUNCIL_GITHUB33_D1!==env.AUTH_DB,councilMedia:{attachments:env.COUNCIL_FREE_PLAN_VERIFIED==="true"&&env.COUNCIL_ATTACHMENTS_ENABLED==="true",dictation:env.COUNCIL_DICTATION_ENABLED==="true"},dialoguePickupProof:"council-exact-01",cockpitClock:"verified-next-refresh-01",cockpitRecent:"verified-work-01",dialogueMulti:"explicit-choice-01",dialoguePreviewInput:"ios-quoted-list-03",mailAttachmentBinding:"exact-id-01",routinesProject:"compact-subprojects-01",...(env.JONAXI_RELAY_ENROLLMENT==="true"?{mailDraftEnrollment:"exact-card-01"}:{}),dialogueIntake:"project-receipt-01",dialogueRouting:"module-queue-01",mailFollowup:"separate-receipts-01",actionsHistory:"compact-01",projectsLive:"verified-auto-01",projectsHierarchy:"root-project-01",projectsPriority:"triage-01",projectsRegister:"module-register-01",projectsDeadline:"dates-01",projectsModuleRows:"one-line-01",projectsActivityDot:"live-signal-01",projectsSubactions:"leaf-status-01",projectStateRollup:"verified-leaves-01",cockpitStatus:"active-waiting-owner-01",cockpitLayout:"below-board-01",projectsTestingColor:"orange-01",projectsRequestDetail:"request-fiche-01",projectsStepFold:"compact-01",projectUserActions:"jonaxi-scope-01",actionsDirectReview:"recipe-one-tap-01",actionsRecipe:"five-checks-01",...(relayReady(env)?{mailRelay:"queue-01",actionsAttachment:"bound-01",actionsBadge:"live-01"}:{})});
     if (url.pathname === "/auth" && request.method === "OPTIONS" && request.headers.get("Origin") === origin) return new Response(null,{status:204,headers});
     const token=(request.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-jonaxi=([a-f0-9]{64})(?:;|$)/)?.[1];
     if(url.pathname==="/api/council/commands/github-33"||url.pathname==="/api/council/commands/github-33/status"||url.pathname==="/api/council/commands/github-33/retry"){
@@ -183,26 +185,8 @@ export default {
       if(!await validSession(env.AUTH_DB,token))return reply({error:"Session non autorisée"},401);
       return projectsRoute(request,env,reply);
     }
-    if (url.pathname === "/api/modules/agenda") {
-      if(!await validSession(env.AUTH_DB,token)) return reply({error:"Session non autorisée"},401);
-      if(request.method!=="GET") return reply({error:"Méthode interdite"},405);
-      if(!env.NOTION_TOKEN) return reply({error:"Connexion Notion absente"},503);
-      try {
-        const items=[];let cursor="";let pages=0;
-        do {
-          const u=await fetch("https://api.notion.com/v1/blocks/433c3da5-045b-8125-bb17-ee942e7ae6f8/children?page_size=100"+(cursor?"&start_cursor="+encodeURIComponent(cursor):""),{headers:{Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"}});
-          if(!u.ok)return reply({error:"Notion HTTP "+u.status},502);
-          const x=await u.json();for(const b of x.results||[]){const t=(b[b.type]?.rich_text||[]).map(v=>v.plain_text||"").join("");if(t)items.push({type:b.type,text:t});}cursor=x.has_more?x.next_cursor:"";
-        pages++;}while(cursor&&pages<5);
-        return reply({items,partial:!!cursor,source:"Notion — agenda"});
-      }catch{return reply({error:"Lecture indisponible"},502);}
-    }
-    if(url.pathname==="/api/modules/resume"){
-      if(!await validSession(env.AUTH_DB,token))return reply({error:"Session non autorisée"},401);
-      if(request.method!=="GET")return reply({error:"Méthode interdite"},405);
-      if(!env.NOTION_TOKEN)return reply({error:"Connexion Notion absente"},503);
-      try{let cursor="",items=[],pages=0;do{const res=await fetch("https://api.notion.com/v1/blocks/433c3da5-045b-81ba-9c17-fe68bffde748/children?page_size=100"+(cursor?"&start_cursor="+encodeURIComponent(cursor):""),{headers:{Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"}});if(!res.ok)return reply({error:"Lecture Résumé indisponible"},502);const x=await res.json();for(const b of x.results||[]){const text=(b[b.type]?.rich_text||[]).map(t=>t.plain_text||"").join("");if(/^RESUME-\d{4}-\d{2}-\d{2}-\d{2}\b/.test(text))items.push({type:b.type,text});}cursor=x.has_more?x.next_cursor:"";pages++;}while(cursor&&pages<10);items.sort((a,b)=>b.text.slice(0,20).localeCompare(a.text.slice(0,20)));return reply({items:items.slice(0,10),partial:!!cursor,source:"Synthèses Onicron / Axicron"});}catch{return reply({error:"Lecture Résumé indisponible"},502);}
-    }
+    if (url.pathname === "/api/modules/agenda") return agendaRoute(request,env,token,reply);
+    if (url.pathname === "/api/modules/resume") return resumeRoute(request,env,token,reply);
     if (url.pathname === "/api/jarvis/status") {
       if(!await validSession(env.AUTH_DB,token)) return reply({error:"Session non autorisée"},401);
       if(request.method!=="GET")return reply({error:"Méthode interdite"},405);
