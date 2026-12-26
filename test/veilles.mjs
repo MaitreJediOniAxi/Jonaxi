@@ -35,7 +35,7 @@ const call=(path='/api/modules/veilles',withSession=true,method='GET',settings=e
   worker.fetch(new Request(host+path,{method,headers:withSession?{cookie:session}:{}}),settings);
 const old=documentPlaceholder();
 const release=(await (await call('/health/version')).json());
-assert.equal(release.build,'web-views-readonly-01');
+assert.equal(release.build,'web-views-complete-01');
 assert.equal(release.claudeMcp,'owner-enrollment-01');
 assert.equal((await call('/mcp/agents',false,'POST')).status,404);
 assert.equal(release.dialoguePickupProof,'council-exact-01');
