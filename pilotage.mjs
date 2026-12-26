@@ -50,8 +50,17 @@ export function pilotageProjection(data,now=Date.now()){
   if(status==='block')blocks.push({title:id+' · '+title+(missing?' (références manquantes)':''),agent:displayAgent});
   if(status==='open'&&!seenActivity.has(id)){activities.push({agent:displayAgent,text:id+' · '+title});seenActivity.add(id);}
  }
+ // Independent technical milestones are deliberately outside the unchanged 19-group score.
+ const technicalMilestones=[];
+ const extra=[['SOCLE-WEB-MODULES','Agenda et Résumé : services isolés'],['SOCLE-WEB-PAGES','Sept accès directs sécurisés'],['SOCLE-WEB-SERVEURS-SUITE','Messagerie et Veilles : services isolés'],['SOCLE-WEB-ENVELOPPE','Enveloppe web commune'],['SOCLE-WEB-VUES','Sept vues isolées'],['SOCLE-WEB-SERVICES-7','Sept services isolés'],['LATENCE-REELLE','Conseil : lecture accélérée']];
+ const extraRequest=req.get(A);
+ for(const [id,title] of extra){const step=extraRequest?.steps?.find(y=>y.stepId===id);if(!step)continue;
+  const status=completed(step)?'done':active(step,now)?'open':step.status==='Bloqué'?'block':['À vérifier','En attente','En pause','À valider','En cours','En test'].includes(step.status)?'wait':'planned';
+  technicalMilestones.push({id,status,agent:actualAgent(step.owner)||'Axi'});
+  if(status==='open')activities.push({agent:actualAgent(step.owner),text:title});
+ }
  const priorityNotes={};for(const p of ['P1','P2','P3','P4']){const t=tasks.filter(x=>x.priority===p);priorityNotes[p]=t.filter(x=>x.status==='done').length+'/'+t.length+' groupes vérifiés dans Projets.';}
- return {schema:1,snapshot:new Date(now).toISOString(),source:'Projets JONAXI · file opérationnelle 19 groupes',synchronized:true,tasks,blocks,activities,priorityNotes,architecture:data.architecture??null,recentProofs:recentProofs.sort((a,b)=>b.recordedAt.localeCompare(a.recordedAt)||a.id.localeCompare(b.id)).slice(0,5),remainingEstimate:null};
+ return {schema:1,snapshot:new Date(now).toISOString(),source:'Projets JONAXI · file opérationnelle 19 groupes',synchronized:true,tasks,blocks,activities,priorityNotes,architecture:data.architecture??null,recentProofs:recentProofs.sort((a,b)=>b.recordedAt.localeCompare(a.recordedAt)||a.id.localeCompare(b.id)).slice(0,5),technicalMilestones,remainingEstimate:null};
 }
 const encoder=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};

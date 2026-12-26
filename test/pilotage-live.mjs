@@ -89,3 +89,8 @@ test('P4-05 remains pending until all four exact return criteria have evidence',
  assert.equal(group(data('Bloqué')).status,'block');
  assert.equal(group(data('Vérifié',false)).status,'block');
 });
+
+test('new technical milestones are exact and visible outside the 19 groups without revealing private text or stale activity',()=>{
+ const ms=requestRegister([open,e('code','SOCLE-WEB-SERVICES-7','Vérifié',1),e('code','SOCLE-WEB-PAGES','À vérifier',2),e('code','SOCLE-WEB-VUES','En cours',3,{activity:{state:'active',owner,label:'PRIVÉ-FIXTURE',until:new Date(now+10000).toISOString()}}),e('code','UNKNOWN-SECRET','Vérifié',4)],[],false);
+ const p=pilotageProjection({projects:[],modules:ms},now);assert.equal(p.tasks.length,19);assert.deepEqual(p.technicalMilestones.map(x=>[x.id,x.status]),[['SOCLE-WEB-PAGES','wait'],['SOCLE-WEB-VUES','open'],['SOCLE-WEB-SERVICES-7','done']]);assert.equal(p.activities.some(x=>x.text==='Sept vues isolées'),true);assert.doesNotMatch(JSON.stringify(p),/PRIVÉ-FIXTURE|UNKNOWN-SECRET|NE PAS TRANSMETTRE/);const expired=pilotageProjection({projects:[],modules:ms},now+11000);assert.equal(expired.technicalMilestones.find(x=>x.id==='SOCLE-WEB-VUES').status,'wait');assert.equal(expired.activities.length,0);assert.equal(expired.remainingEstimate,null);
+});
