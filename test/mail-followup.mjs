@@ -1,3 +1,4 @@
+import {workerSource} from './worker-source.mjs';
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
@@ -15,7 +16,7 @@ assert.deepEqual((await confirmedMailReceipts([council,council],{})).ids,[]);
 assert.deepEqual((await confirmedMailReceipts([{...council,text:council.text.replace("Maître Jedi","Autre")}],{})).ids,[]);
 assert.deepEqual(splitMailFollowup(data,[id]).attention.map(x=>x[3]),["Décision II"]);
 assert.deepEqual(splitMailFollowup(data,[id]).followup.map(x=>x[2]),["Consigne transmise","En attente"]);
-const src=fs.readFileSync(new URL("../worker.js",import.meta.url),"utf8");
+const src=workerSource();
 const extract=(start,finish)=>JSON.parse('"'+src.slice(src.indexOf(start),src.indexOf(finish,src.indexOf(start)))+'"');
 const code=extract("document.getElementById('mailToday').onclick","document.getElementById('nextToday').onclick");
 const daily=extract("function splitMailFollowup(","async function loadVeilles()");

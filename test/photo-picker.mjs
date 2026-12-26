@@ -1,7 +1,8 @@
+import {workerSource} from './worker-source.mjs';
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-const w=fs.readFileSync(new URL("../worker.js",import.meta.url),"utf8");
+const w=workerSource();
 const a=w.indexOf("async function fittedPhoto(file)"),b=w.indexOf("fileInput.onchange=async()=>",a);
 const js=JSON.parse('"'+w.slice(a,b)+'"');
 let drawn=0,closed=0;

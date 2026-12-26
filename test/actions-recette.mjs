@@ -1,5 +1,6 @@
+import {workerSource} from './worker-source.mjs';
 import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
-const w=fs.readFileSync(new URL('../worker.js',import.meta.url),'utf8'), start=w.indexOf("function recipeChecks(",w.indexOf('function actionExecutor(')),end=w.indexOf('function actionWho(',start);
+const w=workerSource(), start=w.indexOf("function recipeChecks(",w.indexOf('function actionExecutor(')),end=w.indexOf('function actionWho(',start);
 const src=JSON.parse('"'+w.slice(start,end)+'"');
 const mk=(tag)=>({tag,dataset:{},children:[],textContent:'',append(...a){this.children.push(...a)},setAttribute(){}});let sent=0,done=false;
 const ctx=vm.createContext({document:{createElement:mk},location:{hostname:'jonaxi-test.damiendethoor.workers.dev'},sessionStorage:{getItem(){return '[]'},setItem(){},removeItem(){}},fetch(){sent++}});

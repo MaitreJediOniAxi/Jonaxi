@@ -1,3 +1,4 @@
+import {workerSource} from './worker-source.mjs';
 import assert from "node:assert/strict";
 import { projectRecords, requestRegister } from "../projects.js";
 import fs from "node:fs";
@@ -36,7 +37,7 @@ assert.equal(at("etapes-finies").status,"Planifiée");
 assert.equal(at("retour").status,"À vérifier");
 assert.equal(at("ancien").activity,null);
 assert.equal(projects[0].status,"En cours");assert.equal(projects[0].activity.owner,"Axicron");
-const w=fs.readFileSync(new URL("../worker.js",import.meta.url),"utf8");
+const w=workerSource();
 const get=(from,to)=>JSON.parse('"'+w.slice(w.indexOf(from),w.indexOf(to,w.indexOf(from)))+'"');
 const ctx={entries:[],doneRequest:r=>["Vérifiée","Clôturée"].includes(r.status)};vm.createContext(ctx);
 vm.runInContext(get('function workState(entry)','const parisDay')+get('function moduleInfo(module)','function showModuleProject')+";this.state=moduleInfo;",ctx);

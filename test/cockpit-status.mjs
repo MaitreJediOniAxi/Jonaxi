@@ -1,7 +1,8 @@
+import {workerSource} from './worker-source.mjs';
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-const w=fs.readFileSync(new URL("../worker.js",import.meta.url),"utf8");
+const w=workerSource();
 const get=(from,to)=>{let a=w.indexOf(from),b=w.indexOf(to,a);assert.ok(a>=0&&b>a);return JSON.parse('"'+w.slice(a,b)+'"')};
 const actor=get('function actionExecutor(parts){','function actionWho(');
 const code=get('const cockpitRoutineProject=','let projectActionsScope=null;');
@@ -23,7 +24,7 @@ assert.equal(ctx.result.testing[0].key,'request:dialogue');
 assert.equal(ctx.result.waiting[0].key,'request:agenda');
 assert.equal(ctx.result.owner.length,1);assert.equal(ctx.result.owner[0].key,'action:'+id);
 assert.equal(ctx.after.active.length,0);
-assert.ok(w.includes("if(exact)return item.id===scope.id.slice(7)&&cols[3]==='À valider'"));
+assert.ok(w.includes("if(exact)return item.id===scope.id.slice(7)&&(cols[3]==='À valider'||cols[3]==='À revoir'&&actionFeedbackEligible(item,cols,x))"));
 console.log("Accueil : deux chantiers verts, état expiré, attente, test et décision adressée au Maître ; bouton vers l’action exacte.");
 
 assert.ok(w.includes('</footer></div><section class=\\"cockpit-status\\"'));
