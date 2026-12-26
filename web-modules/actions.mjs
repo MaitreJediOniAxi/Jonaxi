@@ -1,0 +1,73 @@
+import {validSession} from "../passkey-storage.js";
+import {draftFromCard,draftFixtureAction,fixtureDraft,isDraftActionKey} from "../action-drafts.js";
+import {lockDraftRevision,batchMailReady} from "../prod-mail-relay.js";
+import {feedbackEnabled,feedbackCard,acquireFeedbackLock} from "../action-feedback-store.js";
+
+// Actions owns its existing guarded read/decision contract. No new operation or permission.
+function recipeChecks(parts){
+  if(parts[0]!=='ACT-RECETTE-JONAXI-20261213')return [];
+  const wanted=['PROJETS','ACTIONS','VEILLES','DIALOGUE','FICHES'];
+  const found=new Map();
+  for(const s of parts.slice(5)){
+    const m=/^Test ([A-Z]+) : ([^|]{1,65}) :: ([^|]{1,500})$/.exec(s);
+    if(!m||!wanted.includes(m[1]))continue;
+    if(found.has(m[1]))return [];
+    found.set(m[1],{id:m[1],title:m[2],body:m[3]});
+  }
+  return wanted.every(k=>found.has(k))?wanted.map(k=>found.get(k)):[];
+}
+export async function actionsRoute(request,env,token,reply){
+const url=new URL(request.url);
+if(!await validSession(env.AUTH_DB,token))return reply({error:"Session non autorisée"},401);
+if(request.method!=="GET"&&!(url.pathname==="/api/modules/actions"&&request.method==="POST"))return reply({error:"Méthode interdite"},405);
+if(!env.NOTION_TOKEN)return reply({error:"Connexion Notion absente"},503);
+try{if(request.method==="POST"){
+if(env.JONAXI_TEST_MODE==="true"){
+if(request.headers.get("Origin")!==url.origin||!request.headers.get("Content-Type")?.startsWith("application/json"))return reply({error:"Requête interdite"},403);
+const raw=await request.text();if(raw.length>4096)return reply({error:"Requête trop longue"},413);
+let x;try{x=JSON.parse(raw)}catch{return reply({error:"JSON invalide"},400)}
+if(x?.id==="simulation-draft"){
+if(x.expected!==draftFixtureAction||!["Approuvé","Refusé","À revoir"].includes(x.status)||x.draftRevision!==(await fixtureDraft()).revision)return reply({error:"Brouillon fictif modifié ou non relu"},409);
+if(x.status==="À revoir"&&(typeof x.proposal!=="string"||!x.proposal.trim()||x.proposal.length>500||x.proposal.includes(" | ")))return reply({error:"Modification invalide"},400);
+return reply({ok:true,simulation:true,sent:false});
+}
+if(x?.id!=="simulation-actions"||x.expected!=="ACT-TEST | Axicron | Document test A | À valider | Immobilier"||!["Approuvé","Refusé","À revoir"].includes(x.status))return reply({error:"Écriture réelle désactivée en préproduction"},403);
+if(x.status==="À revoir"&&(typeof x.proposal!=="string"||!x.proposal.trim()||x.proposal.length>500))return reply({error:"Contre-proposition invalide"},400);
+return reply({ok:true,simulation:true});
+}
+if(request.headers.get("Origin")!==url.origin||!request.headers.get("Content-Type")?.startsWith("application/json"))return reply({error:"Requête interdite"},403);
+const raw=await request.text();if(raw.length>20000)return reply({error:"Requête trop longue"},413);
+let x;try{x=JSON.parse(raw)}catch{return reply({error:"JSON invalide"},400)}
+if(!x||typeof x.id!=="string"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x.id)||!["Approuvé","Refusé","À revoir"].includes(x.status))return reply({error:"Décision invalide"},400);
+const nh={Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28","Content-Type":"application/json"};
+const base="https://api.notion.com/v1/blocks/"+x.id;
+const old=await fetch(base,{headers:nh});if(!old.ok)return reply({error:"Notion HTTP "+old.status},502);
+const b=await old.json();if(b.parent?.page_id!=="433c3da5-045b-8141-9889-cc9b4aa87084"||b.type!=="paragraph")return reply({error:"Bloc hors périmètre"},403);
+const t=(b.paragraph?.rich_text||[]).map(v=>v.plain_text||"").join("");const parts=t.split(" | ");
+if(parts.length<5||!/^ACT-[A-Z0-9-]+$/.test(parts[0])||!["Axicron","Onicron"].includes(parts[1])||!(parts[3]==="À valider"||(parts[3]==="Approuvé"&&x.status==="À revoir"&&isDraftActionKey(parts[0])))||t!==x.expected)return reply({error:"Demande modifiée ou déjà traitée"},409);
+const checklist=recipeChecks(parts);
+if(parts[0]==="ACT-RECETTE-JONAXI-20261213"&&x.status==="Approuvé"&&(!checklist.length||!Array.isArray(x.checked)||JSON.stringify(x.checked)!==JSON.stringify(checklist.map(k=>k.id))))return reply({error:"Coche les cinq vérifications avant de valider la recette."},400);
+const proposal=typeof x.proposal==="string"?x.proposal.trim():"", draftAction=isDraftActionKey(parts[0]), textLimit=draftAction?500:3000;if(x.status==="À revoir"&&(!proposal||proposal.includes(" | ")))return reply({error:"Indique un retour sans séparateur de fiche ( | )."},400);if(x.status==="À revoir"&&proposal.length>textLimit)return reply({error:"Retour trop long : "+textLimit+" caractères maximum. Aucun changement effectué."},413);let release=null;if(isDraftActionKey(parts[0])){
+const draft=await draftFromCard(parts,nh);
+if(!draft||draft.revision!==x.draftRevision)return reply({error:"Le brouillon a changé ou n’a pas été relu. Rouvre la fiche."},409);
+if(!parts.includes("Révision de brouillon relue : "+draft.revision))parts.push("Révision de brouillon relue : "+draft.revision);
+}
+parts[3]=x.status;parts.push("Décision Maître Jedi "+new Date().toISOString());if(x.status==="À revoir")parts.push("Contre-proposition : "+proposal);const value=parts.join(" | ");if(value.length>(draftAction?2000:9000))return reply({error:"La fiche complète est trop longue. Aucun changement effectué."},413);
+if(x.status==="À revoir"&&isDraftActionKey(parts[0])){release=await lockDraftRevision(env,parts,x.id,x.draftRevision);if(!release)return reply({error:"L’envoi est déjà pris en charge ou en attente. Aucun changement effectué."},409);}
+let feedbackLock=null;
+try{
+ if(feedbackEnabled(env,url)&&feedbackCard(t.split(" | "))){
+  feedbackLock=await acquireFeedbackLock(env,x.id,t);
+  if(!feedbackLock)return reply({error:"Retour en cours ou résultat à vérifier. Recharge la fiche."},409);
+  const latest=await fetch(base,{headers:nh});const exact=latest.ok?await latest.json():null;
+  if(!exact||exact.id!==x.id||exact.archived||exact.in_trash||exact.parent?.page_id!==b.parent.page_id||exact.type!=="paragraph"||(exact.paragraph?.rich_text||[]).map(v=>v.plain_text||"").join("")!==t){await feedbackLock.state('stale');return reply({error:"La fiche a changé. Aucun changement effectué."},409);}
+ }
+ const rich_text=draftAction?[{type:"text",text:{content:value}}]:Array.from(value.matchAll(/[\s\S]{1,950}/gu),m=>({type:"text",text:{content:m[0]}}));
+ const u=await fetch(base,{method:"PATCH",headers:nh,body:JSON.stringify({paragraph:{rich_text}})});
+ if(!u.ok){if(feedbackLock)await feedbackLock.state('verify');return reply({error:"Écriture à vérifier (Notion HTTP "+u.status+"). Recharge la fiche avant tout nouvel essai."},502);}
+ if(!draftAction){const read=await fetch(base,{headers:nh});const saved=read.ok?await read.json():null;const verified=saved?.id===x.id&&saved.parent?.page_id===b.parent.page_id&&!saved.archived&&!saved.in_trash&&saved.type==="paragraph"&&(saved.paragraph?.rich_text||[]).map(v=>v.plain_text||"").join("")===value;if(!verified){if(feedbackLock)await feedbackLock.state('verify');return reply({error:"Retour à vérifier. Recharge la fiche avant tout nouvel essai."},502);}}
+ if(feedbackLock)await feedbackLock.state('done');
+ return reply(draftAction?{ok:true}:{ok:true,actionText:value});
+}catch(e){if(feedbackLock)await feedbackLock.state('verify').catch(()=>{});throw e;}finally{if(release)await release();}
+}const id=({"/api/modules/actions":"433c3da5-045b-8141-9889-cc9b4aa87084","/api/modules/agenda":"433c3da5-045b-8125-bb17-ee942e7ae6f8"})[url.pathname];const items=[];let cursor="";let pages=0;do{const u=await fetch("https://api.notion.com/v1/blocks/"+id+"/children?page_size=100"+(cursor?"&start_cursor="+encodeURIComponent(cursor):""),{headers:{Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"}});if(!u.ok)return reply({error:"Notion HTTP "+u.status},502);const x=await u.json();for(const b of x.results||[]){const t=(b[b.type]?.rich_text||[]).map(v=>v.plain_text||"").join("");if(t)items.push({id:b.id,type:b.type,text:t});}cursor=x.has_more?x.next_cursor:"";pages++;}while(cursor&&pages<5);return reply({items,partial:!!cursor,source:"Notion — synthèse, pas de synchronisation directe",...(feedbackEnabled(env,url)?{attachmentFeedback:true}:{}),...(batchMailReady(env)&&url.origin==="https://jonaxi-api.damiendethoor.workers.dev"?{batchMail:true}:{})});}catch{return reply({error:"Lecture indisponible"},502);}
+}
