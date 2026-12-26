@@ -33,7 +33,7 @@ export function pilotageProjection(data,now=Date.now()){
  const req=new Map(),proj=new Map();
  for(const p of data.projects){proj.set(p.id,p);for(const d of p.requests||[])req.set(d.id,d);}
  for(const m of data.modules)for(const d of m.requests||[])req.set(d.id,d);
- const tasks=[],blocks=[],activities=[],recentProofs=[],seenActivity=new Set();
+ const tasks=[],blocks=[],activities=[],recentProofs=[],pendingDetails=[],seenActivity=new Set();
  for(const [id,priority,theme,agent,title,refs] of GROUPS){
   const records=refs.map(([kind,key,step])=>{const x=(kind==='p'?proj:req).get(key);return step?x?.steps?.find(y=>y.stepId===step):x;});
   const found=records.filter(Boolean),missing=refs.length-found.length,verified=found.filter(completed).length;
@@ -47,6 +47,12 @@ export function pilotageProjection(data,now=Date.now()){
   else if(found.some(x=>['En cours','En test','À vérifier','En attente','En pause','À valider','Vérifié','Vérifiée','Clôturée'].includes(x.status)))status='wait';
   const displayAgent=live?actualAgent(live.owner):agent;
   tasks.push({id,priority,theme,agent:displayAgent,status,verified,required:refs.length,known:found.length});
+  if(status!=='done'){
+   const pending=[];for(let i=0;i<records.length;i++){const record=records[i];if(completed(record))continue;
+    const state=!record?'missing':record.status==='Bloqué'?'blocked':active(record,now)?'active':record.status==='À vérifier'?'review':record.status==='À valider'?'approval':record.status==='En test'?'test':record.status==='En pause'?'paused':['En attente','En cours'].includes(record.status)?'waiting':['Vérifié','Vérifiée','Clôturée'].includes(record.status)?'unproven':'planned';
+    pending.push({index:i,state,agent:actualAgent(record?.owner)||agent});
+   }pendingDetails.push({id,pending});
+  }
   if(status==='block')blocks.push({title:id+' · '+title+(missing?' (références manquantes)':''),agent:displayAgent});
   if(status==='open'&&!seenActivity.has(id)){activities.push({agent:displayAgent,text:id+' · '+title});seenActivity.add(id);}
  }
@@ -60,7 +66,7 @@ export function pilotageProjection(data,now=Date.now()){
   if(status==='open')activities.push({agent:actualAgent(step.owner),text:title});
  }
  const priorityNotes={};for(const p of ['P1','P2','P3','P4']){const t=tasks.filter(x=>x.priority===p);priorityNotes[p]=t.filter(x=>x.status==='done').length+'/'+t.length+' groupes vérifiés dans Projets.';}
- return {schema:1,snapshot:new Date(now).toISOString(),source:'Projets JONAXI · file opérationnelle 19 groupes',synchronized:true,tasks,blocks,activities,priorityNotes,architecture:data.architecture??null,recentProofs:recentProofs.sort((a,b)=>b.recordedAt.localeCompare(a.recordedAt)||a.id.localeCompare(b.id)).slice(0,5),technicalMilestones,remainingEstimate:null};
+ return {schema:1,snapshot:new Date(now).toISOString(),source:'Projets JONAXI · file opérationnelle 19 groupes',synchronized:true,tasks,blocks,activities,priorityNotes,architecture:data.architecture??null,recentProofs:recentProofs.sort((a,b)=>b.recordedAt.localeCompare(a.recordedAt)||a.id.localeCompare(b.id)).slice(0,5),technicalMilestones,pendingDetails,remainingEstimate:null};
 }
 const encoder=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
