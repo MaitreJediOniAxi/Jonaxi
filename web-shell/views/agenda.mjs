@@ -1,0 +1,4 @@
+// Source fragment inserted into the authenticated shared shell; no separate login or request.
+export const agendaView=[
+  "if(name.slice(split+1)==='Agenda'){openModule('Agenda','Chargement Notion…');const p=d.querySelector('p');fetch('/api/modules/agenda',{cache:'no-store'}).then(async r=>{const x=await r.json();if(!r.ok)throw Error(x.error);if(!p.isConnected)return;p.textContent=x.source+(x.partial?' (partielle)':'');const log=document.createElement('div');log.className='councillog';let section=null;for(const item of x.items){if(item.type.startsWith('heading')){section=innerCard(item.text);log.append(section);}else{if(!section){section=innerCard('Agenda');log.append(section);}const el=document.createElement('p');el.textContent=item.text;section.append(el);}}if(!x.items.length)log.textContent='Aucune donnée textuelle disponible.';d.append(log)}).catch(e=>{p.textContent=e.message});return}"
+].join("\n");
