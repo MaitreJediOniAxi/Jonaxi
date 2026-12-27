@@ -14,12 +14,12 @@ const AUTH_DB={prepare(sql){if(sql.includes('SELECT 1 FROM auth_sessions'))retur
 const env={JONAXI_TEST_MODE:'false',NOTION_TOKEN:'fixture',AUTH_DB};
 let reads=0,appCalls=0,patches=0;const blocks=[],opened=[];
 globalThis.fetch=async (u,o={})=>{assert.equal(new URL(u).hostname,'api.notion.com');if(o.method==='PATCH'){patches++;const data=JSON.parse(o.body).children;blocks.push(...data);return Response.json({results:data});}assert.equal(o.method??'GET','GET');reads++;return Response.json({results:blocks,has_more:false})};
-let openedSite,bridgeReady=false;const ctx={location:{origin:'https://jonaxi-api.damiendethoor.workers.dev',assign:url=>openedSite=url},openModule(){},loadProjects:key=>opened.push(key),d,document:{createElement:el,getElementById:()=>jarvis},fetch:async(path,o)=>{
+let openedSite,bridgeReady=false;const ctx={location:{origin:'https://jonaxi-api.damiendethoor.workers.dev',assign:url=>openedSite=url},goPwaInternal:path=>openedSite=path,openModule(){},loadProjects:key=>opened.push(key),d,document:{createElement:el,getElementById:()=>jarvis},fetch:async(path,o)=>{
  if(path==='/api/pwa-dialogue-status')return Response.json({ready:bridgeReady});
  assert.match(path,/^\/api\/modules\/projets\?view=dialogue-(route|split)$/);appCalls++;
  return worker.fetch(new Request(origin+path,{...o,headers:{...o.headers,Origin:origin,Cookie:'__Host-jonaxi='+'a'.repeat(64)}}),env);
 }};
-vm.createContext(ctx);vm.runInContext(js,ctx);await jarvis.onclick();assert.equal(openedSite,'https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');bridgeReady=true;await jarvis.onclick();assert.equal(openedSite,'/face?open=dialogue-private');assert.equal(d.children.length,0);vm.runInContext('jarvis()',ctx);
+vm.createContext(ctx);vm.runInContext(js,ctx);await jarvis.onclick();assert.equal(openedSite,'https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');bridgeReady=true;await jarvis.onclick();assert.equal(openedSite,'/app/dialogue/');assert.equal(d.children.length,0);vm.runInContext('jarvis()',ctx);
 const [privateCard,tools]=d.children;assert.equal(privateCard.children[0].textContent,'Dialogue privé avec Axi');assert.match(privateCard.children[1].textContent,/Fil privé distinct du Conseil/);assert.equal(privateCard.children[2].href,'https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');assert.equal(privateCard.children[2].referrerPolicy,'no-referrer');const [original,input,ask,register,preview,interpretation,answer,result]=tools.children;assert.match(ask.textContent,/assistant technique Gemma/);assert.equal(original.textContent,'Demande originale');assert.equal(interpretation.textContent,'Interprétation et traitement');
 assert.equal(tools.children.some(el=>el.textContent==='Dicter sur iPhone'),false);
 assert.equal(preview.textContent,'Voir le dossier proposé');

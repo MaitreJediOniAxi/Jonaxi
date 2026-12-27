@@ -1,3 +1,4 @@
+import {navigationShell} from "./pwa-navigation.mjs";
 import {signature,hashBody} from './bridge-shared.mjs';
 const main='https://jonaxi-api.damiendethoor.workers.dev',MAX=5*1024*1024+65536;
 const services={conseil:{remote:'https://jonaxi-conseil-test.scentedivy65.chatgpt.site',key:'JONAXI_PWA_CONSEIL_KEY',service:'JONAXI_PWA_CONSEIL_SERVICE'},pilotage:{remote:'https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site',key:'JONAXI_PWA_PILOTAGE_KEY',service:'JONAXI_PWA_PILOTAGE_SERVICE'}};
@@ -9,11 +10,12 @@ function allowed(name,method,path,search){
 }
 export function adapt(name,html){
  const prefix='/app/'+name,slug=name+'-pwa';
- return html.replaceAll("'/api/","'"+prefix+"/api/").replaceAll('"/api/','"'+prefix+'/api/').replaceAll("url('/assets/","url('"+prefix+"/assets/").replaceAll('https://jonaxi-api.damiendethoor.workers.dev/','/').replace('</body>',"<script>let pwaLocked=false;function pwaLock(){if(pwaLocked)return;pwaLocked=true;document.documentElement.style.visibility='hidden';fetch('/logout',{method:'POST',keepalive:true}).catch(()=>{})}document.addEventListener('visibilitychange',()=>{if(document.hidden)pwaLock();else if(pwaLocked)location.replace('/face?open="+slug+"')});addEventListener('pagehide',pwaLock);addEventListener('pageshow',e=>{if(e.persisted||pwaLocked)location.replace('/face?open="+slug+"')});</script></body>");
+ const adapted=html.replaceAll("'/api/","'"+prefix+"/api/").replaceAll('"/api/','"'+prefix+'/api/').replaceAll("url('/assets/","url('"+prefix+"/assets/").replaceAll('https://jonaxi-api.damiendethoor.workers.dev/','/');
+ return navigationShell(adapted,slug);
 }
 export async function otherGateway(req,env,valid,fetcher=fetch){
  const url=new URL(req.url),m=/^\/app\/(conseil|pilotage)(\/.*)?$/.exec(url.pathname);if(!m)return error(404);const [,name,part]=m,path=part||'/',method=req.method,s=services[name];
- if(url.origin!==main||!allowed(name,method,path,url.search)||req.headers.get('Sec-Fetch-Site')==='cross-site')return error();
+ if(url.origin!==main||!allowed(name,method,path,url.search)||(req.headers.get('Sec-Fetch-Site')==='cross-site'&&!(method==='GET'&&path==='/')))return error();
  if(!await valid())return method==='GET'&&path==='/'?Response.redirect(main+'/face?open='+name+'-pwa',303):error(401);
  if(!ready(env,name))return error(503);
  if(method==='POST'&&req.headers.get('Origin')!==main)return error();

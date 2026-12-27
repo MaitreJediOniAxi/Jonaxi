@@ -23,6 +23,7 @@
     "binding": "AI"
   },
   "vars": {
+    "JONAXI_PWA_ROUTING_ACTIVE": "true",
     "JARVIS_FREE_ENABLED": "true",
     "JONAXI_ENABLE_PROD_RELAY": "true",
     "JONAXI_RELAY_ENROLLMENT": "true",
