@@ -9,6 +9,14 @@ const CATEGORIES = new Set(["JONAXI","Maison et plans","NSG","Autre"]);
 const STATES = new Set(["À prendre en charge","En cours","À vérifier","Terminé","En pause"]);
 const STEP_STATES = new Set(["À faire","En cours","En test","À vérifier","Vérifié","Bloqué","En attente","En pause","Terminé"]);
 const OWNERS = new Set(["Axicron","Onicron","Damien","À attribuer"]);
+// Assignment is a planning designation, never an identity proof or activity receipt.
+const ASSIGNED_AGENTS = new Set(["Axicron","Hermicron","Chronocron","Orchicron","Technicron","Vigicron","Omnicron"]);
+export function assignmentFields(record){
+  if(record?.owner!=="Axicron"||!ASSIGNED_AGENTS.has(record.assignedAgent)||typeof record.assignmentRef!=="string"||
+    !/^AXI-ATTRIBUTION-SPECIALITES-20[0-9]{6}-[0-9]{4}$/.test(record.assignmentRef))return {};
+  return {assignedAgent:record.assignedAgent,assignmentRef:record.assignmentRef};
+}
+
 const pending = new Map();
 const PRIORITIES = new Set(["P1","P2","P3"]);
 const MODULES=[
@@ -103,7 +111,7 @@ export function projectRecords(blocks,test=false){
     }
     const step=parse(line,"PROJECT-STEP-V1 | ");
     if(step&&UUID.test(step.projectId)&&typeof step.stepId==="string"&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
-      steps.push({projectId:step.projectId,stepId:step.stepId,title:field(step.title,140),owner:step.owner,status:stepStatus(step),detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)&&step.order>=1&&step.order<=99?step.order:99,at:iso(block.created_time)});
+      steps.push({projectId:step.projectId,stepId:step.stepId,title:field(step.title,140),owner:step.owner,...assignmentFields(step),status:stepStatus(step),detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)&&step.order>=1&&step.order<=99?step.order:99,at:iso(block.created_time)});
     }
     const f=parse(line,"PROJECT-DOCUMENT-V1 | ");
     if(f&&UUID.test(f.projectId)&&field(f.title,140)&&projectLink(f.url))docs.push({projectId:f.projectId, title:field(f.title,140),url:projectLink(f.url),version:field(f.version,30),at:iso(block.created_time)});
@@ -219,7 +227,7 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
     const step=parse(line,"PROJECT-REQUEST-STEP-V1 | ");
     if(step&&REQ_KEY.test(step.requestId)&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
       if(step.stepId==='PRISE-EN-CHARGE'){pickupNotes.push({id:step.requestId,owner:step.owner,status:step.status,stage:step.stage||null,at:iso(block.created_time),proof:step.proofRef===undefined?dialoguePickupProof(step.proof):null,ref:typeof step.proofRef==="string"&&PICKUP_REF.test(step.proofRef)?step.proofRef:null,pin:step.proofBlockId===undefined?undefined:UUID.test(step.proofBlockId??"")?step.proofBlockId:null});continue;}
-      requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:stepStatus(step),owner:step.owner,activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
+      requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:stepStatus(step),owner:step.owner,...assignmentFields(step),activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
       continue;
     }
     const x=parse(line,"PROJECT-REQUEST-V1 | ");
@@ -235,7 +243,7 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
     const receipt=dialogueReceiptRef(x,sources);
     revisions.push({id:x.id,title:field(x.title,160),module,projectId,
       ...(receipt?{dialogueReceipt:receipt,dialogueStage:x.stage||null}:{}),
-      status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",level:PRIORITIES.has(x.level)?x.level:null,
+      status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",...assignmentFields(x),level:PRIORITIES.has(x.level)?x.level:null,
       sourceText:receipt&&x.splitRoot&&typeof x.sourceText==="string"?x.sourceText.slice(0,1500):null,message:typeof x.message==="string"?x.message.slice(0,1500):null,goal:field(x.goal,500),deliverable:field(x.deliverable,500),reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:x.activity?{...activeWork(x.activity,iso(block.created_time)),stepId:typeof x.activity.stepId==="string"?x.activity.stepId:null}:null,next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
   }
   for(const x of revisions.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
