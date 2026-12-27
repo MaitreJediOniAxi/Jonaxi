@@ -29,6 +29,10 @@ test('QUALIFY independently OFF; exact normal owner GET only, same single signed
   const off=await call('/app/'+n+'/?embed=1',env,browser);assert.equal(off.status,503);assert.equal(off.headers.get('X-Jonaxi-Pwa-Qualification'),null);
   const unauth=await call('/app/'+n+'/',env,{});assert.equal(unauth.headers.get('X-Jonaxi-Pwa-Qualification'),null);
  }assert.equal(calls,9);
+ const both={...env,JONAXI_PWA_EMBED_ENABLED:'true'};
+ const conflict=await call('/app/dialogue/?embed=1',both,browser);assert.equal(conflict.status,503);assert.equal(conflict.headers.get('Location'),null);assert.equal(calls,9);
+ const normalConflict=await call('/app/dialogue/',both);assert.equal(normalConflict.status,200);assert.equal(normalConflict.headers.get('X-Jonaxi-Pwa-Qualification'),null);assert.match(normalConflict.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);assert.equal(calls,10);
+ const statusConflict=await call('/api/pwa-dialogue-status',both);assert.equal((await statusConflict.json()).embed,undefined);
  assert.equal((await call('/app/oni/')).headers.get('X-Jonaxi-Pwa-Qualification'),null);
  }finally{globalThis.fetch=before}
 });

@@ -1,5 +1,5 @@
 // Prototype OFF by default. Existing bridges only; no cross-origin private dialogue proxy or credentials in messages.
-export const embedEnabled=env=>env?.JONAXI_PWA_EMBED_ENABLED==='true'&&env.JONAXI_PWA_ROUTING_ACTIVE==='true'&&env.JONAXI_TEST_MODE!=='true';
+export const embedEnabled=env=>env?.JONAXI_PWA_EMBED_ENABLED==='true'&&env.JONAXI_PWA_QUALIFY!=='true'&&env.JONAXI_PWA_ROUTING_ACTIVE==='true'&&env.JONAXI_TEST_MODE!=='true';
 export const embedRequest=(req,path)=>req.method==='GET'&&path==='/'&&new URL(req.url).search==='?embed=1';
 export const embedDestinationAllowed=req=>(!req.headers.has('Sec-Fetch-Dest')||req.headers.get('Sec-Fetch-Dest')==='iframe')&&(!req.headers.has('Sec-Fetch-Site')||req.headers.get('Sec-Fetch-Site')==='same-origin');
 export function embedRouteForUrl(u,origin){if(u.origin!==origin||u.hash)return null;return ({'/cockpit?fresh=1':'home','/cockpit?fresh=1&open=actions':'actions','/cockpit?fresh=1&open=dialogue':'dialogue-module','/cockpit?fresh=1&open=conseil-archives':'conseil-archives','/app/dialogue/':'dialogue','/app/conseil/':'conseil','/app/pilotage/':'pilotage'})[u.pathname+u.search]??null}
@@ -20,7 +20,7 @@ export function embedShellShape(html,service){
  return html.slice(0,8192).includes('<title>'+titles[service]+'</title>')&&navs.length===1&&navs[0][0].includes('aria-label="'+label+'"')&&bodyStarts.length===1&&bodyEnds.length===1&&bodyStarts[0].index<navs[0].index&&navs[0].index<bodyEnds[0].index;
 }
 // Observation is separately OFF. No extra fetch, no mutation/log/public endpoint.
-export const qualifyEnabled=env=>env?.JONAXI_PWA_QUALIFY==='true'&&env.JONAXI_PWA_ROUTING_ACTIVE==='true'&&env.JONAXI_TEST_MODE!=='true';
+export const qualifyEnabled=env=>env?.JONAXI_PWA_QUALIFY==='true'&&env.JONAXI_PWA_EMBED_ENABLED!=='true'&&env.JONAXI_PWA_ROUTING_ACTIVE==='true'&&env.JONAXI_TEST_MODE!=='true';
 export function normalShellQualification(env,service,start,status,type,html,version){
  if(!qualifyEnabled(env)||!Object.hasOwn(titles,service)||!/^V1\.49\.\d{1,5}$/.test(version??''))return null;
  const shape=status===200&&/^text\/html(?:;|$)/i.test(type)&&embedShellShape(html,service);
