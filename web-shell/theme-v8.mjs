@@ -89,6 +89,8 @@ main{padding-left:20px;padding-right:20px}
  main:has(#detail:not([hidden])) .v8-nav{position:relative;top:auto;bottom:auto!important;left:auto;transform:none;width:100%;margin:16px auto 10px;padding:8px 8px;z-index:11;border:1px solid var(--v8-border);border-radius:12px;box-shadow:0 4px 12px #071522a0}
  .panel:not([hidden]){position:relative;inset:auto;overflow:visible;padding:4px 0 max(72px,env(safe-area-inset-bottom));scroll-margin-top:90px;min-height:0;z-index:auto}
  .v8-nav button{min-height:49px;touch-action:manipulation}
+ /* Native lower chrome can occlude a centered long modal. Keep confirmation controls reachable by scrolling within a top-anchored safe area. */
+ .panel .draft-confirm-dialog,.panel .v8-info-dialog{box-sizing:border-box;margin:max(16px,env(safe-area-inset-top)) auto auto;max-height:max(80px,min(85vh,calc(100vh - max(132px,calc(env(safe-area-inset-top) + env(safe-area-inset-bottom) + 96px)))));max-height:max(80px,min(85svh,calc(100svh - max(132px,calc(env(safe-area-inset-top) + env(safe-area-inset-bottom) + 96px)))));overflow:auto}
  /* Archives Conseil : l’iframe remplace tous les enfants du panneau. En web, elle doit rester dans le flux pour garder une hauteur utilisable. */
  .panel:not([hidden]):has(> iframe){display:block;min-height:0}
  .panel:not([hidden]) > iframe{position:relative!important;inset:auto!important;display:block;width:100%!important;height:calc(100vh - 160px)!important;height:calc(100svh - 160px)!important;min-height:360px!important;flex:none;border:0}

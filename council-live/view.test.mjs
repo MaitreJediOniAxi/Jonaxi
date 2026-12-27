@@ -160,7 +160,7 @@ test('private exchanges are read-only, signed, bounded and do not enter the mess
   const html=await (await worker.fetch(new Request(origin+'/conseil/direct',{headers}),env)).text();
   assert.match(html,/data-council-exchanges="on"/);
   assert.ok(html.indexOf('id="councilExchanges"')<html.indexOf('id="messages"'));
-  assert.ok(html.indexOf('id="messages"')<html.indexOf('id="status"'));
+  assert.ok(html.indexOf('id="status"')<html.indexOf('id="councilExchanges"'));const composer=html.slice(html.indexOf('<div class="compose">'),html.indexOf('</div>',html.indexOf('<div class="compose">')));assert.match(composer,/id="send"/);assert.doesNotMatch(composer,/id="councilExchanges"|id="messages"/);
   assert.match(html,/data-council-dictation="on"/);assert.match(html,/data-council-attachments="on"/);
   const res=await worker.fetch(new Request(origin+path,{headers}),env);assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'private, no-store');assert.equal(reads,1);
   const data=await res.json();assert.equal(data.items.length,2);assert.ok(data.items.some(r=>r.ref==='ONI-SYNCHRO-FICTIF-20261222'));assert.doesNotMatch(JSON.stringify(data),/example\.com|exclu/);
