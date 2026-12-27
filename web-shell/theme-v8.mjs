@@ -1,3 +1,4 @@
+import {parentEmbedScript} from '../pwa-embed.mjs';
 import {viewportNavigationScript} from '../viewport-navigation.mjs';
 // Graphisme V8 approuvé par le Maître. Les contrôles existants sont déplacés,
 // jamais remplacés par des simulations ; les sources des compteurs restent inchangées.
@@ -173,12 +174,13 @@ function installV8Layout(){
  const footer=make('footer',null,'v8-footer'),date=document.getElementById('date'),meta=board.querySelector('.meta');if(date)footer.append(date);if(meta)footer.append(meta);board.append(footer);
  v8Status=document.getElementById('cockpit-status');v8StatusHome=make('div',null,'v8-hidden');v8Status.before(v8StatusHome);v8StatusHome.append(v8Status);
  const nav=make('nav',null,'v8-nav');nav.setAttribute('aria-label','Raccourcis des modules');const navBtn=(icon,title,fn)=>{const b=make('button');b.type='button';b.append(v8Icon(icon,'v8-nav-icon'),make('span',title));b.onclick=fn;nav.append(b);return b;};
- const home=navBtn('home','Accueil',()=>{if(typeof v8ReturnHome==='function')v8ReturnHome();else{v8StashStatus();d.hidden=true;d.replaceChildren();history.replaceState(null,'','/cockpit');window.scrollTo(0,0);refreshCockpitStatus()}}),navActions=navBtn('actions','Actions',()=>actionsBtn.click()),navCouncil=navBtn('conseil','Conseil',()=>councilBtn.click());const nb=make('span','—','actioncount');navActions.append(nb);d.before(nav);
+ const home=navBtn('home','Accueil',()=>{if(typeof closePwaEmbed==='function'&&closePwaEmbed('home'))return;if(typeof v8ReturnHome==='function')v8ReturnHome();else{v8StashStatus();d.hidden=true;d.replaceChildren();history.replaceState(null,'','/cockpit');window.scrollTo(0,0);refreshCockpitStatus()}}),navActions=navBtn('actions','Actions',()=>{if(typeof closePwaEmbed==='function'&&closePwaEmbed('actions'))return;actionsBtn.click()}),navCouncil=navBtn('conseil','Conseil',()=>{if(typeof closePwaEmbed==='function'&&closePwaEmbed('conseil'))return;councilBtn.click()});const nb=make('span','—','actioncount');navActions.append(nb);d.before(nav);
  function syncBadge(){nb.textContent=actionBadge?.textContent||'—';nb.dataset.state=actionBadge?.dataset.state||'unknown';nb.title=actionBadge?.title||'Nombre indisponible'}syncBadge();if(actionBadge)new MutationObserver(syncBadge).observe(actionBadge,{attributes:true,childList:true,subtree:true,characterData:true});
  function current(){const title=d.querySelector('h2')?.textContent;for(const b of [home,navActions,navCouncil])b.removeAttribute('aria-current');if(title==='Actions')navActions.setAttribute('aria-current','page');if(title==='Conseil Jedi')navCouncil.setAttribute('aria-current','page')}
  new MutationObserver(()=>{if(!v8Status?.isConnected)v8StashStatus();current()}).observe(d,{attributes:true,attributeFilter:['hidden'],childList:true});current();
 }
 installV8Layout();
+${parentEmbedScript}
 ${viewportNavigationScript(".v8-nav")}
 `;
 export function applyV8Theme(html){return html.replace('</style>',themeV8Css+'</style>').replace('d.append(back,h,p);d.hidden=false;','d.append(back,h,p);if(typeof decorateV8Module==="function")decorateV8Module(title,back,h,p);d.hidden=false;').replace("back.focus();d.scrollIntoView({block:'start'})","h.focus({preventScroll:true});if(typeof window.matchMedia==='function'&&window.matchMedia('(max-width:760px), (pointer:coarse) and (hover:none)').matches)window.scrollTo(0,0);else d.scrollIntoView({block:'start'})").replace('</script><script>function refreshCockpit()',themeV8Script+'</script><script>function refreshCockpit()');}
