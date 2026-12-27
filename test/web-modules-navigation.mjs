@@ -13,7 +13,7 @@ for(const slug of Object.keys(modules)){
  assert.equal((await call('/modules/'+slug,{method:'POST'})).status,404);
  if(slug!=='dialogue')assert.equal((await call('/api/modules/'+slug)).status,401);
 }
-for(const path of ['/modules/constructor','/modules/__proto__','/modules/unknown','/modules/conseil-archives','/modules/agenda/'])assert.equal((await call(path)).status,404);
+for(const path of ['/modules/constructor','/modules/__proto__','/modules/unknown','/modules/agenda/'])assert.equal((await call(path)).status,404);
 assert.equal((await call('/cockpit?fresh=1&open=https://example.invalid')).headers.get('Location'),origin+'/face');assert.equal(fetches,0);
 const body=await (await call('/cockpit?fresh=1',{auth:true})).text();const sections=[...body.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);sections.forEach(s=>new vm.Script(s));const main=sections.find(s=>s.includes('function openModule('));const func=main.slice(main.indexOf('function openModule('),main.indexOf('function jarvis()'));let paths=[],children=[],hidden=false;const d={replaceChildren(){children=[]},append(...a){children.push(...a)},set hidden(x){hidden=x},scrollIntoView(){}};const ctx={history:{replaceState(_a,_b,p){paths.push(p)}},document:{createElement(){return {focus(){}}}},window:{scrollTo(){}},d,dialogueRequestsInModule(){},refreshCockpitStatus(){}};vm.createContext(ctx);vm.runInContext(func,ctx);
 for(const [slug,title] of Object.entries(modules)){vm.runInContext(`openModule(${JSON.stringify(title)},'Chargement')`,ctx);assert.equal(paths.at(-1),'/modules/'+slug);assert.equal(hidden,false);children[0].onclick();assert.equal(paths.at(-1),'/cockpit');assert.equal(hidden,true)}
