@@ -4,7 +4,7 @@ const origin='https://jonaxi-api.damiendethoor.workers.dev',remote='https://jona
 const error=(status=403)=>Response.json({error:'Accès privé indisponible'},{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 export const bridgeReady=env=>/^[a-f0-9]{64}$/.test(env.JONAXI_PWA_DIALOGUE_KEY??'')&&typeof env.JONAXI_PWA_DIALOGUE_SERVICE==='string'&&env.JONAXI_PWA_DIALOGUE_SERVICE.length>20;
 export function adaptPage(html){
- const adapted=html.replaceAll("'/api/","'/app/dialogue/api/").replaceAll("url('/assets/","url('/app/dialogue/assets/").replaceAll('https://jonaxi-api.damiendethoor.workers.dev/face','/face').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/modules/dialogue','/modules/dialogue').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/modules/actions','/modules/actions').replaceAll('https://jonaxi-conseil-test.scentedivy65.chatgpt.site/','/modules/conseil');
+ const adapted=html.replaceAll("'/api/","'/app/dialogue/api/").replaceAll("url('/assets/","url('/app/dialogue/assets/").replaceAll('href="https://jonaxi-api.damiendethoor.workers.dev/retour"','href="/retour"').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/face','/face').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/modules/dialogue','/modules/dialogue').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/modules/actions','/modules/actions').replaceAll('https://jonaxi-conseil-test.scentedivy65.chatgpt.site/','/modules/conseil');
  return navigationShell(adapted,'dialogue-private');
 }
 export async function gateway(req,env,valid,fetcher=fetch){
