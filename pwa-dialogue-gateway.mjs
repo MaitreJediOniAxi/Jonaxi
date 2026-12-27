@@ -20,7 +20,9 @@ export async function gateway(req,env,valid,fetcher=fetch){
  const heads={'OAI-Sites-Authorization':'Bearer '+env.JONAXI_PWA_DIALOGUE_SERVICE,'X-Jonaxi-Bridge-Time':String(stamp),'X-Jonaxi-Bridge-Nonce':nonce,'X-Jonaxi-Bridge-Mac':mac};
  if(mime)heads['Content-Type']=mime;
  try{
-  const r=await fetcher(remote+'/pwa-bridge/dialogue'+path,{method,headers:heads,redirect:'error',...(method==='POST'?{body}:{})});
+  const r=await fetcher(remote+'/pwa-bridge/dialogue'+path,{method,headers:heads,redirect:'manual',...(method==='POST'?{body}:{})});
+  // Compatible with the deployed 2026-12-01 runtime: never follow or forward upstream redirects.
+  if(r.status>=300&&r.status<400){try{Promise.resolve(r.body?.cancel()).catch(()=>{})}catch{}return error(502)}
   const type=r.headers.get('Content-Type')??'',headers={'Content-Type':type,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
   const cd=r.headers.get('Content-Disposition');if(cd)headers['Content-Disposition']=cd;
   if(path==='/'&&r.ok){if(!type.includes('text/html'))return error(502);return new Response(adaptPage(await r.text()),{status:r.status,headers})}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {diagnostic} from '../pwa-diagnostic.mjs';
 import {signature,hashBody} from '../bridge-shared.mjs';
 import worker from '../worker.js';
-const host='https://jonaxi-api.damiendethoor.workers.dev',version='V1.49.108',names=['dialogue','conseil','pilotage'],titles={dialogue:'Dialogue privé · JONAXI',conseil:'JONAXI — Conseil Jedi',pilotage:'JONAXI — Cockpit de pilotage'},keys={dialogue:'a'.repeat(64),conseil:'b'.repeat(64),pilotage:'c'.repeat(64)};
+const host='https://jonaxi-api.damiendethoor.workers.dev',version='V1.49.109',names=['dialogue','conseil','pilotage'],titles={dialogue:'Dialogue privé · JONAXI',conseil:'JONAXI — Conseil Jedi',pilotage:'JONAXI — Cockpit de pilotage'},keys={dialogue:'a'.repeat(64),conseil:'b'.repeat(64),pilotage:'c'.repeat(64)};
 const env={JONAXI_PWA_ROUTING_ACTIVE:'true',AUTH_DB:{prepare(){throw Error('diagnostic must not access session DB')}}};
 for(const n of names){env['JONAXI_PWA_'+n.toUpperCase()+'_KEY']=keys[n];env['JONAXI_PWA_'+n.toUpperCase()+'_SERVICE']='fixture-service-token-'+n;}
 const path=n=>'/api/pwa-diagnostic/'+n;
@@ -16,7 +16,7 @@ test('Three fixed services: exact signed GET only, independent module/path, stri
  let calls=0;
  const live=await (await worker.fetch(new Request(host+'/health/version'),env)).json();assert.equal(live.version,version);
  const before=globalThis.fetch;
- globalThis.fetch=async (u,o)=>{calls++;const n=new URL(u).pathname.split('/')[2];assert.ok(names.includes(n));assert.equal(new URL(u).pathname,'/pwa-bridge/'+n+'/');assert.equal(new URL(u).search,'');assert.equal(o.method,'GET');assert.equal(o.redirect,'error');assert.equal(o.headers.Cookie,undefined);assert.equal(o.headers.Origin,undefined);assert.equal(o.headers['OAI-Sites-Authorization'],'Bearer fixture-service-token-'+n);
+ globalThis.fetch=async (u,o)=>{calls++;const n=new URL(u).pathname.split('/')[2];assert.ok(names.includes(n));assert.equal(new URL(u).pathname,'/pwa-bridge/'+n+'/');assert.equal(new URL(u).search,'');assert.equal(o.method,'GET');if(o.redirect==='error')throw new TypeError('fixture old runtime rejects redirect error');assert.equal(o.redirect,'manual');assert.equal(o.headers.Cookie,undefined);assert.equal(o.headers.Origin,undefined);assert.equal(o.headers['OAI-Sites-Authorization'],'Bearer fixture-service-token-'+n);
  const stamp=Number(o.headers['X-Jonaxi-Bridge-Time']),nonce=o.headers['X-Jonaxi-Bridge-Nonce'];assert.equal(o.headers['X-Jonaxi-Bridge-Mac'],await signature(keys[n],'GET','/',stamp,nonce,'',await hashBody(new ArrayBuffer(0))));return html(shell(n));};
  try{for(const n of names){const headers=await signed(n);const r=await worker.fetch(new Request(host+path(n),{headers}),env);assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'private, no-store');assert.equal(r.headers.get('Set-Cookie'),null);strict(await r.json(),n,true,200);assert.notEqual(headers['X-Jonaxi-Diagnostic-Mac'],await signature(keys[n],'GET','/',Number(headers['X-Jonaxi-Diagnostic-Time']),headers['X-Jonaxi-Diagnostic-Nonce'],'',await hashBody(new ArrayBuffer(0))));}assert.equal(calls,3);}finally{globalThis.fetch=before}
 });
@@ -54,7 +54,7 @@ test('Configuration inactive/missing and qualification failures never return she
  [html(shell('dialogue')+'x'.repeat(2097153)),200],
  [new Response(Uint8Array.from([255]),{headers:{'Content-Type':'text/html'}}),200]
  ];
- for(const [upstream,status] of fixtures){const r=await call('dialogue',await signed('dialogue'),async()=>upstream);strict(await r.json(),'dialogue',false,status);}
+ for(const [upstream,status] of fixtures){const r=await call('dialogue',await signed('dialogue'),async(_u,o)=>{assert.equal(o.redirect,'manual');return upstream});assert.equal(r.headers.get('Location'),null);strict(await r.json(),'dialogue',false,status);}
  const x=await call('dialogue',await signed('dialogue'),async()=>{throw Error('fixture redirect rejected')});strict(await x.json(),'dialogue',false,null);
 });
 test('Existing signed GET replay window remains read-only, scope fixed; expiry blocks upstream',async()=>{
