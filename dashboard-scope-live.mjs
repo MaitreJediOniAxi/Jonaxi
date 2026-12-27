@@ -27,7 +27,7 @@ const routineKeys={
 };
 const exactInstant=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(x)&&Number.isFinite(Date.parse(x))?new Date(x).toISOString():null;
 // Structured receipts are separate from routine registration. Never infer execution from status, a scheduled time, or free text.
-function routineRecords(blocks,routines,now){
+export function routineRecords(blocks,routines,now){
  const ids=new Map(routines.filter(r=>Object.hasOwn(routineKeys,r.id)).map(r=>[r.id,r]));const latest=new Map();
  for(const b of blocks){if(!['paragraph','code'].includes(b.type))continue;const s=parse(plain(b),'PROJECT-REQUEST-STEP-V1 | '),x=s?.routineReceipt,k=routineKeys[s?.requestId];
   if(!k||!ids.has(s.requestId)||s.stepId!==k[1]||s.stage||!x||x.version!==1||s.owner!==ids.get(s.requestId).owner||!['Axicron','Onicron'].includes(s.owner)||!['Vérifié','Bloqué','À vérifier'].includes(s.status)||typeof s.proof!=='string'||!/^https:\/\//.test(s.proof)||!['verified','partial','blocked'].includes(x.result)||!['scheduled','event'].includes(x.trigger))continue;

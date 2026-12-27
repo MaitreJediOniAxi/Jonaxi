@@ -1,10 +1,11 @@
 // Source fragment inserted into the authenticated shared shell; no separate login or request.
 export const dialogueView=[
   "function jarvis(){",
-  "  openModule('Dialogue JONAXI','Écris ou dicte ta demande. Enregistre-la pour la retrouver dans Projets, ou pose une simple question.');",
+  "  openModule('Dialogue JONAXI','Conserve tes demandes dans Projets ou utilise l’assistant technique.');",
+  "  if(typeof location==='object'&&location.origin==='https://jonaxi-api.damiendethoor.workers.dev'){const privateCard=document.createElement('section');privateCard.className='v8-resume-next';const title=document.createElement('h3');title.textContent='Dialogue privé avec Axi';const info=document.createElement('p');info.textContent='Fil privé distinct du Conseil. Les réponses et pièces réelles sont dans ce fil.';const link=document.createElement('a');link.textContent='Ouvrir le dialogue privé';link.href='https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/';link.className='v8-private-link';link.referrerPolicy='no-referrer';privateCard.append(title,info,link);d.append(privateCard);}",
   "  const tools=document.createElement('div');tools.className='counciltools inner-card';",
   "  const original=document.createElement('label');original.textContent='Demande originale';original.htmlFor='jonaxi-dialogue-original';const msg=document.createElement('textarea');msg.id='jonaxi-dialogue-original';msg.placeholder='Ta demande ou ta question';msg.maxLength=1500;msg.setAttribute('aria-label','Ta demande ou ta question');",
-  "  const ask=document.createElement('button');ask.type='button';ask.textContent='Poser une question';",
+  "  const ask=document.createElement('button');ask.type='button';ask.textContent='Poser une question (assistant technique Gemma)';",
   "  const register=document.createElement('button');register.type='button';register.textContent='Enregistrer comme demande';",
   "  const answer=document.createElement('p');answer.setAttribute('role','status');",
   "  const result=document.createElement('div');",
@@ -40,7 +41,7 @@ export const dialogueView=[
   "      const path=save?(split?'/api/modules/projets?view=dialogue-split':'/api/modules/projets?view=dialogue'):'/api/jarvis/chat';",
   "      const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg.value,...(split?{confirmSplit:true}:{})})});",
   "      const x=await r.json();if(!r.ok)throw Error(x.error||'Erreur');",
-  "      if(!save){answer.textContent=x.answer;return;}",
+  "      if(!save){answer.textContent='Assistant technique Gemma : '+x.answer;return;}",
   "      if(split){",
   "        if(!Array.isArray(x.requests)||!x.requests.length)throw Error('Enregistrement non confirmé.');",
   "        answer.textContent=(x.replayed?'Déjà reçues : ':'Reçues : ')+x.requests.length+' demandes. Rien n’a été exécuté.';",
@@ -57,5 +58,5 @@ export const dialogueView=[
   "    finally{ask.disabled=register.disabled=preview.disabled=msg.disabled=false;}",
   "  }",
   "  ask.onclick=()=>submit(false);register.onclick=()=>submit(true);",
-  "}document.getElementById('jarvis').onclick=jarvis;"
+  "}document.getElementById('jarvis').onclick=()=>{if(typeof location==='object'&&location.origin==='https://jonaxi-api.damiendethoor.workers.dev'){councilExternal=true;location.assign('https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');return}jarvis();};"
 ].join("\n");
