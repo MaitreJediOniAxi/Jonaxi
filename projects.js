@@ -9,6 +9,34 @@ const CATEGORIES = new Set(["JONAXI","Maison et plans","NSG","Autre"]);
 const STATES = new Set(["À prendre en charge","En cours","À vérifier","Terminé","En pause"]);
 const STEP_STATES = new Set(["À faire","En cours","En test","À vérifier","Vérifié","Bloqué","En attente","En pause","Terminé"]);
 const OWNERS = new Set(["Axicron","Onicron","Damien","À attribuer"]);
+// Assignment is a planning designation, never an identity proof or activity receipt.
+const ASSIGNED_AGENTS = new Set(["Axicron","Hermicron","Chronocron","Orchicron","Technicron","Vigicron","Omnicron"]);
+function assignmentRefValid(ref){
+  const m=typeof ref==="string"&&/^AXI-ATTRIBUTION-SPECIALITES-(20[0-9]{2})([0-9]{2})([0-9]{2})-([0-9]{2})([0-9]{2})$/.exec(ref);
+  if(!m||m[0]!==ref)return false;
+  const stamp=m[1]+"-"+m[2]+"-"+m[3]+"T"+m[4]+":"+m[5]+":00.000Z";
+  const time=Date.parse(stamp);
+  return Number.isFinite(time)&&new Date(time).toISOString()===stamp;
+}
+export function assignmentFields(record){
+  if(record?.owner!=="Axicron"||!ASSIGNED_AGENTS.has(record.assignedAgent)||!assignmentRefValid(record.assignmentRef))return {};
+  return {assignedAgent:record.assignedAgent,assignmentRef:record.assignmentRef};
+}
+// A same-time contradiction cannot be resolved by Notion pagination order. Only the
+// attribution fields are suppressed; existing owner, status, detail and proof semantics stay intact.
+function suppressAssignmentConflicts(rows,key){
+  const seen=new Map(),conflicts=new Set();
+  for(const row of rows){
+    const k=JSON.stringify([key(row),row.at]);
+    const value=JSON.stringify([row.assignedAgent??null,row.assignmentRef??null]);
+    if(seen.has(k)&&seen.get(k)!==value)conflicts.add(k);
+    seen.set(k,value);
+  }
+  for(const row of rows)if(conflicts.has(JSON.stringify([key(row),row.at]))){
+    delete row.assignedAgent;delete row.assignmentRef;
+  }
+}
+
 const pending = new Map();
 const PRIORITIES = new Set(["P1","P2","P3"]);
 const MODULES=[
@@ -103,7 +131,7 @@ export function projectRecords(blocks,test=false){
     }
     const step=parse(line,"PROJECT-STEP-V1 | ");
     if(step&&UUID.test(step.projectId)&&typeof step.stepId==="string"&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
-      steps.push({projectId:step.projectId,stepId:step.stepId,title:field(step.title,140),owner:step.owner,status:stepStatus(step),detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)&&step.order>=1&&step.order<=99?step.order:99,at:iso(block.created_time)});
+      steps.push({projectId:step.projectId,stepId:step.stepId,title:field(step.title,140),owner:step.owner,...assignmentFields(step),status:stepStatus(step),detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)&&step.order>=1&&step.order<=99?step.order:99,at:iso(block.created_time)});
     }
     const f=parse(line,"PROJECT-DOCUMENT-V1 | ");
     if(f&&UUID.test(f.projectId)&&field(f.title,140)&&projectLink(f.url))docs.push({projectId:f.projectId, title:field(f.title,140),url:projectLink(f.url),version:field(f.version,30),at:iso(block.created_time)});
@@ -123,6 +151,7 @@ export function projectRecords(blocks,test=false){
     const p=projects.get(item.projectId.toLowerCase());
     if(p){const {projectId,...brief}=item;p.brief=brief;if(item.at&&(!p.updatedAt||item.at>p.updatedAt))p.updatedAt=item.at;}
   }
+  suppressAssignmentConflicts(steps,s=>[s.projectId.toLowerCase(),s.stepId]);
   for(const item of steps.sort(byTime)){
     const p=projects.get(item.projectId.toLowerCase());
     if(p){const {projectId,...step}=item;const i=p.steps.findIndex(x=>x.stepId===step.stepId);if(i<0)p.steps.push(step);else p.steps[i]=step;if(item.at&&(!p.updatedAt||item.at>p.updatedAt))p.updatedAt=item.at;}
@@ -219,7 +248,7 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
     const step=parse(line,"PROJECT-REQUEST-STEP-V1 | ");
     if(step&&REQ_KEY.test(step.requestId)&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
       if(step.stepId==='PRISE-EN-CHARGE'){pickupNotes.push({id:step.requestId,owner:step.owner,status:step.status,stage:step.stage||null,at:iso(block.created_time),proof:step.proofRef===undefined?dialoguePickupProof(step.proof):null,ref:typeof step.proofRef==="string"&&PICKUP_REF.test(step.proofRef)?step.proofRef:null,pin:step.proofBlockId===undefined?undefined:UUID.test(step.proofBlockId??"")?step.proofBlockId:null});continue;}
-      requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:stepStatus(step),owner:step.owner,activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
+      requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:stepStatus(step),owner:step.owner,...assignmentFields(step),activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
       continue;
     }
     const x=parse(line,"PROJECT-REQUEST-V1 | ");
@@ -235,9 +264,10 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
     const receipt=dialogueReceiptRef(x,sources);
     revisions.push({id:x.id,title:field(x.title,160),module,projectId,
       ...(receipt?{dialogueReceipt:receipt,dialogueStage:x.stage||null}:{}),
-      status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",level:PRIORITIES.has(x.level)?x.level:null,
+      status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",...assignmentFields(x),level:PRIORITIES.has(x.level)?x.level:null,
       sourceText:receipt&&x.splitRoot&&typeof x.sourceText==="string"?x.sourceText.slice(0,1500):null,message:typeof x.message==="string"?x.message.slice(0,1500):null,goal:field(x.goal,500),deliverable:field(x.deliverable,500),reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:x.activity?{...activeWork(x.activity,iso(block.created_time)),stepId:typeof x.activity.stepId==="string"?x.activity.stepId:null}:null,next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
   }
+  suppressAssignmentConflicts(revisions,r=>r.id);
   for(const x of revisions.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
     const keys=x.sources.map(source=>source.channel+":"+source.ref);
     const matches=new Set([demands.has(x.id)?x.id:null,...keys.map(key=>seen.get(key))].filter(Boolean));
@@ -254,6 +284,7 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
   // Preserve both, without a routine review in waiting state undoing the operational proof.
   // A newer explicit blocker remains visible and blocks closure; no status is inferred from free text.
   let ecartOperational=null,ecartReview=null;
+  suppressAssignmentConflicts(requestSteps,s=>[s.requestId,s.stepId]);
   for(const s of requestSteps.sort((a,b)=>(a.at||"").localeCompare(b.at||""))){
     if(!demands.has(s.requestId))continue;
     if(!stepsByRequest.has(s.requestId))stepsByRequest.set(s.requestId,new Map());
