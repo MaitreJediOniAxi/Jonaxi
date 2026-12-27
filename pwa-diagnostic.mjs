@@ -44,9 +44,12 @@ export async function diagnostic(req,env,fetcher=fetch,version){
  if(!secureEqual(mac,await signature(key,'GET',url.pathname,stamp,nonce,'',empty))||!fresh(stamp))return response({error:'Forbidden'},403);
  if(!/^V1\.49\.\d{1,5}$/.test(version??''))return response({error:'Unavailable'},503);
  const start=performance.now();let status=null,shape=false;
- const finish=()=>{const elapsed=performance.now()-start,ms=Math.max(0,Math.ceil(elapsed)),qualified=Number.isSafeInteger(ms)&&elapsed>=0&&ms<=DEADLINE&&fresh(stamp)&&env.JONAXI_PWA_ROUTING_ACTIVE==='true'&&status===200&&shape;
-  return response({module:m[1],at:new Date().toISOString(),version,status,ms:Number.isSafeInteger(ms)?ms:DEADLINE+1,qualified:!!qualified});};
- if(env.JONAXI_PWA_ROUTING_ACTIVE!=='true'||typeof token!=='string'||token.length<20)return finish();
+ // Presence only, not credential validity. Authentication above remains mandatory.
+ const routingActive=env.JONAXI_PWA_ROUTING_ACTIVE==='true',serviceConfigured=typeof token==='string'&&token.length>=20;
+ const finish=()=>{const elapsed=performance.now()-start,ms=Math.max(0,Math.ceil(elapsed)),bridgeReady=Number.isSafeInteger(ms)&&elapsed>=0&&ms<=DEADLINE&&fresh(stamp)&&routingActive&&serviceConfigured&&status===200&&shape;
+  return response({module:m[1],at:new Date().toISOString(),version,status,ms:Number.isSafeInteger(ms)?ms:DEADLINE+1,qualified:routingActive&&!!bridgeReady,routingActive,serviceConfigured,bridgeReady:!!bridgeReady});};
+ // Inactive routing or absent credential is an unqualified observation, never a probe.
+ if(!routingActive||!serviceConfigured)return finish();
  const time=Date.now(),id=crypto.randomUUID().replaceAll('-',''),proof=await signature(key,'GET','/',time,id,'',empty);
  if(!fresh(stamp))return response({error:'Forbidden'},403);
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),DEADLINE),signal=controller.signal;
