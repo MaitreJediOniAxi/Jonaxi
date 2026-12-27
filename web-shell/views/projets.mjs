@@ -1,7 +1,7 @@
 // Source fragment inserted into the authenticated shared shell; no separate login or request.
 export const projectsView=[
   "let projectActionsScope=null;async function loadProjects(selectedId){",
-  "  openModule('Projets','Chargement des projets…');",
+  "  openModule(selectedId==='c2dd4d52-0b57-4d2a-9df5-baf3ef451d44'?'Routines':'Projets','Chargement des projets…');",
   "  const status=d.querySelector('p');",
   "  const area=document.createElement('div');area.className='proj-area';d.append(area);",
   "  let entries=[],moduleProjects=[],partial=false,view='list',openId=null;",
