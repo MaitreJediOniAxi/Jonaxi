@@ -40,6 +40,34 @@ export function latestAgentReports(blocks,now=Date.now()){
   return agentRoles.flatMap(agent=>latest.has(agent)?[latest.get(agent)]:[]);
 }
 
+const briefingPrefix='PILOTAGE-BRIEFING-V1 | ';
+const briefingFields=['at','scope','total','verified','inTest','inProgress','blockedParents','blockedSteps','blockers'];
+const countFields=['total','verified','inTest','inProgress','blockedParents','blockedSteps'];
+// A dated, independently maintained snapshot. No counts are inferred from free text.
+export function latestPilotageBriefing(blocks,now=Date.now()){
+  const byTime=new Map(),conflicts=new Set();
+  for(const block of blocks){
+    if(!['paragraph','code'].includes(block?.type))continue;
+    const line=block[block.type]?.rich_text?.map(t=>t.plain_text||"").join("")||"";
+    if(!line.startsWith(briefingPrefix)||line.length>9000)continue;
+    let r;try{r=JSON.parse(line.slice(briefingPrefix.length))}catch{continue}
+    if(!r||typeof r!=='object'||Array.isArray(r)||Object.keys(r).length!==briefingFields.length||!briefingFields.every(k=>Object.hasOwn(r,k)))continue;
+    const at=exactUtc(r.at);
+    if(at===null||at>now||r.scope!=='JONAXI'||!countFields.every(k=>Number.isSafeInteger(r[k])&&r[k]>=0))continue;
+    if(r.verified+r.inTest+r.inProgress+r.blockedParents>r.total)continue;
+    if(!Array.isArray(r.blockers)||r.blockers.length>12||!r.blockers.every(b=>exactText(b,300)))continue;
+    const record=Object.fromEntries(briefingFields.map(k=>[k,r[k]]));
+    const previous=byTime.get(at);
+    if(previous&&JSON.stringify(previous)!==JSON.stringify(record))conflicts.add(at);
+    else byTime.set(at,record);
+  }
+  if(!byTime.size)return null;
+  const at=Math.max(...byTime.keys());
+  if(conflicts.has(at))return null;
+  // Three missed 30-minute update intervals: keep the dated snapshot, not a live claim.
+  return {...byTime.get(at),stale:now-at>=90*60*1000};
+}
+
 // Independent read-only module; retains the existing sorted briefing contract.
 export async function resumeRoute(request,env,token,reply){
       if(!await validSession(env.AUTH_DB,token))return reply({error:"Session non autorisée"},401);
@@ -54,11 +82,11 @@ export async function resumeRoute(request,env,token,reply){
           for(const b of x.results||[]){
             const text=(b[b.type]?.rich_text||[]).map(t=>t.plain_text||"").join("");
             if(/^RESUME-\d{4}-\d{2}-\d{2}-\d{2}\b/.test(text))items.push({type:b.type,text});
-            if(prefixes.some(p=>text.startsWith(p)))blocks.push(b);
+            if(prefixes.some(p=>text.startsWith(p))||text.startsWith(briefingPrefix))blocks.push(b);
           }
           cursor=x.has_more?x.next_cursor:"";pages++;
         }while(cursor&&pages<10);
         items.sort((a,b)=>b.text.slice(0,20).localeCompare(a.text.slice(0,20)));
-        return reply({items:items.slice(0,10),agents:latestAgentReports(blocks),partial:!!cursor,source:"Synthèses Onicron / Axicron"});
+        return reply({items:items.slice(0,10),agents:latestAgentReports(blocks),pilotage:cursor?null:latestPilotageBriefing(blocks),partial:!!cursor,source:"Synthèses Onicron / Axicron"});
       }catch{return reply({error:"Lecture Résumé indisponible"},502);}
 }
