@@ -1,0 +1,31 @@
+import {signature,hashBody} from './bridge-shared.mjs';
+const main='https://jonaxi-api.damiendethoor.workers.dev',MAX=5*1024*1024+65536;
+const services={conseil:{remote:'https://jonaxi-conseil-test.scentedivy65.chatgpt.site',key:'JONAXI_PWA_CONSEIL_KEY',service:'JONAXI_PWA_CONSEIL_SERVICE'},pilotage:{remote:'https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site',key:'JONAXI_PWA_PILOTAGE_KEY',service:'JONAXI_PWA_PILOTAGE_SERVICE'}};
+const error=(status=403)=>Response.json({error:'Accès privé indisponible'},{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+export function ready(env,name){const s=Object.hasOwn(services,name)?services[name]:null;return !!s&&/^[a-f0-9]{64}$/.test(env[s.key]??'')&&typeof env[s.service]==='string'&&env[s.service].length>20}
+function allowed(name,method,path,search){
+ if(name==='pilotage')return method==='GET'&&['/','/api/pilotage','/style.css','/app.js','/data.js','/jonaxi-hologram.webp','/jonaxi-hologram-still.jpg'].includes(path)&&(!search||['/style.css','/app.js','/data.js'].includes(path)&&/^\?v=\d{1,4}$/.test(search));
+ if(search)return false;return method==='GET'&&(['/','/api/fil','/api/fil/revision','/api/journal','/assets/jonaxi-hologram.webp','/assets/jonaxi-hologram-still.jpg'].includes(path)||/^\/api\/piece\/[a-f0-9]{32}$/.test(path))||method==='POST'&&['/api/fil','/api/relancer'].includes(path);
+}
+export function adapt(name,html){
+ const prefix='/app/'+name,slug=name+'-pwa';
+ return html.replaceAll("'/api/","'"+prefix+"/api/").replaceAll('"/api/','"'+prefix+'/api/').replaceAll("url('/assets/","url('"+prefix+"/assets/").replaceAll('https://jonaxi-api.damiendethoor.workers.dev/','/').replace('</body>',"<script>let pwaLocked=false;function pwaLock(){if(pwaLocked)return;pwaLocked=true;document.documentElement.style.visibility='hidden';fetch('/logout',{method:'POST',keepalive:true}).catch(()=>{})}document.addEventListener('visibilitychange',()=>{if(document.hidden)pwaLock();else if(pwaLocked)location.replace('/face?open="+slug+"')});addEventListener('pagehide',pwaLock);addEventListener('pageshow',e=>{if(e.persisted||pwaLocked)location.replace('/face?open="+slug+"')});</script></body>");
+}
+export async function otherGateway(req,env,valid,fetcher=fetch){
+ const url=new URL(req.url),m=/^\/app\/(conseil|pilotage)(\/.*)?$/.exec(url.pathname);if(!m)return error(404);const [,name,part]=m,path=part||'/',method=req.method,s=services[name];
+ if(url.origin!==main||!allowed(name,method,path,url.search)||req.headers.get('Sec-Fetch-Site')==='cross-site')return error();
+ if(!await valid())return method==='GET'&&path==='/'?Response.redirect(main+'/face?open='+name+'-pwa',303):error(401);
+ if(!ready(env,name))return error(503);
+ if(method==='POST'&&req.headers.get('Origin')!==main)return error();
+ if(Number(req.headers.get('Content-Length')??0)>MAX)return error(413);
+ const body=method==='POST'?await req.arrayBuffer():new ArrayBuffer(0);if(body.byteLength>MAX)return error(413);
+ const stamp=Date.now(),nonce=crypto.randomUUID().replaceAll('-',''),mime=req.headers.get('Content-Type')??'',mac=await signature(env[s.key],method,path+url.search,stamp,nonce,mime,await hashBody(body));
+ const heads={'OAI-Sites-Authorization':'Bearer '+env[s.service],'X-Jonaxi-Bridge-Time':String(stamp),'X-Jonaxi-Bridge-Nonce':nonce,'X-Jonaxi-Bridge-Mac':mac};if(mime)heads['Content-Type']=mime;
+ try{const r=await fetcher(s.remote+'/pwa-bridge/'+name+path+url.search,{method,headers:heads,redirect:'error',...(method==='POST'?{body}:{})});
+  const type=r.headers.get('Content-Type')??'',headers={'Content-Type':type,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"},cd=r.headers.get('Content-Disposition');if(cd)headers['Content-Disposition']=cd;
+  if(path==='/'&&r.ok){if(!type.includes('text/html'))return error(502);return new Response(adapt(name,await r.text()),{status:r.status,headers})}
+  if(type.includes('text/html'))return error(502);
+  if(name==='pilotage'&&path==='/app.js'&&r.ok&&type.includes('javascript'))return new Response((await r.text()).replaceAll("'/api/pilotage'","'/app/pilotage/api/pilotage'"),{status:r.status,headers});
+  return new Response(r.body,{status:r.status,headers});
+ }catch{return error(502)}
+}
