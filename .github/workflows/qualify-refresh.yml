@@ -25,17 +25,17 @@ jobs:
           const a=s.indexOf('function refreshCockpit()');
           const b=s.indexOf("async function session()",a);
           assert(a>=0&&b>a);
-          const handlers={};let count=0;
-          const d={hidden:true},window={scrollY:0};
-          vm.runInNewContext(s.slice(a,b),{d,window,location:{replace:p=>{assert.equal(p,'/face');count++}},document:{addEventListener:(n,f)=>handlers[n]=f}});
+          const handlers={};let count=0,status=0,actions=0,projects=0;
+          const d={hidden:true},window={scrollY:0},document={hidden:false,addEventListener:(n,f)=>handlers[n]=f};
+          vm.runInNewContext(s.slice(a,b),{d,window,document,location:{replace:()=>assert.fail('Un refresh de premier plan ne doit pas relancer Face ID')},refreshDaily:()=>count++,refreshCockpitStatus:()=>status++,refreshActionCount:()=>actions++,refreshProjectCount:()=>projects++});
           function swipe(x,y,opts={}){
             handlers.touchstart({touches:[{clientX:0,clientY:0}],target:{closest:()=>opts.control||null}});
             handlers.touchend({changedTouches:[{clientX:x,clientY:y}]});
           }
-          swipe(5,120);assert.equal(count,1);
+          swipe(5,120);assert.deepEqual([count,status,actions,projects],[1,1,1,1]);
           swipe(5,50);swipe(100,130);swipe(0,-120);swipe(0,120,{control:true});assert.equal(count,1);
           d.hidden=false;swipe(0,130);d.hidden=true;
-          window.scrollY=10;swipe(0,130);window.scrollY=0;assert.equal(count,1);
+          window.scrollY=10;swipe(0,130);window.scrollY=0;assert.equal(count,1);document.hidden=true;swipe(0,130);document.hidden=false;assert.equal(count,1);
           handlers.touchstart({touches:[{clientX:0,clientY:0}],target:{closest:()=>null}});
           handlers.touchcancel();handlers.touchend({changedTouches:[{clientX:0,clientY:150}]});assert.equal(count,1);
           assert(s.includes("document.visibilityState==='hidden')lock()"));
@@ -44,5 +44,5 @@ jobs:
           assert(!s.includes("getElementById('logout').onclick"));
           assert(s.includes("refreshActionCount()"));
           assert(s.includes(".board #jarvis,.board #voice"));
-          console.log('Gesture simulation passed; physical iPhone not tested');
+          assert.deepEqual([count,status,actions,projects],[1,1,1,1]);console.log('Actualisation au premier plan sans nouveau Face ID ; arrière-plan et contrôles ignorés ; iPhone physique non testé');
           JS
