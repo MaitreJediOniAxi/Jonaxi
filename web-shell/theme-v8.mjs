@@ -82,6 +82,17 @@ main{padding-left:20px;padding-right:20px}
 
 @media(max-width:350px){main,.panel:not([hidden]){padding-left:12px;padding-right:12px}.v8-board .v8-priority>button,.v8-board .grid>button,.v8-board .grid>a.v8-card{padding:12px 9px!important;gap:6px!important}.v8-board .v8-tile-label{font-size:13px}.v8-board .v8-tile-title{font-size:13px}.v8-board .v8-conversations .v8-main{font-size:15px}.v8-board .v8-portrait-row{gap:5px}.v8-board .v8-portrait-row img[data-agent=maitre]{width:36px;height:36px}}
 
+
+/* Web browser / in-app webview: native browser controls can cover the bottom without changing visualViewport. Keep one nav in the upper document flow. */
+@media (max-width:760px), (pointer:coarse) and (hover:none){
+ html:not([data-jonaxi-standalone="1"]) main:has(#detail:not([hidden])) > :not(.v8-nav):not(#detail){display:none!important}
+ html:not([data-jonaxi-standalone="1"]) main:has(#detail:not([hidden])) .v8-nav{position:sticky;top:max(12px,env(safe-area-inset-top));bottom:auto!important;left:auto;transform:none;width:100%;margin:0 auto 10px;padding:8px 8px;z-index:11;border:1px solid var(--v8-border);border-radius:12px;box-shadow:0 4px 12px #071522a0}
+ html:not([data-jonaxi-standalone="1"]) .panel:not([hidden]){position:relative;inset:auto;overflow:visible;padding:4px 0 max(72px,env(safe-area-inset-bottom));scroll-margin-top:90px;min-height:0;z-index:auto}
+ html:not([data-jonaxi-standalone="1"]) .v8-nav button{min-height:49px;touch-action:manipulation}
+ /* Archives Conseil : l’iframe remplace tous les enfants du panneau. En web, elle doit rester dans le flux pour garder une hauteur utilisable. */
+ html:not([data-jonaxi-standalone="1"]) .panel:not([hidden]):has(> iframe){display:block;min-height:0}
+ html:not([data-jonaxi-standalone="1"]) .panel:not([hidden]) > iframe{position:relative!important;inset:auto!important;display:block;width:100%!important;height:calc(100vh - 160px)!important;height:calc(100svh - 160px)!important;min-height:360px!important;flex:none;border:0}
+}
 `;
 export const themeV8Script = `
 const v8Icons={
@@ -160,7 +171,7 @@ function installV8Layout(){
  const footer=make('footer',null,'v8-footer'),date=document.getElementById('date'),meta=board.querySelector('.meta');if(date)footer.append(date);if(meta)footer.append(meta);board.append(footer);
  v8Status=document.getElementById('cockpit-status');v8StatusHome=make('div',null,'v8-hidden');v8Status.before(v8StatusHome);v8StatusHome.append(v8Status);
  const nav=make('nav',null,'v8-nav');nav.setAttribute('aria-label','Raccourcis des modules');const navBtn=(icon,title,fn)=>{const b=make('button');b.type='button';b.append(v8Icon(icon,'v8-nav-icon'),make('span',title));b.onclick=fn;nav.append(b);return b;};
- const home=navBtn('home','Accueil',()=>{if(typeof v8ReturnHome==='function')v8ReturnHome();else{v8StashStatus();d.hidden=true;d.replaceChildren();history.replaceState(null,'','/cockpit');window.scrollTo(0,0);refreshCockpitStatus()}}),navActions=navBtn('actions','Actions',()=>actionsBtn.click()),navCouncil=navBtn('conseil','Conseil',()=>councilBtn.click());const nb=make('span','—','actioncount');navActions.append(nb);d.after(nav);
+ const home=navBtn('home','Accueil',()=>{if(typeof v8ReturnHome==='function')v8ReturnHome();else{v8StashStatus();d.hidden=true;d.replaceChildren();history.replaceState(null,'','/cockpit');window.scrollTo(0,0);refreshCockpitStatus()}}),navActions=navBtn('actions','Actions',()=>actionsBtn.click()),navCouncil=navBtn('conseil','Conseil',()=>councilBtn.click());const nb=make('span','—','actioncount');navActions.append(nb);d.before(nav);
  function syncBadge(){nb.textContent=actionBadge?.textContent||'—';nb.dataset.state=actionBadge?.dataset.state||'unknown';nb.title=actionBadge?.title||'Nombre indisponible'}syncBadge();if(actionBadge)new MutationObserver(syncBadge).observe(actionBadge,{attributes:true,childList:true,subtree:true,characterData:true});
  function current(){const title=d.querySelector('h2')?.textContent;for(const b of [home,navActions,navCouncil])b.removeAttribute('aria-current');if(title==='Actions')navActions.setAttribute('aria-current','page');if(title==='Conseil Jedi')navCouncil.setAttribute('aria-current','page')}
  new MutationObserver(()=>{if(!v8Status?.isConnected)v8StashStatus();current()}).observe(d,{attributes:true,attributeFilter:['hidden'],childList:true});current();
