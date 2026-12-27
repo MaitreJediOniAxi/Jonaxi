@@ -1,4 +1,4 @@
-import {pilotageSource} from './projects.js';
+import {pilotageSource,assignmentFields} from './projects.js';
 const origin='https://jonaxi-api.damiendethoor.workers.dev';
 export const pilotagePath='/api/pilotage/live';
 const A='conseil-realtime-p0-jalon6',D='dialogue-demandes-durables',V='dashboard-pilotage-jonaxi',I='9745912a-6558-47ff-b8a2-ff7cb5f16161',M='807c0d80-f9ab-43d2-beaa-b29ad3736602';
@@ -46,11 +46,14 @@ export function pilotageProjection(data,now=Date.now()){
   else if(live)status='open';
   else if(found.some(x=>['En cours','En test','À vérifier','En attente','En pause','À valider','Vérifié','Vérifiée','Clôturée'].includes(x.status)))status='wait';
   const displayAgent=live?actualAgent(live.owner):agent;
-  tasks.push({id,priority,theme,agent:displayAgent,status,verified,required:refs.length,known:found.length});
+  // The group can contain several agents: expose only whitelisted current assignments, separate from activity.
+  const assignedAgents=[...new Set(found.filter(x=>!completed(x)).map(x=>assignmentFields(x).assignedAgent).filter(Boolean))].sort();
+
+  tasks.push({id,priority,theme,agent:displayAgent,status,verified,required:refs.length,known:found.length,...(assignedAgents.length?{assignedAgents}:{})});
   if(status!=='done'){
    const pending=[];for(let i=0;i<records.length;i++){const record=records[i];if(completed(record))continue;
     const state=!record?'missing':record.status==='Bloqué'?'blocked':active(record,now)?'active':record.status==='À vérifier'?'review':record.status==='À valider'?'approval':record.status==='En test'?'test':record.status==='En pause'?'paused':['En attente','En cours'].includes(record.status)?'waiting':['Vérifié','Vérifiée','Clôturée'].includes(record.status)?'unproven':'planned';
-    pending.push({index:i,state,agent:actualAgent(record?.owner)||agent});
+    const assignment=assignmentFields(record);pending.push({index:i,state,agent:actualAgent(record?.owner)||agent,...(assignment.assignedAgent?{assignedAgent:assignment.assignedAgent}:{})});
    }pendingDetails.push({id,pending});
   }
   if(status==='block')blocks.push({title:id+' · '+title+(missing?' (références manquantes)':''),agent:displayAgent});
@@ -62,7 +65,7 @@ export function pilotageProjection(data,now=Date.now()){
  const extraRequest=req.get(A);
  for(const [id,title] of extra){const step=extraRequest?.steps?.find(y=>y.stepId===id);if(!step)continue;
   const status=completed(step)?'done':active(step,now)?'open':step.status==='Bloqué'?'block':['À vérifier','En attente','En pause','À valider','En cours','En test'].includes(step.status)?'wait':'planned';
-  technicalMilestones.push({id,status,agent:actualAgent(step.owner)||'Axi'});
+  const assignment=assignmentFields(step);technicalMilestones.push({id,status,agent:actualAgent(step.owner)||'Axi',...(assignment.assignedAgent?{assignedAgent:assignment.assignedAgent}:{})});
   if(status==='open')activities.push({agent:actualAgent(step.owner),text:title});
  }
  const priorityNotes={};for(const p of ['P1','P2','P3','P4']){const t=tasks.filter(x=>x.priority===p);priorityNotes[p]=t.filter(x=>x.status==='done').length+'/'+t.length+' groupes vérifiés dans Projets.';}
