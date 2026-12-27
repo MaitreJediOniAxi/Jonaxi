@@ -54,7 +54,7 @@ export async function diagnostic(req,env,fetcher=fetch,version){
  if(!fresh(stamp))return response({error:'Forbidden'},403);
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),DEADLINE),signal=controller.signal;
  try{
-  const r=await wait(fetcher(service.remote+'/pwa-bridge/'+m[1]+'/',{method:'GET',headers:{'OAI-Sites-Authorization':'Bearer '+token,'X-Jonaxi-Bridge-Time':String(time),'X-Jonaxi-Bridge-Nonce':id,'X-Jonaxi-Bridge-Mac':proof},redirect:'error',signal}),signal);
+  const r=await wait(fetcher(service.remote+'/pwa-bridge/'+m[1]+'/',{method:'GET',headers:{'OAI-Sites-Authorization':'Bearer '+token,'X-Jonaxi-Bridge-Time':String(time),'X-Jonaxi-Bridge-Nonce':id,'X-Jonaxi-Bridge-Mac':proof},redirect:'manual',signal}),signal);
   if(Number.isSafeInteger(r.status)&&r.status>=200&&r.status<=599)status=r.status;
   shape=await shellShape(r,service,signal);
   if(signal.aborted)shape=false;
