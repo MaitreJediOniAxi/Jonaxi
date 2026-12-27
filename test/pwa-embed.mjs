@@ -46,4 +46,5 @@ test('QUALIFY marks slow/malformed or oversized shell unqualified, no TEST quali
  assert.equal(normalShellQualification({...env,JONAXI_TEST_MODE:'true'},'dialogue',Date.now(),200,'text/html',good,version),null);
  assert.equal(normalShellQualification(env,'oni',Date.now(),200,'text/html',good,version),null);
  assert.equal(normalShellQualification(env,'dialogue',Date.now(),200,'text/html',good,'unexpected'),null);
+ assert.equal(normalShellQualification(env,'dialogue',Date.now()+10000,200,'text/html',good,version),null);
 });

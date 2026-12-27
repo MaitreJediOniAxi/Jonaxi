@@ -24,7 +24,7 @@ export const qualifyEnabled=env=>env?.JONAXI_PWA_QUALIFY==='true'&&env.JONAXI_PW
 export function normalShellQualification(env,service,start,status,type,html,version){
  if(!qualifyEnabled(env)||!Object.hasOwn(titles,service)||!/^V1\.49\.\d{1,5}$/.test(version??''))return null;
  const shape=status===200&&/^text\/html(?:;|$)/i.test(type)&&embedShellShape(html,service);
- const at=Date.now(),ms=Math.max(0,at-start);
+ const at=Date.now(),ms=at-start;if(!Number.isSafeInteger(ms)||ms<0)return null;
  return JSON.stringify({module:service,version,at:new Date(at).toISOString(),status,ms,qualified:shape&&ms<=6000});
 }
 // Returned after successful root-owner check only. Inert failure shell: no upstream data, no session guard to suppress.
