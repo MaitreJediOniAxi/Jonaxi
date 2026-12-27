@@ -58,5 +58,5 @@ export const dialogueView=[
   "    finally{ask.disabled=register.disabled=preview.disabled=msg.disabled=false;}",
   "  }",
   "  ask.onclick=()=>submit(false);register.onclick=()=>submit(true);",
-  "}document.getElementById('jarvis').onclick=()=>{if(typeof location==='object'&&location.origin==='https://jonaxi-api.damiendethoor.workers.dev'){councilExternal=true;location.assign('https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');return}jarvis();};"
+  "}document.getElementById('jarvis').onclick=async()=>{if(typeof location==='object'&&location.origin==='https://jonaxi-api.damiendethoor.workers.dev'){councilExternal=true;try{const r=await fetch('/api/pwa-dialogue-status',{cache:'no-store'});if(r.ok&&(await r.json()).ready===true){location.assign('/face?open=dialogue-private');return}}catch{}location.assign('https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');return}jarvis();};"
 ].join("\n");
