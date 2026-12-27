@@ -35,7 +35,7 @@ export const resumeLoadView=[
   "  d.append(audio);if(audio.disabled)d.append(make('small','Lecture vocale indisponible sur cet appareil.','v8-resume-note'));",
   "  }",
   "  const agentSection=make('section',null,'v8-resume-list v8-agent-reports');const agentHeading=make('div',null,'v8-section-caption');agentHeading.append(make('h3','Comptes rendus par agent'));agentSection.append(agentHeading);",
-  "  const names={axi:'Axicron',oni:'Onicron',messagerie:'Agent Messagerie',routines:'Agent Routines',pilotage:'Agent Pilotage',developpement:'Agent Développement',qualite:'Agent Qualité',polyvalent:'Agent Polyvalent'};",
+  "  const names={axi:'Axicron',oni:'Onicron',messagerie:'Hermicron',routines:'Chronocron',pilotage:'Orchicron',developpement:'Technicron',qualite:'Vigicron',polyvalent:'Omnicron'};",
   "  const rows=(Array.isArray(x.agents)?x.agents:[]).filter(row=>row&&Object.hasOwn(names,row.agent)&&['done','blocked'].includes(row.state)&&typeof row.at==='string'&&Number.isFinite(Date.parse(row.at))&&typeof row.mission==='string'&&typeof row.result==='string'&&typeof row.next==='string');",
   "  if(x.partial)agentSection.append(make('small','Lecture partielle : certains comptes rendus plus récents peuvent manquer.','v8-resume-note'));",
   "  if(!rows.length)agentSection.append(make('p','Aucun compte rendu d’agent enregistré dans les données lues.','v8-resume-note'));",
