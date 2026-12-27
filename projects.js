@@ -1,4 +1,4 @@
-import {architectureScope} from "./dashboard-scope-live.mjs";
+import {architectureScope,routineRecords} from "./dashboard-scope-live.mjs";
 const PROJECT_PAGE = "433c3da5-045b-81d4-987b-f6f24177101a";
 const API = "https://api.notion.com/v1/blocks/" + PROJECT_PAGE + "/children";
 const COUNCIL_PAGE = "433c3da5-045b-814a-a705-e7ecd2851999";
@@ -508,7 +508,8 @@ export async function projectsRoute(request,env,reply){
         }
         modules=requestRegister(x.blocks,projects,test,{proofs});
       }
-      return reply({projects,modules,partial:x.partial});
+      const routines=projects.find(p=>p.id==="c2dd4d52-0b57-4d2a-9df5-baf3ef451d44")?.requests||[];
+      return reply({projects,modules,partial:x.partial,routineReceipts:x.partial||test?[]:routineRecords(x.blocks,routines,Date.now())});
     }
     if(new URL(request.url).origin!==request.headers.get("Origin")||request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")return reply({error:"Requête interdite"},403);
     const reader=request.body?.getReader();

@@ -14,13 +14,13 @@ const AUTH_DB={prepare(sql){if(sql.includes('SELECT 1 FROM auth_sessions'))retur
 const env={JONAXI_TEST_MODE:'false',NOTION_TOKEN:'fixture',AUTH_DB};
 let reads=0,appCalls=0,patches=0;const blocks=[],opened=[];
 globalThis.fetch=async (u,o={})=>{assert.equal(new URL(u).hostname,'api.notion.com');if(o.method==='PATCH'){patches++;const data=JSON.parse(o.body).children;blocks.push(...data);return Response.json({results:data});}assert.equal(o.method??'GET','GET');reads++;return Response.json({results:blocks,has_more:false})};
-const ctx={openModule(){},loadProjects:key=>opened.push(key),d,document:{createElement:el,getElementById:()=>jarvis},fetch:async(path,o)=>{
+let openedSite;const ctx={location:{origin:'https://jonaxi-api.damiendethoor.workers.dev',assign:url=>openedSite=url},openModule(){},loadProjects:key=>opened.push(key),d,document:{createElement:el,getElementById:()=>jarvis},fetch:async(path,o)=>{
  assert.match(path,/^\/api\/modules\/projets\?view=dialogue-(route|split)$/);appCalls++;
  return worker.fetch(new Request(origin+path,{...o,headers:{...o.headers,Origin:origin,Cookie:'__Host-jonaxi='+'a'.repeat(64)}}),env);
 }};
-vm.createContext(ctx);vm.runInContext(js,ctx);jarvis.onclick();
-const [original,input,ask,register,preview,interpretation,answer,result]=d.children[0].children;assert.equal(original.textContent,'Demande originale');assert.equal(interpretation.textContent,'Interprétation et traitement');
-assert.equal(d.children[0].children.some(el=>el.textContent==='Dicter sur iPhone'),false);
+vm.createContext(ctx);vm.runInContext(js,ctx);jarvis.onclick();assert.equal(openedSite,'https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');assert.equal(d.children.length,0);vm.runInContext('jarvis()',ctx);
+const [privateCard,tools]=d.children;assert.equal(privateCard.children[0].textContent,'Dialogue privé avec Axi');assert.match(privateCard.children[1].textContent,/Fil privé distinct du Conseil/);assert.equal(privateCard.children[2].href,'https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');assert.equal(privateCard.children[2].referrerPolicy,'no-referrer');const [original,input,ask,register,preview,interpretation,answer,result]=tools.children;assert.match(ask.textContent,/assistant technique Gemma/);assert.equal(original.textContent,'Demande originale');assert.equal(interpretation.textContent,'Interprétation et traitement');
+assert.equal(tools.children.some(el=>el.textContent==='Dicter sur iPhone'),false);
 assert.equal(preview.textContent,'Voir le dossier proposé');
 const exact='« 1. Surveille la Road Glide », puis « 2. Planifie un rendez-vous vendredi »';
 input.focus();input.value=exact;assert.equal(input.focused,true);assert.equal(appCalls,0);assert.equal(reads,0);assert.equal(patches,0);
