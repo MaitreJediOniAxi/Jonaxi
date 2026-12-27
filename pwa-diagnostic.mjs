@@ -11,6 +11,6 @@ export async function diagnostic(req,env,fetcher=fetch){
  const time=Date.now(),id=crypto.randomUUID().replaceAll('-',''),proof=await signature(key,'GET','/',time,id,'',empty),start=Date.now();
  try{const r=await fetcher(service.remote+'/pwa-bridge/'+m[1]+'/',{method:'GET',headers:{'OAI-Sites-Authorization':'Bearer '+token,'X-Jonaxi-Bridge-Time':String(time),'X-Jonaxi-Bridge-Nonce':id,'X-Jonaxi-Bridge-Mac':proof},redirect:'manual',signal:AbortSignal.timeout(8000)});
   const type=r.headers.get('Content-Type')??'',html=r.ok&&type.includes('text/html')?(await r.text()).includes(service.title):false;
-  return response({module:m[1],serviceConfigured:true,remoteStatus:r.status,expectedHtml:html,ms:Date.now()-start,redirect:r.status>=300&&r.status<400});
+  return response({module:m[1],serviceConfigured:true,remoteStatus:r.status,expectedHtml:html,routingActive:env.JONAXI_PWA_ROUTING_ACTIVE==="true",ms:Date.now()-start,redirect:r.status>=300&&r.status<400});
  }catch(e){return response({module:m[1],serviceConfigured:true,remoteStatus:null,expectedHtml:false,ms:Date.now()-start,error:e?.name==='TimeoutError'?'timeout':'fetch'},502);}
 }

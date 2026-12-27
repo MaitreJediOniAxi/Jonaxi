@@ -1,13 +1,15 @@
+import {navigationShell} from "./pwa-navigation.mjs";
 import {allowed,signature,hashBody} from './bridge-shared.mjs';
 const origin='https://jonaxi-api.damiendethoor.workers.dev',remote='https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site',prefix='/app/dialogue',MAX=5*1024*1024+65536;
 const error=(status=403)=>Response.json({error:'Accès privé indisponible'},{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 export const bridgeReady=env=>/^[a-f0-9]{64}$/.test(env.JONAXI_PWA_DIALOGUE_KEY??'')&&typeof env.JONAXI_PWA_DIALOGUE_SERVICE==='string'&&env.JONAXI_PWA_DIALOGUE_SERVICE.length>20;
 export function adaptPage(html){
- return html.replaceAll("'/api/","'/app/dialogue/api/").replaceAll("url('/assets/","url('/app/dialogue/assets/").replaceAll('https://jonaxi-api.damiendethoor.workers.dev/face','/face').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/modules/dialogue','/modules/dialogue').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/modules/actions','/modules/actions').replaceAll('https://jonaxi-conseil-test.scentedivy65.chatgpt.site/','/modules/conseil').replace('</body>',"<script>let pwaLocked=false;function pwaLock(){if(pwaLocked)return;pwaLocked=true;document.documentElement.style.visibility='hidden';fetch('/logout',{method:'POST',keepalive:true}).catch(()=>{})}document.addEventListener('visibilitychange',()=>{if(document.hidden)pwaLock();else if(pwaLocked)location.replace('/face?open=dialogue-private')});addEventListener('pagehide',pwaLock);addEventListener('pageshow',e=>{if(e.persisted||pwaLocked)location.replace('/face?open=dialogue-private')});</script></body>");
+ const adapted=html.replaceAll("'/api/","'/app/dialogue/api/").replaceAll("url('/assets/","url('/app/dialogue/assets/").replaceAll('https://jonaxi-api.damiendethoor.workers.dev/face','/face').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/modules/dialogue','/modules/dialogue').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/modules/actions','/modules/actions').replaceAll('https://jonaxi-conseil-test.scentedivy65.chatgpt.site/','/modules/conseil');
+ return navigationShell(adapted,'dialogue-private');
 }
 export async function gateway(req,env,valid,fetcher=fetch){
  const url=new URL(req.url),path=url.pathname.slice(prefix.length)||'/',method=req.method;
- if(url.origin!==origin||url.search||!allowed(method,path)||req.headers.get('Sec-Fetch-Site')==='cross-site')return error();
+ if(url.origin!==origin||url.search||!allowed(method,path)||(req.headers.get('Sec-Fetch-Site')==='cross-site'&&!(method==='GET'&&path==='/')))return error();
  if(!await valid())return method==='GET'&&path==='/'?Response.redirect(origin+'/face?open=dialogue-private',303):error(401);
  if(!bridgeReady(env))return error(503);
  if(method==='POST'&&req.headers.get('Origin')!==origin)return error();
