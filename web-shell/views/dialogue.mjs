@@ -9,7 +9,7 @@ export const dialogueView=[
   "  const answer=document.createElement('p');answer.setAttribute('role','status');",
   "  const result=document.createElement('div');",
   "  const preview=document.createElement('button');preview.type='button';preview.textContent='Voir le dossier proposé';",
-  "  const interpretation=document.createElement('strong');interpretation.textContent='Interprétation et traitement';tools.append(original,msg,preview,register,ask,interpretation,answer,result);d.append(tools);",
+  "  const interpretation=document.createElement('strong');interpretation.textContent='Interprétation et traitement';tools.append(original,msg,ask,register,preview,interpretation,answer,result);d.append(tools);",
   "  preview.onclick=async()=>{",
   "    if(!msg.value.trim())return;const written=msg.value;",
   "    preview.disabled=true;answer.textContent='Recherche du dossier…';result.replaceChildren();",
