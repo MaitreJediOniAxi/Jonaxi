@@ -83,15 +83,15 @@ main{padding-left:20px;padding-right:20px}
 @media(max-width:350px){main,.panel:not([hidden]){padding-left:12px;padding-right:12px}.v8-board .v8-priority>button,.v8-board .grid>button,.v8-board .grid>a.v8-card{padding:12px 9px!important;gap:6px!important}.v8-board .v8-tile-label{font-size:13px}.v8-board .v8-tile-title{font-size:13px}.v8-board .v8-conversations .v8-main{font-size:15px}.v8-board .v8-portrait-row{gap:5px}.v8-board .v8-portrait-row img[data-agent=maitre]{width:36px;height:36px}}
 
 
-/* Web browser / in-app webview: native browser controls can cover the bottom without changing visualViewport. Keep one nav in the upper document flow. */
+/* Mobile: one navigation in ordinary document flow, in all display modes. The native host may report standalone despite overlaying browser controls. */
 @media (max-width:760px), (pointer:coarse) and (hover:none){
- html:not([data-jonaxi-standalone="1"]) main:has(#detail:not([hidden])) > :not(.v8-nav):not(#detail){display:none!important}
- html:not([data-jonaxi-standalone="1"]) main:has(#detail:not([hidden])) .v8-nav{position:sticky;top:max(12px,env(safe-area-inset-top));bottom:auto!important;left:auto;transform:none;width:100%;margin:0 auto 10px;padding:8px 8px;z-index:11;border:1px solid var(--v8-border);border-radius:12px;box-shadow:0 4px 12px #071522a0}
- html:not([data-jonaxi-standalone="1"]) .panel:not([hidden]){position:relative;inset:auto;overflow:visible;padding:4px 0 max(72px,env(safe-area-inset-bottom));scroll-margin-top:90px;min-height:0;z-index:auto}
- html:not([data-jonaxi-standalone="1"]) .v8-nav button{min-height:49px;touch-action:manipulation}
+ main:has(#detail:not([hidden])) > :not(.v8-nav):not(#detail){display:none!important}
+ main:has(#detail:not([hidden])) .v8-nav{position:relative;top:auto;bottom:auto!important;left:auto;transform:none;width:100%;margin:16px auto 10px;padding:8px 8px;z-index:11;border:1px solid var(--v8-border);border-radius:12px;box-shadow:0 4px 12px #071522a0}
+ .panel:not([hidden]){position:relative;inset:auto;overflow:visible;padding:4px 0 max(72px,env(safe-area-inset-bottom));scroll-margin-top:90px;min-height:0;z-index:auto}
+ .v8-nav button{min-height:49px;touch-action:manipulation}
  /* Archives Conseil : l’iframe remplace tous les enfants du panneau. En web, elle doit rester dans le flux pour garder une hauteur utilisable. */
- html:not([data-jonaxi-standalone="1"]) .panel:not([hidden]):has(> iframe){display:block;min-height:0}
- html:not([data-jonaxi-standalone="1"]) .panel:not([hidden]) > iframe{position:relative!important;inset:auto!important;display:block;width:100%!important;height:calc(100vh - 160px)!important;height:calc(100svh - 160px)!important;min-height:360px!important;flex:none;border:0}
+ .panel:not([hidden]):has(> iframe){display:block;min-height:0}
+ .panel:not([hidden]) > iframe{position:relative!important;inset:auto!important;display:block;width:100%!important;height:calc(100vh - 160px)!important;height:calc(100svh - 160px)!important;min-height:360px!important;flex:none;border:0}
 }
 `;
 export const themeV8Script = `
@@ -179,4 +179,4 @@ function installV8Layout(){
 installV8Layout();
 ${viewportNavigationScript(".v8-nav")}
 `;
-export function applyV8Theme(html){return html.replace('</style>',themeV8Css+'</style>').replace('d.append(back,h,p);d.hidden=false;','d.append(back,h,p);if(typeof decorateV8Module==="function")decorateV8Module(title,back,h,p);d.hidden=false;').replace('back.focus();d.scrollIntoView','h.focus({preventScroll:true});d.scrollIntoView').replace('</script><script>function refreshCockpit()',themeV8Script+'</script><script>function refreshCockpit()');}
+export function applyV8Theme(html){return html.replace('</style>',themeV8Css+'</style>').replace('d.append(back,h,p);d.hidden=false;','d.append(back,h,p);if(typeof decorateV8Module==="function")decorateV8Module(title,back,h,p);d.hidden=false;').replace("back.focus();d.scrollIntoView({block:'start'})","h.focus({preventScroll:true});if(typeof window.matchMedia==='function'&&window.matchMedia('(max-width:760px), (pointer:coarse) and (hover:none)').matches)window.scrollTo(0,0);else d.scrollIntoView({block:'start'})").replace('</script><script>function refreshCockpit()',themeV8Script+'</script><script>function refreshCockpit()');}
