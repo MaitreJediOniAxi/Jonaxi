@@ -1,3 +1,4 @@
+import {projectObservedDurations} from './observed-durations.mjs';
 import {pilotageSource,assignmentFields} from './projects.js';
 const origin='https://jonaxi-api.damiendethoor.workers.dev';
 export const pilotagePath='/api/pilotage/live';
@@ -69,7 +70,7 @@ export function pilotageProjection(data,now=Date.now()){
   if(status==='open')activities.push({agent:actualAgent(step.owner),text:title});
  }
  const priorityNotes={};for(const p of ['P1','P2','P3','P4']){const t=tasks.filter(x=>x.priority===p);priorityNotes[p]=t.filter(x=>x.status==='done').length+'/'+t.length+' groupes vérifiés dans Projets.';}
- return {schema:1,snapshot:new Date(now).toISOString(),source:'Projets JONAXI · file opérationnelle 19 groupes',synchronized:true,tasks,blocks,activities,priorityNotes,architecture:data.architecture??null,recentProofs:recentProofs.sort((a,b)=>b.recordedAt.localeCompare(a.recordedAt)||a.id.localeCompare(b.id)).slice(0,5),technicalMilestones,pendingDetails,remainingEstimate:null};
+ return {schema:1,snapshot:new Date(now).toISOString(),source:'Projets JONAXI · file opérationnelle 19 groupes',synchronized:true,tasks,blocks,activities,priorityNotes,architecture:data.architecture??null,recentProofs:recentProofs.sort((a,b)=>b.recordedAt.localeCompare(a.recordedAt)||a.id.localeCompare(b.id)).slice(0,5),technicalMilestones,pendingDetails,observedDurations:projectObservedDurations(data.observedDurationsRecord,now),remainingEstimate:null};
 }
 const encoder=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
