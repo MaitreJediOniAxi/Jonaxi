@@ -39,7 +39,7 @@ assert.equal(at("ancien").activity,null);
 assert.equal(projects[0].status,"En cours");assert.equal(projects[0].activity.owner,"Axicron");
 const w=workerSource();
 const get=(from,to)=>JSON.parse('"'+w.slice(w.indexOf(from),w.indexOf(to,w.indexOf(from)))+'"');
-const ctx={entries:[],activityReliable:true,partial:false,doneRequest:r=>["Vérifiée","Clôturée"].includes(r.status)};vm.createContext(ctx);
+const ctx={entries:[],activityReliable:true,partial:false,performance,doneRequest:r=>["Vérifiée","Clôturée"].includes(r.status)};vm.createContext(ctx);
 vm.runInContext(get('function workState(entry)','const parisDay')+get('function moduleInfo(module)','function showModuleProject')+";this.state=moduleInfo;",ctx);
 assert.equal(ctx.state({id:"messagerie",requests:[at("sav")]}).state,"queued");
 assert.equal(ctx.state({id:"projets",requests:[at("travail-reel")]}).state,"active");
