@@ -13,7 +13,9 @@ function allowed(name,method,path,search){
 export function adapt(name,html,embedded=false){
  const prefix='/app/'+name,slug=name+'-pwa';
  const adapted=html.replaceAll("'/api/","'"+prefix+"/api/").replaceAll('"/api/','"'+prefix+'/api/').replaceAll("url('/assets/","url('"+prefix+"/assets/").replaceAll('https://jonaxi-api.damiendethoor.workers.dev/','/');
- return navigationShell(adapted,slug,embedded);
+ // Council is the sole visible home shortcut; ensure its existing Axi anchor is same-origin even before the client script initializes.
+ const local=name==='conseil'?adapted.replace(/(id="axiChat"[^>]*?href=")https:\/\/jonaxi-dialogue-prive-axi\.scentedivy65\.chatgpt\.site\/?"/g,'$1/app/dialogue/"'):adapted;
+ return navigationShell(local,slug,embedded);
 }
 export async function otherGateway(req,env,valid,fetcher=fetch,version){
  const url=new URL(req.url),m=/^\/app\/(conseil|pilotage)(\/.*)?$/.exec(url.pathname);if(!m)return error(404);const [,name,part]=m,path=part||'/',method=req.method,s=services[name];

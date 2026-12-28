@@ -1,3 +1,5 @@
+import {updateActionRich} from './web-modules/action-rich-update.mjs';
+import {isOniActivationCard} from './web-modules/oni-activation-links.mjs';
 const API='https://api.notion.com/v1';
 const UUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const ACTIONS='433c3da5-045b-8141-9889-cc9b4aa87084';
@@ -70,6 +72,7 @@ export async function actionFeedbackRoute(request,env,reply,{authenticated,upstr
  try{
   b=await call(base);
   if(!matching(b))return fail('La fiche a changé. Recharge-la avant de continuer.',409);
+  const preserveLinks=isOniActivationCard(expected)||(b.paragraph?.rich_text||[]).some(v=>v.href||v.text?.link);const priorStatus=part[3];const baseChanged=part.map((v,i)=>i===3?'À revoir':v).join(' | ');if(preserveLinks&&!updateActionRich(b,expected,baseChanged+' | Vérification locale',priorStatus,'À revoir'))return fail('Le format de cette fiche requiert une reprise par Axi. Aucun dépôt.',409);
   lock=await acquireFeedbackLock(env,id,expected);
   if(!lock)return fail('Retour déjà en cours ou résultat à vérifier. Aucun second dépôt.',409);
   if(!matching(await call(base))){await updateState('stale');return fail('La fiche a changé. Aucun dépôt.',409);}
@@ -90,7 +93,7 @@ export async function actionFeedbackRoute(request,env,reply,{authenticated,upstr
   if(verified.id!==receipt||verified.parent?.block_id!==id||verified.type!=='file'||verified.file?.type!=='file'||(verified.file?.caption??[]).map(v=>v.plain_text??v.text?.content??'').join('')!==tag)throw Error('child-proof');
   if(!matching(await call(base))){await updateState('attached',receipt);return fail('Pièce rattachée, mais la fiche a changé. Le statut n’a pas été modifié.',409);}
   part[3]='À revoir';part.push('Décision Maître Jedi '+new Date().toISOString());if(proposal)part.push('Contre-proposition : '+proposal);part.push('Pièce de retour : '+receipt);
-  const actionText=part.join(' | '),segments=Array.from(actionText.matchAll(/[\s\S]{1,950}/gu),m=>rich(m[0]));
+  const actionText=part.join(' | '),segments=preserveLinks?updateActionRich(b,expected,actionText,priorStatus,'À revoir'):Array.from(actionText.matchAll(/[\s\S]{1,950}/gu),m=>rich(m[0]));if(!segments)throw Error('rich-format');
   const done=await call(base,'PATCH',{paragraph:{rich_text:segments}});
   if(done.id!==id||from(done)!==actionText||(await call(base).then(from))!==actionText)throw Error('decision-proof');
   await updateState('done',receipt);
