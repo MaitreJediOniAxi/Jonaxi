@@ -27,7 +27,7 @@ const GROUPS=[
 ];
 const actualAgent=a=>a==='Axicron'?'Axi':a==='Onicron'?'Oni':a==='Damien'?'Maître':null;
 const completed=x=>['Vérifié','Vérifiée','Clôturée'].includes(x?.status)&&Boolean(x.proof||x.proofRef);
-const active=(x,now)=>x?.status==='En cours'&&x.activity?.state==='active'&&x.owner===x.activity.owner&&Date.parse(x.activity.until)>now&&actualAgent(x.owner);
+const active=(x,now)=>x?.status==='En cours'&&x.activity?.state==='active'&&x.owner===x.activity.owner&&typeof x.activity.until==='string'&&Number.isFinite(Date.parse(x.activity.until))&&new Date(Date.parse(x.activity.until)).toISOString()===x.activity.until&&Date.parse(x.activity.until)>now&&actualAgent(x.owner);
 export function pilotageProjection(data,now=Date.now()){
  if(!data||data.partial||!Array.isArray(data.projects)||!Array.isArray(data.modules)||!Number.isSafeInteger(now))throw Error('source-incomplète');
  const req=new Map(),proj=new Map();
@@ -49,11 +49,11 @@ export function pilotageProjection(data,now=Date.now()){
   // The group can contain several agents: expose only whitelisted current assignments, separate from activity.
   const assignedAgents=[...new Set(found.filter(x=>!completed(x)).map(x=>assignmentFields(x).assignedAgent).filter(Boolean))].sort();
 
-  tasks.push({id,priority,theme,agent:displayAgent,status,verified,required:refs.length,known:found.length,...(assignedAgents.length?{assignedAgents}:{})});
+  tasks.push({id,priority,theme,agent:displayAgent,status,verified,required:refs.length,known:found.length,...(status==='open'?{until:live.activity.until}:{}),...(assignedAgents.length?{assignedAgents}:{})});
   if(status!=='done'){
    const pending=[];for(let i=0;i<records.length;i++){const record=records[i];if(completed(record))continue;
     const state=!record?'missing':record.status==='Bloqué'?'blocked':active(record,now)?'active':record.status==='À vérifier'?'review':record.status==='À valider'?'approval':record.status==='En test'?'test':record.status==='En pause'?'paused':['En attente','En cours'].includes(record.status)?'waiting':['Vérifié','Vérifiée','Clôturée'].includes(record.status)?'unproven':'planned';
-    const assignment=assignmentFields(record);pending.push({index:i,state,agent:actualAgent(record?.owner)||agent,...(assignment.assignedAgent?{assignedAgent:assignment.assignedAgent}:{})});
+    const assignment=assignmentFields(record);pending.push({index:i,state,agent:actualAgent(record?.owner)||agent,...(state==='active'?{until:record.activity.until}:{}),...(assignment.assignedAgent?{assignedAgent:assignment.assignedAgent}:{})});
    }pendingDetails.push({id,pending});
   }
   if(status==='block')blocks.push({title:id+' · '+title+(missing?' (références manquantes)':''),agent:displayAgent});
@@ -65,7 +65,7 @@ export function pilotageProjection(data,now=Date.now()){
  const extraRequest=req.get(A);
  for(const [id,title] of extra){const step=extraRequest?.steps?.find(y=>y.stepId===id);if(!step)continue;
   const status=completed(step)?'done':active(step,now)?'open':step.status==='Bloqué'?'block':['À vérifier','En attente','En pause','À valider','En cours','En test'].includes(step.status)?'wait':'planned';
-  const assignment=assignmentFields(step);technicalMilestones.push({id,status,agent:actualAgent(step.owner)||'Axi',...(assignment.assignedAgent?{assignedAgent:assignment.assignedAgent}:{})});
+  const assignment=assignmentFields(step);technicalMilestones.push({id,status,agent:actualAgent(step.owner)||'Axi',...(status==='open'?{until:step.activity.until}:{}),...(assignment.assignedAgent?{assignedAgent:assignment.assignedAgent}:{})});
   if(status==='open')activities.push({agent:actualAgent(step.owner),text:title});
  }
  const priorityNotes={};for(const p of ['P1','P2','P3','P4']){const t=tasks.filter(x=>x.priority===p);priorityNotes[p]=t.filter(x=>x.status==='done').length+'/'+t.length+' groupes vérifiés dans Projets.';}

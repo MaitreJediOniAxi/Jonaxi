@@ -34,8 +34,8 @@ test('projection has exactly 19 groups and only fixed generic labels, verified s
 });
 test('active only while an actual owned unexpired signal exists',()=>{
  const ms=requestRegister([open,e('code','AGENTS','En cours',1,{activity:{state:'active',owner,label:'fixture',until:new Date(now+10000).toISOString()}})],[],false);
- const p=pilotageProjection({projects:[],modules:ms},now);assert.equal(p.tasks.find(t=>t.id==='P1-02').status,'open');
- const future=pilotageProjection({projects:[],modules:ms},now+11000);assert.equal(future.tasks.find(t=>t.id==='P1-02').status,'wait');
+ const p=pilotageProjection({projects:[],modules:ms},now);assert.equal(p.tasks.find(t=>t.id==='P1-02').status,'open');assert.equal(p.tasks.find(t=>t.id==='P1-02').until,new Date(now+10000).toISOString());assert.equal(p.pendingDetails.find(t=>t.id==='P1-02').pending[0].until,new Date(now+10000).toISOString());
+ const future=pilotageProjection({projects:[],modules:ms},now+11000);assert.equal(future.tasks.find(t=>t.id==='P1-02').status,'wait');assert.equal(future.tasks.find(t=>t.id==='P1-02').until,undefined);assert.equal(future.pendingDetails.find(t=>t.id==='P1-02').pending[0].until,undefined);
 });
 test('only scoped bearer GET can reach source; failure never emits partial status; short cache',async()=>{
  const token='a'.repeat(64),other='b'.repeat(64),hash=t=>createHash('sha256').update(t).digest('hex');
@@ -92,7 +92,7 @@ test('P4-05 remains pending until all four exact return criteria have evidence',
 
 test('new technical milestones are exact and visible outside the 19 groups without revealing private text or stale activity',()=>{
  const ms=requestRegister([open,e('code','SOCLE-WEB-SERVICES-7','Vérifié',1),e('code','SOCLE-WEB-PAGES','À vérifier',2),e('code','SOCLE-WEB-VUES','En cours',3,{activity:{state:'active',owner,label:'PRIVÉ-FIXTURE',until:new Date(now+10000).toISOString()}}),e('code','UNKNOWN-SECRET','Vérifié',4)],[],false);
- const p=pilotageProjection({projects:[],modules:ms},now);assert.equal(p.tasks.length,19);assert.deepEqual(p.technicalMilestones.map(x=>[x.id,x.status]),[['SOCLE-WEB-PAGES','wait'],['SOCLE-WEB-VUES','open'],['SOCLE-WEB-SERVICES-7','done']]);assert.equal(p.activities.some(x=>x.text==='Sept vues isolées'),true);assert.doesNotMatch(JSON.stringify(p),/PRIVÉ-FIXTURE|UNKNOWN-SECRET|NE PAS TRANSMETTRE/);const expired=pilotageProjection({projects:[],modules:ms},now+11000);assert.equal(expired.technicalMilestones.find(x=>x.id==='SOCLE-WEB-VUES').status,'wait');assert.equal(expired.activities.length,0);assert.equal(expired.remainingEstimate,null);
+ const p=pilotageProjection({projects:[],modules:ms},now);assert.equal(p.tasks.length,19);assert.deepEqual(p.technicalMilestones.map(x=>[x.id,x.status]),[['SOCLE-WEB-PAGES','wait'],['SOCLE-WEB-VUES','open'],['SOCLE-WEB-SERVICES-7','done']]);assert.equal(p.activities.some(x=>x.text==='Sept vues isolées'),true);assert.equal(p.technicalMilestones.find(x=>x.id==='SOCLE-WEB-VUES').until,new Date(now+10000).toISOString());assert.equal(p.technicalMilestones.find(x=>x.id==='SOCLE-WEB-PAGES').until,undefined);assert.doesNotMatch(JSON.stringify(p),/PRIVÉ-FIXTURE|UNKNOWN-SECRET|NE PAS TRANSMETTRE/);const expired=pilotageProjection({projects:[],modules:ms},now+11000);assert.equal(expired.technicalMilestones.find(x=>x.id==='SOCLE-WEB-VUES').status,'wait');assert.equal(expired.technicalMilestones.find(x=>x.id==='SOCLE-WEB-VUES').until,undefined);assert.equal(expired.activities.length,0);assert.equal(expired.remainingEstimate,null);
 });
 
 test('pending details are exact remaining indices with safe states, not guessed tasks or raw project text',()=>{

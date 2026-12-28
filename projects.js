@@ -38,7 +38,7 @@ function suppressAssignmentConflicts(rows,key){
 }
 
 const pending = new Map();
-const PRIORITIES = new Set(["P1","P2","P3"]);
+const PRIORITIES = new Set(["P1","P2","P3","P4"]);
 const MODULES=[
   ["architecture","Architecture JONAXI"],["actions","Actions"],["projets","Projets"],
   ["dialogue","Dialogue"],["messagerie","Messagerie"],["agenda","Agenda"],["veilles","Veilles"],
@@ -326,7 +326,7 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
       delete d.dialogueReceipt;delete d.dialogueStage;
     }
   }
-  const byPriority={P1:0,P2:1,P3:3};
+  const byPriority={P1:0,P2:1,P3:3,P4:4};
   const all=[...demands.values()].sort((a,b)=>(byPriority[a.level]??2)-(byPriority[b.level]??2)||(a.at||"").localeCompare(b.at||"")||a.id.localeCompare(b.id));
   const moduleProjects=MODULES.map(([id,title])=>({id,title,requests:all.filter(d=>d.module===id)}));
   for(const p of projects){p.requests=all.filter(d=>d.projectId===p.id);projectDisplay(p);}
