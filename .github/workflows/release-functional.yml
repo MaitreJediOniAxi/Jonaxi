@@ -88,6 +88,7 @@ jobs:
         run: |
           node test/actions-draft.mjs
           node test/actions-long-return.mjs
+          node --test test/actions-oni-activation-links.mjs
       - name: Exercise project intake and tracking
         run: node test/projets.mjs
 
