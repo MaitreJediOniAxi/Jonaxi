@@ -15,7 +15,7 @@ export function readNotifications(blocks,now=Date.now(),page=null){
   if(b.type!=='paragraph')continue;
   const line=paragraphText(b);
   if(!line.startsWith('SOCIAL-NOTIFICATION-V1'))continue;
-  if(b.archived===true||b.in_trash===true||(page&&b.parent&&(b.parent.type!=='page_id'||b.parent.page_id!==page))||!line.startsWith(prefix)||line.length>1800)throw Error('invalid register');
+  if(b.archived===true||b.in_trash===true||(page&&(b.archived!==false||b.parent?.type!=='page_id'||b.parent.page_id!==page))||!line.startsWith(prefix)||line.length>1800)throw Error('invalid register');
   const x=JSON.parse(line.slice(prefix.length));
   if(!x||Object.keys(x).sort().join()!==keys.join()||typeof x.id!=='string'||!/^([a-f0-9]{64})$/.test(x.id)||!platforms.includes(x.platform)||x.source!=='icloud-mail'||!['notification','message','anniversaire','autre'].includes(x.kind)||!date(x.at)||Date.parse(x.at)>now||!safe(x.title,180)||!safe(x.suggestion,800,true)||(x.actionRef!==null&&(typeof x.actionRef!=='string'||!actionKey.test(x.actionRef)))||result.has(x.id))throw Error('invalid register');
   if(x.actionRef!==null){if(refs.has(x.actionRef))throw Error('duplicate action');refs.add(x.actionRef);}
@@ -26,7 +26,7 @@ export function readNotifications(blocks,now=Date.now(),page=null){
 export function boundedNotionReader(read,budget=12000){
  const expiry=performance.now()+budget;
  return async (url,options)=>{const remaining=expiry-performance.now();if(remaining<=0)throw Error('deadline');const controller=new AbortController();let timer;
-  try{return await Promise.race([(async()=>{const r=await read(url,{...options,signal:controller.signal});if(!r.ok){if(r.body)void r.body.cancel().catch(()=>{});return {ok:false};}const data=await r.json();return {ok:true,json:async()=>data};})(),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('deadline'));},remaining);})]);}finally{clearTimeout(timer);}
+  try{return await Promise.race([(async()=>{const r=await read(url,{...options,signal:controller.signal});if(!r.ok){if(r.body)void r.body.cancel().catch(()=>{});return {ok:false};}const data=await r.json();if(performance.now()>expiry)throw Error('deadline');return {ok:true,json:async()=>data};})(),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('deadline'));},remaining);})]);}finally{clearTimeout(timer);}
  };
 }
 async function readPage(id,token,read){
