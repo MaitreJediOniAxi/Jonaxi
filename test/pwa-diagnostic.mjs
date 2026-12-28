@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {diagnostic} from '../pwa-diagnostic.mjs';
 import {signature,hashBody} from '../bridge-shared.mjs';
 import worker from '../worker.js';
-const host='https://jonaxi-api.damiendethoor.workers.dev',version='V1.49.116',names=['dialogue','conseil','pilotage'],titles={dialogue:'Dialogue privé · JONAXI',conseil:'JONAXI — Conseil Jedi',pilotage:'JONAXI — Cockpit de pilotage'},keys={dialogue:'a'.repeat(64),conseil:'b'.repeat(64),pilotage:'c'.repeat(64)};
+const host='https://jonaxi-api.damiendethoor.workers.dev',version='V1.49.117',names=['dialogue','conseil','pilotage'],titles={dialogue:'Dialogue privé · JONAXI',conseil:'JONAXI — Conseil Jedi',pilotage:'JONAXI — Cockpit de pilotage'},keys={dialogue:'a'.repeat(64),conseil:'b'.repeat(64),pilotage:'c'.repeat(64)};
 const env={JONAXI_PWA_ROUTING_ACTIVE:'true',AUTH_DB:{prepare(){throw Error('diagnostic must not access session DB')}}};
 for(const n of names){env['JONAXI_PWA_'+n.toUpperCase()+'_KEY']=keys[n];env['JONAXI_PWA_'+n.toUpperCase()+'_SERVICE']='fixture-service-token-'+n;}
 const path=n=>'/api/pwa-diagnostic/'+n;
