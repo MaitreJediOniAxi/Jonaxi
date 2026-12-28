@@ -15,10 +15,10 @@ test('Council and Pilotage same origin, Face ID session and scoped routes',async
  r=await req('/app/pilotage/app.js?v=26');assert.equal(await r.text(),"fetch('/app/pilotage/api/pilotage')");assert.equal((await req('/app/pilotage/app.js?evil=1')).status,403);assert.equal(calls,3);assert.equal((await req('/app/conseil/api/agents-work')).status,200);assert.equal((await req('/app/conseil/api/agents-work',{})).status,401);assert.equal(calls,4);assert.equal((await req('/app/conseil/api/liaison',{})).status,401);assert.equal((await req('/app/conseil/api/liaison',cookie,'POST','{}')).status,403);assert.equal((await req('/app/conseil/api/liaison/oni')).status,403);assert.equal((await req('/app/pilotage/api/liaison')).status,403);assert.equal((await req('/app/conseil/api/liaison')).status,200);assert.equal(calls,5);
 });
 
-test('Council and Pilotage manual redirect is rejected or uses only fixed existing root fallback',async()=>{
+test('Council and Pilotage manual redirect is rejected or keeps a safe same-origin recovery',async()=>{
  const get=path=>worker.fetch(new Request(main+path,{headers:cookie}),env);
  for(const [module,remote] of [['conseil','https://jonaxi-conseil-test.scentedivy65.chatgpt.site/'],['pilotage','https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site/']]){
-  redirectCode=302;const before=calls,r=await get('/app/'+module+'/');assert.equal(r.status,303);assert.equal(r.headers.get('Location'),remote);assert.equal(calls,before+1);
+  redirectCode=302;const before=calls,r=await get('/app/'+module+'/');assert.equal(r.status,503);assert.equal(r.headers.get('Location'),null);assert.match(await r.text(),/Accueil JONAXI/);assert.equal(calls,before+1);
   redirectCode=307;const api=await get('/app/'+module+'/api/'+(module==='conseil'?'fil':'pilotage'));assert.equal(api.status,502);assert.equal(api.headers.get('Location'),null);assert.doesNotMatch(await api.text(),/PRIVATE_FIXTURE|example.invalid|fixture-token/);assert.equal(calls,before+2);
  }
  redirectCode=308;const before=calls,r=await worker.fetch(new Request(main+'/app/conseil/api/fil',{method:'POST',headers:{...cookie,Origin:main,'Content-Type':'application/json'},body:'{}'}),env);
