@@ -1,4 +1,5 @@
 import {validSession} from "../passkey-storage.js";
+import {updateActionRich} from "./action-rich-update.mjs";
 import {createOniPaginationProof,isOniActivationCard,resolveOniActivationLinks} from "./oni-activation-links.mjs";
 import {draftFromCard,draftFixtureAction,fixtureDraft,isDraftActionKey} from "../action-drafts.js";
 import {lockDraftRevision,batchMailReady} from "../prod-mail-relay.js";
@@ -45,7 +46,8 @@ const base="https://api.notion.com/v1/blocks/"+x.id;
 const old=await fetch(base,{headers:nh});if(!old.ok)return reply({error:"Notion HTTP "+old.status},502);
 const b=await old.json();if(b.parent?.page_id!=="433c3da5-045b-8141-9889-cc9b4aa87084"||b.type!=="paragraph")return reply({error:"Bloc hors périmètre"},403);
 const t=(b.paragraph?.rich_text||[]).map(v=>v.plain_text||"").join("");const parts=t.split(" | ");
-if(parts.length<5||!/^ACT-[A-Z0-9-]+$/.test(parts[0])||!["Axicron","Onicron"].includes(parts[1])||!(parts[3]==="À valider"||(parts[3]==="Approuvé"&&x.status==="À revoir"&&isDraftActionKey(parts[0])))||t!==x.expected)return reply({error:"Demande modifiée ou déjà traitée"},409);
+const reviewAgain=parts[3]==="À revoir"&&x.status==="À revoir"&&feedbackEnabled(env,url)&&parts.filter(v=>v==="Exécutant : Damien").length===1&&(feedbackCard(parts)||isDraftActionKey(parts[0]));
+if(parts.length<5||!/^ACT-[A-Z0-9-]+$/.test(parts[0])||!["Axicron","Onicron"].includes(parts[1])||b.archived||b.in_trash||!(parts[3]==="À valider"||reviewAgain||(parts[3]==="Approuvé"&&x.status==="À revoir"&&isDraftActionKey(parts[0])))||t!==x.expected)return reply({error:"Demande modifiée ou déjà traitée"},409);
 const checklist=recipeChecks(parts);
 if(parts[0]==="ACT-RECETTE-JONAXI-20261213"&&x.status==="Approuvé"&&(!checklist.length||!Array.isArray(x.checked)||JSON.stringify(x.checked)!==JSON.stringify(checklist.map(k=>k.id))))return reply({error:"Coche les cinq vérifications avant de valider la recette."},400);
 const proposal=typeof x.proposal==="string"?x.proposal.trim():"", draftAction=isDraftActionKey(parts[0]), textLimit=draftAction?500:3000;if(x.status==="À revoir"&&(!proposal||proposal.includes(" | ")))return reply({error:"Indique un retour sans séparateur de fiche ( | )."},400);if(x.status==="À revoir"&&proposal.length>textLimit)return reply({error:"Retour trop long : "+textLimit+" caractères maximum. Aucun changement effectué."},413);let release=null;if(isDraftActionKey(parts[0])){
@@ -57,18 +59,22 @@ parts[3]=x.status;parts.push("Décision Maître Jedi "+new Date().toISOString())
 if(x.status==="À revoir"&&isDraftActionKey(parts[0])){release=await lockDraftRevision(env,parts,x.id,x.draftRevision);if(!release)return reply({error:"L’envoi est déjà pris en charge ou en attente. Aucun changement effectué."},409);}
 let feedbackLock=null;
 try{
- if(feedbackEnabled(env,url)&&feedbackCard(t.split(" | "))){
+ if(feedbackEnabled(env,url)&&(feedbackCard(t.split(" | "))||reviewAgain)){
   feedbackLock=await acquireFeedbackLock(env,x.id,t);
   if(!feedbackLock)return reply({error:"Retour en cours ou résultat à vérifier. Recharge la fiche."},409);
   const latest=await fetch(base,{headers:nh});const exact=latest.ok?await latest.json():null;
   if(!exact||exact.id!==x.id||exact.archived||exact.in_trash||exact.parent?.page_id!==b.parent.page_id||exact.type!=="paragraph"||(exact.paragraph?.rich_text||[]).map(v=>v.plain_text||"").join("")!==t){await feedbackLock.state('stale');return reply({error:"La fiche a changé. Aucun changement effectué."},409);}
  }
- const rich_text=draftAction?[{type:"text",text:{content:value}}]:Array.from(value.matchAll(/[\s\S]{1,950}/gu),m=>({type:"text",text:{content:m[0]}}));
+ let rich_text;
+ const chunks=v=>Array.from(v.matchAll(/[\s\S]{1,950}/gu),m=>({type:"text",text:{content:m[0]}}));
+ if(reviewAgain||isOniActivationCard(t)){
+  rich_text=updateActionRich(b,t,value,t.split(" | ")[3],x.status);if(!rich_text){if(feedbackLock)await feedbackLock.state('stale');return reply({error:"Le format de cette fiche requiert une reprise par Axi."},409);}
+ }else rich_text=draftAction?[{type:"text",text:{content:value}}]:chunks(value);
  const u=await fetch(base,{method:"PATCH",headers:nh,body:JSON.stringify({paragraph:{rich_text}})});
  if(!u.ok){if(feedbackLock)await feedbackLock.state('verify');return reply({error:"Écriture à vérifier (Notion HTTP "+u.status+"). Recharge la fiche avant tout nouvel essai."},502);}
- if(!draftAction){const read=await fetch(base,{headers:nh});const saved=read.ok?await read.json():null;const verified=saved?.id===x.id&&saved.parent?.page_id===b.parent.page_id&&!saved.archived&&!saved.in_trash&&saved.type==="paragraph"&&(saved.paragraph?.rich_text||[]).map(v=>v.plain_text||"").join("")===value;if(!verified){if(feedbackLock)await feedbackLock.state('verify');return reply({error:"Retour à vérifier. Recharge la fiche avant tout nouvel essai."},502);}}
+ if(!draftAction||reviewAgain){const read=await fetch(base,{headers:nh});const saved=read.ok?await read.json():null;const verified=saved?.id===x.id&&saved.parent?.page_id===b.parent.page_id&&!saved.archived&&!saved.in_trash&&saved.type==="paragraph"&&(saved.paragraph?.rich_text||[]).map(v=>v.plain_text||"").join("")===value;if(!verified){if(feedbackLock)await feedbackLock.state('verify');return reply({error:"Retour à vérifier. Recharge la fiche avant tout nouvel essai."},502);}}
  if(feedbackLock)await feedbackLock.state('done');
- return reply(draftAction?{ok:true}:{ok:true,actionText:value});
+ return reply(draftAction&&!reviewAgain?{ok:true}:{ok:true,actionText:value});
 }catch(e){if(feedbackLock)await feedbackLock.state('verify').catch(()=>{});throw e;}finally{if(release)await release();}
 }const id=({"/api/modules/actions":"433c3da5-045b-8141-9889-cc9b4aa87084","/api/modules/agenda":"433c3da5-045b-8125-bb17-ee942e7ae6f8"})[url.pathname];const items=[];const oniCandidates=[],oniPagination=createOniPaginationProof();let cursor="",pages=0;do{const u=await fetch("https://api.notion.com/v1/blocks/"+id+"/children?page_size=100"+(cursor?"&start_cursor="+encodeURIComponent(cursor):""),{headers:{Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"}});if(!u.ok)return reply({error:"Notion HTTP "+u.status},502);const x=await u.json();oniPagination.record(x);for(const b of x.results||[]){const t=(b[b.type]?.rich_text||[]).map(v=>v.plain_text||"").join("");if(t){const item={id:b.id,type:b.type,text:t};items.push(item);if(env.JONAXI_TEST_MODE!=="true"&&url.origin==="https://jonaxi-api.damiendethoor.workers.dev"&&url.pathname==="/api/modules/actions"&&isOniActivationCard(t))oniCandidates.push({item,block:b});}}cursor=x.has_more?x.next_cursor:"";pages++;}while(cursor&&pages<5);if(oniPagination.isComplete()&&!cursor&&oniCandidates.length===1){const {item,block}=oniCandidates[0];const links=await resolveOniActivationLinks(block,item.text);if(links)item.oniActivationUrls=links;}return reply({items,partial:!!cursor,source:"Notion — synthèse, pas de synchronisation directe",...(feedbackEnabled(env,url)?{attachmentFeedback:true}:{}),...(batchMailReady(env)&&url.origin==="https://jonaxi-api.damiendethoor.workers.dev"?{batchMail:true}:{})});}catch{return reply({error:"Lecture indisponible"},502);}
 }
