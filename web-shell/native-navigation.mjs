@@ -1,7 +1,7 @@
 // Fixed server-rendered fallback, even if a script fails before V8 hydration.
 const coreHref=slug=>'/cockpit?fresh=1&open='+slug;
 export const nativeCards=[
- ['jarvis','Dialogue Axi','/app/dialogue/'],['jonaxi-council-module','Conseil Jedi','/app/conseil/'],
+ ['jonaxi-council-module','Conseil Jedi','/app/conseil/'],
  ['jonaxi-actions-module','Actions',coreHref('actions')],['mailToday','Mails à traiter',coreHref('mails-a-traiter')],
  ['jonaxi-agenda-module','Agenda',coreHref('agenda')],['jonaxi-resume-module','Résumé',coreHref('resume')],
  ['jonaxi-messagerie-module','Messagerie',coreHref('messagerie')],['jonaxi-projets-module','Projets',coreHref('projets')],
@@ -9,7 +9,7 @@ export const nativeCards=[
  ['jonaxi-pilotage-module','Pilotage','/app/pilotage/'],['v8-routines','Routines',coreHref('routines')],
  ['jonaxi-challenge-module','Challenge',coreHref('challenge')]
 ];
-export const nativePaths=[...new Set(['/cockpit?fresh=1',...nativeCards.map(x=>x[2])])];
+export const nativePaths=[...new Set(['/cockpit?fresh=1','/app/dialogue/',...nativeCards.map(x=>x[2])])];
 export const nativeFallbackMarkup='<noscript><style>.board,#cockpit-status{display:none!important}</style></noscript><section id="jonaxi-native-fallback" aria-label="Accès direct JONAXI"><h2>Accès direct</h2>'+nativeCards.map(([,label,href])=>'<a data-jonaxi-native="1" href="'+href.replaceAll('&','&amp;')+'">'+label+'</a>').join('')+'</section>';
 export function nativeNavigationClick(e,a,origin,paths){
  if(e.isTrusted!==true||e.defaultPrevented||e.button!==0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!a||a.dataset?.jonaxiNative!=='1'||a.hasAttribute('download')||!['','_self'].includes(a.target||''))return false;

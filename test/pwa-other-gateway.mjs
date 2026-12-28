@@ -24,3 +24,6 @@ test('Council and Pilotage manual redirect is rejected or keeps a safe same-orig
  redirectCode=308;const before=calls,r=await worker.fetch(new Request(main+'/app/conseil/api/fil',{method:'POST',headers:{...cookie,Origin:main,'Content-Type':'application/json'},body:'{}'}),env);
  assert.equal(r.status,502);assert.equal(r.headers.get('Location'),null);assert.equal(calls,before+1);redirectCode=0;
 });
+
+import {adapt} from '../pwa-other-gateway.mjs';
+test('Conseil is the native entry to the existing distinct Axi dialogue, with no external redirect even before client script',()=>{const html='<body><nav aria-label="Navigation JONAXI"></nav><a class="dialogue" id="axiChat" href="https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site">Axicron</a><a href="https://fixture.example/">Unrelated</a></body>';const rendered=adapt('conseil',html);assert.match(rendered,/id="axiChat" href="\/app\/dialogue\/"/);assert.doesNotMatch(rendered,/href="https:\/\/jonaxi-dialogue-prive-axi/);assert.match(rendered,/href="https:\/\/fixture.example\/"/)});
