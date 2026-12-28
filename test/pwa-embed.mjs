@@ -56,3 +56,17 @@ test('Embedded manual redirects are inert, never followed and never exposed as e
  globalThis.fetch=async (url,o)=>{calls++;assert.ok(names.includes(new URL(url).pathname.split('/')[2]));assert.equal(o.redirect,'manual');return new Response('PRIVATE_FIXTURE',{status:302,headers:{Location:'https://example.invalid/rejected','Content-Type':'text/html'}})};
  try{for(const n of names){const r=await worker.fetch(new Request(origin+'/app/'+n+'/?embed=1',{headers:browser}),env);assert.equal(r.status,503);assert.equal(r.headers.get('Location'),null);const html=await r.text();assert.match(html,/jonaxi:pwa-unavailable/);assert.doesNotMatch(html,/PRIVATE_FIXTURE|example.invalid|fixture-site-service-token/);}assert.equal(calls,3)}finally{globalThis.fetch=before}
 });
+
+test('Health reports actual effective internal navigation flag, including explicit rollback and conflicting modes',async()=>{
+ const base={JONAXI_PWA_ROUTING_ACTIVE:'true'};
+ for(const [delta,expected] of [
+  [{},false],
+  [{JONAXI_PWA_EMBED_ENABLED:'false'},false],
+  [{JONAXI_PWA_EMBED_ENABLED:'true'},true],
+  [{JONAXI_PWA_EMBED_ENABLED:'true',JONAXI_PWA_QUALIFY:'true'},false],
+  [{JONAXI_PWA_EMBED_ENABLED:'true',JONAXI_PWA_ROUTING_ACTIVE:'false'},false],
+  [{JONAXI_PWA_EMBED_ENABLED:'true',JONAXI_TEST_MODE:'true'},false]
+ ]){
+  const r=await worker.fetch(new Request(origin+'/health/version'),{...base,...delta});assert.equal(r.status,200);const x=await r.json();assert.equal(x.version,'V1.49.110');assert.equal(x.build,'pwa-internal-navigation-01');assert.equal(x.pwaInternalNavigation,expected);
+ }
+});
