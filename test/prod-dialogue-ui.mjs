@@ -19,7 +19,7 @@ let openedSite,bridgeReady=false;const ctx={location:{origin:'https://jonaxi-api
  assert.match(path,/^\/api\/modules\/projets\?view=dialogue-(route|split)$/);appCalls++;
  return worker.fetch(new Request(origin+path,{...o,headers:{...o.headers,Origin:origin,Cookie:'__Host-jonaxi='+'a'.repeat(64)}}),env);
 }};
-vm.createContext(ctx);vm.runInContext(js,ctx);await jarvis.onclick();assert.equal(openedSite,'https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');bridgeReady=true;await jarvis.onclick();assert.equal(openedSite,'/app/dialogue/');assert.equal(d.children.length,0);vm.runInContext('jarvis()',ctx);
+vm.createContext(ctx);vm.runInContext(js,ctx);assert.match(js,/openPwaPrivateModule\('dialogue'\)/);vm.runInContext('jarvis()',ctx);
 const [privateCard,tools]=d.children;assert.equal(privateCard.children[0].textContent,'Dialogue privé avec Axi');assert.match(privateCard.children[1].textContent,/Fil privé distinct du Conseil/);assert.equal(privateCard.children[2].href,'https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');assert.equal(privateCard.children[2].referrerPolicy,'no-referrer');const [original,input,ask,register,preview,interpretation,answer,result]=tools.children;assert.match(ask.textContent,/assistant technique Gemma/);assert.equal(original.textContent,'Demande originale');assert.equal(interpretation.textContent,'Interprétation et traitement');
 assert.equal(tools.children.some(el=>el.textContent==='Dicter sur iPhone'),false);
 assert.equal(preview.textContent,'Voir le dossier proposé');
