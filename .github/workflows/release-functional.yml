@@ -82,6 +82,8 @@ jobs:
           JS
       - name: Qualify authenticated Veilles display
         run: node test/veilles.mjs
+      - name: Qualify private social notifications
+        run: node --test test/social-notifications.mjs
       - name: Exercise draft review without sending
         run: |
           node test/actions-draft.mjs
