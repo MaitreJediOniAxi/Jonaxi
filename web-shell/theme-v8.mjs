@@ -87,13 +87,13 @@ main{padding-left:20px;padding-right:20px}
 
 main[data-jonaxi-module-open="0"] .board.v8-board,main[data-jonaxi-module-open="0"] .controls,main[data-jonaxi-module-open="0"] .cockpit-status{visibility:visible}
 main[data-jonaxi-module-open="1"] .board.v8-board,main[data-jonaxi-module-open="1"] .controls,main[data-jonaxi-module-open="1"] .cockpit-status{visibility:hidden}
-/* Mobile: one navigation in ordinary document flow, in all display modes. The native host may report standalone despite overlaying browser controls. */
+/* Mobile: one bottom navigation with measured visual viewport lift and reserved content space. */
 @media (max-width:760px), (pointer:coarse) and (hover:none){
  main[data-jonaxi-module-open="1"] > :not(.v8-nav):not(#detail):not(#jonaxi-release-status){display:none!important}
  main[data-jonaxi-module-open="1"] #jonaxi-release-status{position:relative;z-index:auto;top:auto;bottom:auto;left:auto;transform:none;width:100%;margin:0 auto 6px;border-radius:8px}
- main[data-jonaxi-module-open="1"] .v8-nav{position:relative;top:auto;bottom:auto!important;left:auto;transform:none;width:100%;margin:16px auto 10px;padding:8px 8px;z-index:11;border:1px solid var(--v8-border);border-radius:12px;box-shadow:0 4px 12px #071522a0}
- .panel:not([hidden]){position:relative;inset:auto;overflow:visible;padding:4px 0 max(72px,env(safe-area-inset-bottom));scroll-margin-top:90px;min-height:0;z-index:auto}
- .v8-nav button{min-height:49px;touch-action:manipulation}.v8-nav a{min-height:49px;touch-action:manipulation}
+ main[data-jonaxi-module-open="1"] .v8-nav{position:fixed;top:auto;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,760px);margin:0;padding:8px 8px max(8px,env(safe-area-inset-bottom));z-index:11;border:1px solid var(--v8-border);border-radius:12px 12px 0 0;box-shadow:0 -4px 12px #071522a0}
+ .panel:not([hidden]){position:relative;inset:auto;overflow:visible;padding:4px 0 calc(max(96px,var(--jonaxi-nav-height,0px)) + env(safe-area-inset-bottom) + var(--jonaxi-nav-lift,0px));scroll-margin-top:90px;min-height:0;z-index:auto}
+ .v8-nav button{min-height:49px;touch-action:manipulation}.v8-nav a{min-height:49px;touch-action:manipulation;text-decoration:none}
  /* Native lower chrome can occlude a centered long modal. Keep confirmation controls reachable by scrolling within a top-anchored safe area. */
  .panel .draft-confirm-dialog,.panel .v8-info-dialog{box-sizing:border-box;margin:max(16px,env(safe-area-inset-top)) auto auto;max-height:max(80px,min(85vh,calc(100vh - max(132px,calc(env(safe-area-inset-top) + env(safe-area-inset-bottom) + 96px)))));max-height:max(80px,min(85svh,calc(100svh - max(132px,calc(env(safe-area-inset-top) + env(safe-area-inset-bottom) + 96px)))));overflow:auto}
  /* Archives Conseil : l’iframe remplace tous les enfants du panneau. En web, elle doit rester dans le flux pour garder une hauteur utilisable. */
