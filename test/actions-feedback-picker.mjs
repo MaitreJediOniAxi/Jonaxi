@@ -1,3 +1,4 @@
+import {actionsToolsView} from '../web-shell/views/actions.mjs';import {webcrypto} from 'node:crypto';
 import {workerSource} from './worker-source.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -6,16 +7,16 @@ const source=workerSource();
 const scripts=[...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([,s])=>JSON.parse('"'+s+'"'));
 scripts.forEach(s=>new vm.Script(s));
 const src=scripts.find(s=>s.includes('function actionFeedbackEligible('));
-const body=src.slice(src.indexOf('function actionFeedbackEligible('),src.indexOf('function renderActionHistory('));
+const helper=actionsToolsView.slice(0,actionsToolsView.indexOf('function actionExecutor'));const body=src.slice(src.indexOf('function actionFeedbackEligible('),src.indexOf('function renderActionHistory('));
 const node=tag=>({tag,children:[],style:{},dataset:{},files:[],value:'',append(...x){this.children.push(...x)},setAttribute(){},focus(){this.focused=true},querySelector(){return this.children.find(x=>x.dataset?.feedbackPicker)},setCustomValidity(v){this.validity=v},remove(){this.removed=true}});
 const document={createElement:node},host=node('div');let submitted=null,posted=0;
 const item={id:'22222222-0123-4567-89ab-bbbbbbbbbbbb',text:'ACT-FEEDBACK-FIXTURE | Axicron | Demande fictive | À valider | Détail synthétique | Exécutant : Damien'};
 const parts=item.text.split(' | '), flags={attachmentFeedback:true};
 const fetch=async(path,init)=>{posted++;assert.equal(path,'/api/action-feedback');assert.equal(init.method,'POST');assert.equal(init.body.get('id'),item.id);assert.equal(init.body.get('expected'),item.text);assert.equal(init.body.get('proposal'),'Retour');assert.equal(init.body.get('file').size,3);return {ok:true,json:async()=>({ok:true,actionText:'preuve privée'})}};
-const ctx={document,host,item,parts,flags,fetch,FormData,onVerified:x=>submitted=x};
+const ctx={document,host,item,parts,flags,fetch,FormData,setTimeout,clearTimeout,crypto:webcrypto,TextEncoder,Uint8Array,onVerified:x=>submitted=x};
 const eligible=vm.runInNewContext(body+'; actionFeedbackEligible',ctx);
 assert.equal(eligible(item,parts,flags),true);assert.equal(eligible(item,parts,{attachmentFeedback:false}),false);assert.equal(eligible(item,parts.map(x=>x==='À valider'?'À revoir':x),flags),true);assert.equal(eligible(item,parts.map(x=>x==='À valider'?'Exécuté':x),flags),false);assert.equal(eligible(item,['ACT-DRAFT-X',...parts.slice(1)],flags),false);
-vm.runInNewContext(body+';addCaptureFeedback(host,item,parts,onVerified)',ctx);
+vm.runInNewContext(helper+body+';addCaptureFeedback(host,item,parts,onVerified)',ctx);
 assert.equal(host.children[0].textContent,'📎 Joindre une capture');host.children[0].onclick();assert.equal(posted,0);host.children[0].onclick();assert.equal(host.children.length,2);
 const [help,note,input,submit,cancel,status]=host.children[1].children;assert.match(help.textContent,/Aucun e-mail/);assert.match(input.accept,/heic/);assert.equal(submit.type,'submit');assert.equal(cancel.type,'button');
 const panel=host.children[1];const event={preventDefault(){}};
@@ -31,7 +32,7 @@ const amended=item.text.replace('À valider','À revoir')+' | Contre-proposition
 const revisedParts=amended.split(' | ');
 let capturedRevision=null;
 const renderCtx={...ctx,actorBadge:()=>node('span'),actionExecutor:()=>({group:'axi',name:'Axicron'}),refreshActionCount(){}};
-const render=vm.runInNewContext(body+historySource+';renderActionAfterDecision',renderCtx);
+const render=vm.runInNewContext(helper+body+historySource+';renderActionAfterDecision',renderCtx);
 const revised=render(revisedParts,'JONAXI',item,flags,amended);
 assert.equal(revised.open,true);
 const picker=revised.children[1].children.find(n=>n.textContent==='📎 Joindre une capture');
@@ -52,7 +53,7 @@ console.log('Retour écrit : capture immédiate sur révision exacte, aucun clic
 
 const emptyCard=node('div'),emptyCtx={...ctx,host:emptyCard};let sentEmpty=0;
 emptyCtx.fetch=async(path,init)=>{sentEmpty++;assert.equal(init.body.get('proposal'),'');return {ok:true,json:async()=>({ok:true,actionText:'preuve privée'})}};
-vm.runInNewContext(body+';addCaptureFeedback(host,item,parts,onVerified)',emptyCtx);emptyCard.children[0].onclick();
+vm.runInNewContext(helper+body+';addCaptureFeedback(host,item,parts,onVerified)',emptyCtx);emptyCard.children[0].onclick();
 const f=emptyCard.children[1], [h,n,i,b,c,st]=f.children;
 assert.equal(n.focused,undefined);assert.equal(f.noValidate,true);
 await f.onsubmit(event);assert.equal(sentEmpty,0);assert.match(st.textContent,/Sélectionne/);

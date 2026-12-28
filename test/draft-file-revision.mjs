@@ -8,7 +8,7 @@ const src=scripts.find(s=>s.includes('selectionBlocked=false,readGeneration=0'))
 const i=src.indexOf('let attachment=null,readingFile=false,selectionBlocked=false,readGeneration=0;');
 const j=src.indexOf("const send=b('Envoyer et classer'",i);
 const fileInput={files:[],value:''},selection={};const send={disabled:false};const b=(name,onclick)=>({name,onclick});
-const ctx={fileInput,selection,send,b,plan:{requiresPhoto:false},busy:false,crypto,Uint8Array,btoa};
+let decisionPending=false;const ctx={fileInput,selection,send,b,item:{id:'fixture'},actionDecisionPending:id=>id==='fixture'&&decisionPending,plan:{requiresPhoto:false},busy:false,crypto,Uint8Array,btoa};
 const state=vm.runInNewContext(src.slice(i,j)+';({select:f=>{fileInput.files=[f];return fileInput.onchange()},clear:()=>remove.onclick(),current:()=>({attachment,readingFile,selectionBlocked}),canSend})',ctx);
 const pdf=Buffer.from('%PDF-1.4\nfixture');const fixture=(name,bytes=pdf)=>({name,size:bytes.length,arrayBuffer:async()=>Uint8Array.from(bytes).buffer});
 await state.select(fixture('a.pdf'));assert.equal(state.current().attachment.name,'a.pdf');assert.equal(state.canSend(),true);
@@ -16,5 +16,6 @@ await state.select(fixture('imposteur.pdf',Buffer.from('not pdf')));assert.equal
 state.clear();assert.equal(state.canSend(),true);
 let resolve;const first=state.select({name:'ancien.pdf',size:pdf.length,arrayBuffer:()=>new Promise(r=>resolve=r)});await state.select(fixture('nouveau.pdf'));resolve(Uint8Array.from(pdf).buffer);await first;assert.equal(state.current().attachment.name,'nouveau.pdf');
 let delayed;const third=state.select({name:'attente.pdf',size:pdf.length,arrayBuffer:()=>new Promise(r=>delayed=r)});state.clear();delayed(Uint8Array.from(pdf).buffer);await third;assert.equal(state.current().attachment,null);assert.equal(state.canSend(),true);
+decisionPending=true;assert.equal(state.canSend(),false);decisionPending=false;assert.equal(state.canSend(),true);
 assert.match(src,/selectedGeneration!==readGeneration\|\|selectedAttachment!==attachment\|\|select.value!==chosen.id/);
 console.log('Pièces brouillons : remplacement invalide ne reprend pas une ancienne pièce, relectures hors ordre et retrait ne rétablissent aucun fichier, confirmation exacte.');
