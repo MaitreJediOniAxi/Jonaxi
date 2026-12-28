@@ -1,6 +1,6 @@
 // The inline script's own constant is authoritative for the loaded document.
 // Probes are read-only and never navigate. Updating is a separate, explicit action.
-export const releaseStatusScript=`const installedClientVersion='V1.49.121';
+export const releaseStatusScript=`const installedClientVersion='V1.49.122';
 let checkingRelease=false,updatingRelease=false,serverRelease=null;
 let releaseLabel,releaseButton,releaseNotice;
 function releaseText(){if(!releaseLabel)return;releaseLabel.textContent='Version chargée : '+installedClientVersion+' · Serveur : '+(serverRelease||'non vérifié');releaseButton.hidden=!serverRelease||serverRelease===installedClientVersion;releaseButton.disabled=updatingRelease;}
