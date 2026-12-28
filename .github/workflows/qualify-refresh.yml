@@ -38,7 +38,26 @@ jobs:
           window.scrollY=10;swipe(0,130);window.scrollY=0;assert.equal(count,1);document.hidden=true;swipe(0,130);document.hidden=false;assert.equal(count,1);
           handlers.touchstart({touches:[{clientX:0,clientY:0}],target:{closest:()=>null}});
           handlers.touchcancel();handlers.touchend({changedTouches:[{clientX:0,clientY:150}]});assert.equal(count,1);
-          assert(s.includes("document.visibilityState==='hidden')lock()"));
+          // Exercise the real visibility handler and lock, not its literal call syntax.
+          const lockStart=s.indexOf('let locked=false;function lock(');
+          const lockEnd=s.indexOf('session();refreshDaily()',lockStart);
+          const visibilityStart=s.indexOf("document.addEventListener('visibilitychange',()=>{if(document.visibilityState",lockEnd);
+          const visibilityEnd=s.indexOf(";addEventListener('pagehide'",visibilityStart);
+          assert(lockStart>=0&&lockEnd>lockStart&&visibilityStart>lockEnd&&visibilityEnd>visibilityStart);
+          const lockEvents={},lockReasons=[],logoutCalls=[],redirects=[];
+          const lockDoc={visibilityState:'visible',documentElement:{style:{}},addEventListener:(n,f)=>lockEvents[n]=f};
+          vm.runInNewContext(s.slice(lockStart,lockEnd)+';'+s.slice(visibilityStart,visibilityEnd),{
+            document:lockDoc,pwaInternalUntil:0,councilExternal:false,pwaLocalReason:r=>lockReasons.push(r),
+            fetch:(url,opts)=>{logoutCalls.push([url,opts.method,opts.keepalive]);return Promise.resolve({})},
+            location:{replace:u=>redirects.push(u)}
+          });
+          lockEvents.visibilitychange();assert.equal(logoutCalls.length,0);
+          lockDoc.visibilityState='hidden';lockEvents.visibilitychange();
+          assert.deepEqual(logoutCalls,[['/logout','POST',true]]);
+          assert.deepEqual(lockReasons,['background']);
+          assert.equal(lockDoc.documentElement.style.visibility,'hidden');
+          assert.deepEqual(redirects,['/face']);
+          lockEvents.visibilitychange();assert.equal(logoutCalls.length,1);
           assert(s.includes("fetch('/logout',{method:'POST',keepalive:true})"));
           assert(!s.includes("getElementById('refresh')"));
           assert(!s.includes("getElementById('logout').onclick"));
