@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {cockpitMarkup} from '../web-shell/cockpit.mjs';
-import {execFileSync} from 'node:child_process';
 const origin='https://jonaxi-api.damiendethoor.workers.dev';
 const html=cockpitMarkup(),start=html.indexOf('async function openPwaPrivateModule('),end=html.indexOf('function council(){',start),src=html.slice(start,end);
 function fixture({source=src,result=()=>({status:200,ok:true,json:async()=>({ready:true,conseil:true,pilotage:true,embed:true})})}={}){
@@ -13,7 +12,8 @@ function fixture({source=src,result=()=>({status:200,ok:true,json:async()=>({rea
  return {c,d,run,getProbe:()=>probe,children:()=>children,requests,embeds,external,locks,timeout:()=>timer(),clear:()=>clear,home(){if(probe)probe.isConnected=false;d.hidden=true;probe=null;children=[]}};
 }
 test('Exact old .117 Axi failure auto-locks and sends to Site, including obsolete callback',async()=>{
- const old=execFileSync('git',['show','b410c090:web-shell/views/dialogue.mjs'],{encoding:'utf8'});const line=JSON.parse(old.split('\n').at(-3).trim());const js=line.slice(line.indexOf("document.getElementById('jarvis').onclick="));
+ // Exact historical .117 handler; embedded so a shallow CI checkout can reproduce it.
+ const js="document.getElementById('jarvis').onclick=async()=>{if(typeof document==='object'&&document.hidden)return;if(typeof location==='object'&&location.origin==='https://jonaxi-api.damiendethoor.workers.dev'){councilExternal=true;try{const r=await fetch('/api/pwa-dialogue-status',{cache:'no-store'});if(r.ok){const x=await r.json();if(x.ready===true){if(x.embed===true&&typeof goPwaEmbed==='function'&&goPwaEmbed('dialogue'))return;goPwaInternal('/app/dialogue/');return}}}catch{}if(typeof document==='object'&&document.hidden)return;if(typeof lock==='function')lock('fallback-external');location.assign('https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');return}jarvis();};";
  let settle;const targets=[],locks=[],button={},ctx={document:{hidden:false,getElementById:()=>button},location:{origin,assign:x=>targets.push(x)},councilExternal:false,lock:x=>locks.push(x),fetch:()=>new Promise(r=>settle=r)};vm.runInNewContext(js,ctx);const pending=button.onclick();ctx.view='Accueil';settle({status:503,ok:false});await pending;assert.equal(ctx.councilExternal,true);assert.deepEqual(locks,['fallback-external']);assert.equal(targets[0],'https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site/');
 });
 test('Three private modules use exact authenticated embed only when ready & embed true',async()=>{
