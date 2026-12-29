@@ -94,6 +94,8 @@ jobs:
           node --test test/accueil-versions-compactes.mjs
       - name: Qualify unified project and agent queues
         run: node --test test/work-plan.mjs test/pilotage-live.mjs test/pilotage-briefing.mjs test/pwa-other-gateway.mjs
+      - name: Qualify private PWA Web Push offline
+        run: node --test test/webpush-notifications.mjs
       - name: Exercise project intake and tracking
         run: node test/projets.mjs
 
