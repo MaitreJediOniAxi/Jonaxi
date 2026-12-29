@@ -98,3 +98,25 @@ test('new technical milestones are exact and visible outside the 19 groups witho
 test('pending details are exact remaining indices with safe states, not guessed tasks or raw project text',()=>{
  const p=pilotageProjection(source,now);const agent=p.pendingDetails.find(x=>x.id==='P1-02');assert.deepEqual(agent.pending,[{index:0,state:'waiting',agent:'Axi'}]);assert.equal(p.pendingDetails.some(x=>x.id==='P1-03'),false);assert.equal(p.pendingDetails.find(x=>x.id==='P4-05').pending.length,4);assert(p.pendingDetails.find(x=>x.id==='P4-05').pending.every(x=>x.state==='missing'));assert.doesNotMatch(JSON.stringify(p.pendingDetails),/PRIVÉ-FIXTURE|NE PAS TRANSMETTRE|github/);assert.equal(p.tasks.length,19);assert.equal(p.remainingEstimate,null);
 });
+
+test('Registry counts only normalized JONAXI demand leaves, routine catalog apart, exact current assignments and safe aggregate',()=>{
+ const routineId='c2dd4d52-0b57-4d2a-9df5-baf3ef451d44',legacy='9745912a-6558-47ff-b8a2-ff7cb5f16161';
+ const valid={owner:'Axicron',assignedAgent:'Orchicron',assignmentRef:'AXI-ATTRIBUTION-SPECIALITES-20261227-2340'};
+ const step=(stepId,status,extra={})=>({stepId,status,title:'PRIVÉ-FIXTURE',detail:'NE PAS TRANSMETTRE',...extra});
+ const d=(id,steps)=>({id,steps,title:'PRIVÉ-FIXTURE'});
+ const data={partial:false,modules:[{id:'architecture',requests:[d('d1',[step('A','Vérifié'),step('B','À vérifier',valid),step('C','En pause',valid)])]}],projects:[
+ {id:legacy,category:'JONAXI',steps:[step('LEGACY','À vérifier')],requests:[d('d2',[step('A','Bloqué',{...valid,assignmentRef:'invalid'}),step('B','En cours',{...valid,assignedAgent:'Technicron'})])]},
+ {id:routineId,category:'Autre',steps:[step('ROUTINE-HIST','Vérifié')],requests:[d('routine',[step('A','Vérifié'),step('B','À vérifier')])]},
+ {id:'private',category:'Maison et plans',requests:[d('private',[step('A','À vérifier',valid)])]}
+ ]};
+ const x=pilotageProjection(data,now).projectRegistry;
+ assert.deepEqual([x.requestCount,x.stepCount,x.verifiedSteps,x.routineRequestCount,x.routineStepCount],[2,5,1,1,2]);
+ assert.deepEqual(x.remainingStepStatuses,{review:1,blocked:1,paused:1,inProgress:1,other:0});
+ assert.deepEqual(x.remainingByAgent.find(e=>e.agent==='Orchicron'),{agent:'Orchicron',remaining:2,paused:1});
+ assert.deepEqual(x.remainingByAgent.find(e=>e.agent===null),{agent:null,remaining:1,paused:0});
+ assert.equal(x.remainingByAgent.reduce((n,r)=>n+r.remaining,0),x.stepCount-x.verifiedSteps);
+ assert(!JSON.stringify(x).includes('PRIVÉ-FIXTURE'));assert(!JSON.stringify(x).includes('NE PAS TRANSMETTRE'));
+ assert.equal(pilotageProjection({...data,projects:data.projects.filter(p=>p.id!==routineId)},now).projectRegistry,null);
+ const duplicated={...data,modules:[...data.modules,...data.modules]};assert.equal(pilotageProjection(duplicated,now).projectRegistry,null);
+ const bad={...data,modules:[{id:'architecture',requests:[d('d1',[step('A','À vérifier'),step('A','Bloqué')])]}]};assert.equal(pilotageProjection(bad,now).projectRegistry,null);
+});
