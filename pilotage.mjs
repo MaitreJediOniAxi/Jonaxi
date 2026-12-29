@@ -1,7 +1,10 @@
 import {projectObservedDurations} from './observed-durations.mjs';
 import {pilotageSource,assignmentFields} from './projects.js';
+import {workPlanProjection} from './work-plan.mjs';
+import {signature,hashBody,secureEqual} from './bridge-shared.mjs';
 const origin='https://jonaxi-api.damiendethoor.workers.dev';
 export const pilotagePath='/api/pilotage/live';
+export const councilMissionsPath='/api/pilotage/conseil-missions';
 const A='conseil-realtime-p0-jalon6',D='dialogue-demandes-durables',V='dashboard-pilotage-jonaxi',I='9745912a-6558-47ff-b8a2-ff7cb5f16161',M='807c0d80-f9ab-43d2-beaa-b29ad3736602';
 const R=(request,step=null)=>['r',request,step],P=(project,step)=>['p',project,step],all=(id,steps)=>steps.map(s=>R(id,s));
 /** Exact correspondence from the operating queue P1–P4. No private project titles or free text exposed. */
@@ -151,7 +154,7 @@ async function readPilotageBundle(env,{load=pilotageSource,now=()=>Date.now()}={
  if(!flight||flight.key!==key){
   const work=(async()=>{
    const data=await load(env),at=now();
-   const value={site:pilotageProjection(data,at),briefing:pilotageBriefingProjection(data,at)};
+   const value={site:pilotageProjection(data,at),briefing:pilotageBriefingProjection(data,at),workPlan:workPlanProjection(data,at)};
    cached={key,at,value};return value;
   })();
   flight={key,work};work.finally(()=>{if(flight?.work===work)flight=null;}).catch(()=>{});
@@ -167,6 +170,17 @@ export async function pilotageRoute(request,env,{load=pilotageSource,now=()=>Dat
  const bearer=/^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('Authorization')??'')?.[1];
  if(!bearer||!same(hex(await crypto.subtle.digest('SHA-256',encoder.encode(bearer))),expected))return res({error:'not-found'},404);
  try{
-  return res((await readPilotageBundle(env,{load,now})).site);
+  const bundle=await readPilotageBundle(env,{load,now});
+  return res(request.headers.get('X-Jonaxi-Workplan')==='1'?{...bundle.site,workPlan:bundle.workPlan}:bundle.site);
  }catch{return res({error:'lecture-incomplete',synchronized:false},503);}
+}
+
+// Separate narrow read-only bridge for the owner-only Conseil Site. The existing per-Site HMAC key is
+// required and the signed path cannot be replayed as any other bridge action. No tokens or CORS.
+export async function councilMissionsRoute(request,env,{load=pilotageSource,now=()=>Date.now()}={}){
+ const u=new URL(request.url),key=env.JONAXI_PWA_CONSEIL_KEY,stamp=request.headers.get('X-Jonaxi-Queue-Stamp'),nonce=request.headers.get('X-Jonaxi-Queue-Nonce'),mac=request.headers.get('X-Jonaxi-Queue-Mac');
+ if(env.JONAXI_TEST_MODE==='true'||u.origin!==origin||u.pathname!==councilMissionsPath||u.search||request.method!=='GET'||request.headers.has('Cookie')||request.headers.has('Authorization')||!/^[a-f0-9]{64}$/.test(key??'')||!/^\d{13}$/.test(stamp??'')||Math.abs(now()-Number(stamp))>30000||!/^[a-f0-9]{32}$/.test(nonce??'')||!/^[a-f0-9]{64}$/.test(mac??''))return res({error:'not-found'},404);
+ const expected=await signature(key,'GET',councilMissionsPath,stamp,nonce,'',await hashBody(new Uint8Array()));
+ if(!secureEqual(mac,expected))return res({error:'not-found'},404);
+ try{const plan=(await readPilotageBundle(env,{load,now})).workPlan;return plan?res(plan):res({error:'lecture-incomplete',complete:false},503);}catch{return res({error:'lecture-incomplete',complete:false},503);}
 }

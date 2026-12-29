@@ -37,7 +37,7 @@ test('Background pauses version probe; unknown server is not reported as install
 test('Verify production CI literal marker matches real health and installed cockpit and Face ID script',async()=>{
  const source=fileURLToPath(new URL('../worker.js',import.meta.url));
  const expected=execFileSync('sed',['-nE',String.raw`s/.*return reply\(\{version:"([^"]+)",build:"([^"]+)"[,}].*/\1 \2/p`,source],{encoding:'utf8'}).trim();
- assert.equal(expected,'V1.49.130 cockpit-briefing-registry-01');
+ assert.equal(expected,'V1.49.130 cockpit-work-plan-01');
  const base='https://jonaxi-api.damiendethoor.workers.dev';const health=await worker.fetch(new Request(base+'/health/version'),{});assert.equal(health.status,200);const metadata=await health.json();assert.equal(expected,metadata.version+' '+metadata.build);
  const html=cockpitMarkup();assert.ok(html.includes("installedClientVersion='"+metadata.version+"'"));assert.match(html,/not\(#jonaxi-release-status\)/);const face=await worker.fetch(new Request(base+'/face'),{}),js=await worker.fetch(new Request(base+'/face.js'),{});assert.match(await face.text(),/id="face-release"/);const script=await js.text();assert.ok(script.includes("faceVersion='"+metadata.version+"'"));assert.doesNotThrow(()=>new Function(script));assert.equal(face.headers.get('Cache-Control'),'no-store');assert.equal(js.headers.get('Cache-Control'),'no-store');
 });

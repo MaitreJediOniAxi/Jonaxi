@@ -67,7 +67,7 @@ test('Health reports actual effective internal navigation flag, including explic
   [{JONAXI_PWA_EMBED_ENABLED:'true',JONAXI_PWA_ROUTING_ACTIVE:'false'},false],
   [{JONAXI_PWA_EMBED_ENABLED:'true',JONAXI_TEST_MODE:'true'},false]
  ]){
-  const r=await worker.fetch(new Request(origin+'/health/version'),{...base,...delta});assert.equal(r.status,200);const x=await r.json();assert.equal(x.version,'V1.49.130');assert.equal(x.build,'cockpit-briefing-registry-01');assert.equal(x.pwaInternalNavigation,expected);assert.equal(x.pwaNavigationMode,({...base,...delta}).JONAXI_TEST_MODE==='true'||({...base,...delta}).JONAXI_PWA_ROUTING_ACTIVE!=='true'?'disabled':expected?'embedded':'same-origin-standalone');
+  const r=await worker.fetch(new Request(origin+'/health/version'),{...base,...delta});assert.equal(r.status,200);const x=await r.json();assert.equal(x.version,'V1.49.130');assert.equal(x.build,'cockpit-work-plan-01');assert.equal(x.pwaInternalNavigation,expected);assert.equal(x.pwaNavigationMode,({...base,...delta}).JONAXI_TEST_MODE==='true'||({...base,...delta}).JONAXI_PWA_ROUTING_ACTIVE!=='true'?'disabled':expected?'embedded':'same-origin-standalone');
  }
 });
 
