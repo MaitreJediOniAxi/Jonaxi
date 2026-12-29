@@ -89,6 +89,7 @@ jobs:
           node test/actions-draft.mjs
           node test/actions-long-return.mjs
           node --test test/actions-oni-activation-links.mjs
+          node --test test/pwa-oni-gateway.mjs
           node --test test/actions-review-ergonomie.mjs
           node --test test/accueil-versions-compactes.mjs
       - name: Exercise project intake and tracking

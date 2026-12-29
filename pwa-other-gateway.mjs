@@ -1,3 +1,4 @@
+import {oniReady,oniRemote,linkOniFromConseil} from './pwa-oni-gateway.mjs';
 import {embedEnabled,embedRequest,embedDestinationAllowed,readEmbedShell,embedUnavailable,embedAwait,normalShellQualification} from './pwa-embed.mjs';
 import {navigationShell} from "./pwa-navigation.mjs";
 import {signature,hashBody} from './bridge-shared.mjs';
@@ -30,7 +31,7 @@ export async function otherGateway(req,env,valid,fetcher=fetch,version){
   // Never follow a redirect or pass its Location; embedded failure remains inert.
   if(r.status>=300&&r.status<400){try{Promise.resolve(r.body?.cancel()).catch(()=>{})}catch{}return embedded?embedUnavailable():error(502)}
   if(embedded&&!r.ok){try{Promise.resolve(r.body?.cancel()).catch(()=>{})}catch{}return embedUnavailable();}const type=r.headers.get('Content-Type')??'',headers={'Content-Type':type,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; frame-ancestors "+(embedded?"'self'":"'none'")+"; base-uri 'none'; form-action 'self'"},cd=r.headers.get('Content-Disposition');if(cd)headers['Content-Disposition']=cd;
-  if(path==='/'&&r.ok){if(!type.includes('text/html'))return embedded?embedUnavailable():error(502);const html=embedded?await readEmbedShell(r,name,signal):await r.text();if(html===null)return embedUnavailable();if(!embedded){const proof=normalShellQualification(env,name,stamp,r.status,type,html,version);if(proof)headers['X-Jonaxi-Pwa-Qualification']=proof;}return new Response(adapt(name,html,embedded),{status:r.status,headers})}
+  if(path==='/'&&r.ok){if(!type.includes('text/html'))return embedded?embedUnavailable():error(502);const html=embedded?await readEmbedShell(r,name,signal):await r.text();if(html===null)return embedUnavailable();if(!embedded){const proof=normalShellQualification(env,name,stamp,r.status,type,html,version);if(proof)headers['X-Jonaxi-Pwa-Qualification']=proof;}const privateOni=name==='conseil'&&!embedded&&await oniReady(env)?await oniRemote(env):null;return new Response(adapt(name,linkOniFromConseil(html,privateOni),embedded),{status:r.status,headers})}
   if(type.includes('text/html'))return error(502);
   if(name==='pilotage'&&path==='/app.js'&&r.ok&&type.includes('javascript'))return new Response((await r.text()).replaceAll("'/api/pilotage'","'/app/pilotage/api/pilotage'"),{status:r.status,headers});
   return new Response(r.body,{status:r.status,headers});
