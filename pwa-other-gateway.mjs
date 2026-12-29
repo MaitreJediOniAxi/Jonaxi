@@ -8,7 +8,7 @@ const error=(status=403)=>Response.json({error:'Accès privé indisponible'},{st
 export function ready(env,name){const s=Object.hasOwn(services,name)?services[name]:null;return !!s&&/^[a-f0-9]{64}$/.test(env[s.key]??'')&&typeof env[s.service]==='string'&&env[s.service].length>20}
 function allowed(name,method,path,search){
  if(name==='pilotage')return method==='GET'&&['/','/api/pilotage','/style.css','/app.js','/data.js','/jonaxi-hologram.webp','/jonaxi-hologram-still.jpg'].includes(path)&&(!search||['/style.css','/app.js','/data.js'].includes(path)&&/^\?v=\d{1,4}$/.test(search));
- if(search)return false;return method==='GET'&&(['/','/api/fil','/api/fil/revision','/api/journal','/api/liaison','/api/agents-work','/assets/jonaxi-hologram.webp','/assets/jonaxi-hologram-still.jpg'].includes(path)||/^\/api\/piece\/[a-f0-9]{32}$/.test(path))||method==='POST'&&['/api/fil','/api/relancer'].includes(path);
+ if(search)return false;return method==='GET'&&(['/','/api/fil','/api/fil/revision','/api/journal','/api/liaison','/api/agents-work','/api/agents-missions','/assets/jonaxi-hologram.webp','/assets/jonaxi-hologram-still.jpg'].includes(path)||/^\/api\/piece\/[a-f0-9]{32}$/.test(path))||method==='POST'&&['/api/fil','/api/relancer'].includes(path);
 }
 export function adapt(name,html,embedded=false){
  const prefix='/app/'+name,slug=name+'-pwa';

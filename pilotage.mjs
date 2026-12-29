@@ -1,7 +1,10 @@
 import {projectObservedDurations} from './observed-durations.mjs';
 import {pilotageSource,assignmentFields} from './projects.js';
+import {workPlanProjection} from './work-plan.mjs';
+import {signature,hashBody,secureEqual} from './bridge-shared.mjs';
 const origin='https://jonaxi-api.damiendethoor.workers.dev';
 export const pilotagePath='/api/pilotage/live';
+export const councilMissionsPath='/api/pilotage/conseil-missions';
 const A='conseil-realtime-p0-jalon6',D='dialogue-demandes-durables',V='dashboard-pilotage-jonaxi',I='9745912a-6558-47ff-b8a2-ff7cb5f16161',M='807c0d80-f9ab-43d2-beaa-b29ad3736602';
 const R=(request,step=null)=>['r',request,step],P=(project,step)=>['p',project,step],all=(id,steps)=>steps.map(s=>R(id,s));
 /** Exact correspondence from the operating queue P1–P4. No private project titles or free text exposed. */
@@ -34,7 +37,7 @@ const active=(x,now)=>x?.status==='En cours'&&x.activity?.state==='active'&&x.ow
 const ROUTINES_PROJECT='c2dd4d52-0b57-4d2a-9df5-baf3ef451d44';
 const REGISTRY_AGENTS=['Axicron','Hermicron','Chronocron','Orchicron','Technicron','Vigicron','Omnicron','Onicron',null];
 const REGISTRY_STATES=new Set(['À faire','En cours','En test','À vérifier','Vérifié','Bloqué','En attente','En pause']);
-export function projectRegistryProjection(data){
+function collectProjectRegistry(data){
  if(!data||data.partial||!Array.isArray(data.projects)||!Array.isArray(data.modules))return null;
  const requests=new Map(),routines=new Map();
  function add(target,list){
@@ -46,7 +49,7 @@ export function projectRegistryProjection(data){
     if(!s||typeof s.stepId!=='string'||!s.stepId||steps.has(s.stepId)||!REGISTRY_STATES.has(s.status))return false;
     steps.set(s.stepId,s);
    }
-   target.set(d.id,steps);
+   target.set(d.id,{status:d.status,steps});
   }
   return true;
  }
@@ -57,10 +60,15 @@ export function projectRegistryProjection(data){
   if(p.id===ROUTINES_PROJECT){if(!add(routines,p.requests))return null;}
   else if(p.category==='JONAXI'&&!add(requests,p.requests))return null;
  }
+ return {requests,routines};
+}
+export function projectRegistryProjection(data){
+ const registry=collectProjectRegistry(data);if(!registry)return null;
+ const {requests,routines}=registry;
  const assigned=new Map(REGISTRY_AGENTS.map(agent=>[agent,{agent,remaining:0,paused:0}]));
  const remainingStepStatuses={review:0,blocked:0,paused:0,inProgress:0,other:0};
  let stepCount=0,verifiedSteps=0,routineStepCount=0;
- for(const steps of requests.values())for(const s of steps.values()){
+ for(const {steps} of requests.values())for(const s of steps.values()){
   stepCount++;
   if(s.status==='Vérifié'){verifiedSteps++;continue;}
   // Existing assignmentFields checks canonical agent, authorized reference, and owner.
@@ -72,8 +80,23 @@ export function projectRegistryProjection(data){
   else if(s.status==='En cours')remainingStepStatuses.inProgress++;
   else remainingStepStatuses.other++;
  }
- for(const steps of routines.values())routineStepCount+=steps.size;
+ for(const {steps} of routines.values())routineStepCount+=steps.size;
  return {complete:true,requestCount:requests.size,stepCount,verifiedSteps,routineRequestCount:routines.size,routineStepCount,remainingByAgent:[...assigned.values()],remainingStepStatuses};
+}
+// Briefing needs the same registry, with request status explicitly distinct from leaf status.
+// Completed-by-closure requests are not represented as a successful verification.
+const BRIEFING_REQUEST_STATES=new Set(['À évaluer','Planifiée','En cours','En test','En attente','À valider','À vérifier','Vérifiée','Clôturée']);
+export function pilotageBriefingProjection(data,now=Date.now()){
+ const registry=collectProjectRegistry(data),counts=projectRegistryProjection(data);
+ if(!registry||!counts||!Number.isSafeInteger(now))return null;
+ const parents=[...registry.requests.values()];
+ if(parents.some(p=>!BRIEFING_REQUEST_STATES.has(p.status)))return null;
+ const count=status=>parents.filter(p=>p.status===status).length;
+ return {at:new Date(now).toISOString(),scope:'JONAXI',canonical:true,stale:false,
+  total:counts.requestCount,verified:count('Vérifiée'),inTest:count('En test'),inProgress:count('En cours'),
+  closed:count('Clôturée'),reviewParents:count('À vérifier'),blockedSteps:counts.remainingStepStatuses.blocked,
+  stepCount:counts.stepCount,verifiedSteps:counts.verifiedSteps,remainingSteps:counts.stepCount-counts.verifiedSteps,
+  routineRequestCount:counts.routineRequestCount,routineStepCount:counts.routineStepCount,blockers:[]};
 }
 export function pilotageProjection(data,now=Date.now()){
  if(!data||data.partial||!Array.isArray(data.projects)||!Array.isArray(data.modules)||!Number.isSafeInteger(now))throw Error('source-incomplète');
@@ -122,19 +145,42 @@ const encoder=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),x=>x.toStrin
 const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
 const res=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Vary':'Authorization'}});
 let cached=null,flight=null;
+// Shared single-flight read; only internal callers with already-checked authorization use it.
+// Neither projection contains raw project fields. The Site wire contract stays unchanged.
+async function readPilotageBundle(env,{load=pilotageSource,now=()=>Date.now()}={}){
+ const key=env.PILOTAGE_READ_KEY_SHA256,time=now();
+ if(env.JONAXI_TEST_MODE==='true'||!(/^[a-f0-9]{64}$/.test(key??'')))throw Error('source-indisponible');
+ if(cached?.key===key&&time-cached.at>=0&&time-cached.at<20000)return cached.value;
+ if(!flight||flight.key!==key){
+  const work=(async()=>{
+   const data=await load(env),at=now();
+   const value={site:pilotageProjection(data,at),briefing:pilotageBriefingProjection(data,at),workPlan:workPlanProjection(data,at)};
+   cached={key,at,value};return value;
+  })();
+  flight={key,work};work.finally(()=>{if(flight?.work===work)flight=null;}).catch(()=>{});
+ }
+ return flight.work;
+}
+export async function readPilotageBriefing(env,options){
+ try{return (await readPilotageBundle(env,options)).briefing;}catch{return null;}
+}
 export async function pilotageRoute(request,env,{load=pilotageSource,now=()=>Date.now()}={}){
  const u=new URL(request.url),expected=env.PILOTAGE_READ_KEY_SHA256;
  if(env.JONAXI_TEST_MODE==='true'||u.origin!==origin||u.pathname!==pilotagePath||u.search||request.method!=='GET'||request.headers.has('Cookie')||!(/^[a-f0-9]{64}$/).test(expected??''))return res({error:'not-found'},404);
  const bearer=/^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('Authorization')??'')?.[1];
  if(!bearer||!same(hex(await crypto.subtle.digest('SHA-256',encoder.encode(bearer))),expected))return res({error:'not-found'},404);
  try{
-  const time=now();
-  if(cached?.key===expected&&time-cached.at>=0&&time-cached.at<20000)return res(cached.value);
-  if(!flight||flight.key!==expected){
-   const work=(async()=>{const value=pilotageProjection(await load(env),now());cached={key:expected,at:now(),value};return value;})();
-   flight={key:expected,work};
-   work.finally(()=>{if(flight?.work===work)flight=null;}).catch(()=>{});
-  }
-  return res(await flight.work);
+  const bundle=await readPilotageBundle(env,{load,now});
+  return res(request.headers.get('X-Jonaxi-Workplan')==='1'?{...bundle.site,workPlan:bundle.workPlan}:bundle.site);
  }catch{return res({error:'lecture-incomplete',synchronized:false},503);}
+}
+
+// Separate narrow read-only bridge for the owner-only Conseil Site. The existing per-Site HMAC key is
+// required and the signed path cannot be replayed as any other bridge action. No tokens or CORS.
+export async function councilMissionsRoute(request,env,{load=pilotageSource,now=()=>Date.now()}={}){
+ const u=new URL(request.url),key=env.JONAXI_PWA_CONSEIL_KEY,stamp=request.headers.get('X-Jonaxi-Queue-Stamp'),nonce=request.headers.get('X-Jonaxi-Queue-Nonce'),mac=request.headers.get('X-Jonaxi-Queue-Mac');
+ if(env.JONAXI_TEST_MODE==='true'||u.origin!==origin||u.pathname!==councilMissionsPath||u.search||request.method!=='GET'||request.headers.has('Cookie')||request.headers.has('Authorization')||!/^[a-f0-9]{64}$/.test(key??'')||!/^\d{13}$/.test(stamp??'')||Math.abs(now()-Number(stamp))>30000||!/^[a-f0-9]{32}$/.test(nonce??'')||!/^[a-f0-9]{64}$/.test(mac??''))return res({error:'not-found'},404);
+ const expected=await signature(key,'GET',councilMissionsPath,stamp,nonce,'',await hashBody(new Uint8Array()));
+ if(!secureEqual(mac,expected))return res({error:'not-found'},404);
+ try{const plan=(await readPilotageBundle(env,{load,now})).workPlan;return plan?res(plan):res({error:'lecture-incomplete',complete:false},503);}catch{return res({error:'lecture-incomplete',complete:false},503);}
 }

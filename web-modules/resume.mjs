@@ -1,4 +1,5 @@
 import {validSession} from "../passkey-storage.js";
+import {readPilotageBriefing} from "../pilotage.mjs";
 
 const agentRoles=['axi','oni','messagerie','routines','pilotage','developpement','qualite','polyvalent'];
 const exactUtc=value=>{
@@ -69,7 +70,7 @@ export function latestPilotageBriefing(blocks,now=Date.now()){
 }
 
 // Independent read-only module; retains the existing sorted briefing contract.
-export async function resumeRoute(request,env,token,reply){
+export async function resumeRoute(request,env,token,reply,{loadRegistry=readPilotageBriefing,registryBudget=9000}={}){
       if(!await validSession(env.AUTH_DB,token))return reply({error:"Session non autorisée"},401);
       if(request.method!=="GET")return reply({error:"Méthode interdite"},405);
       if(!env.NOTION_TOKEN)return reply({error:"Connexion Notion absente"},503);
@@ -87,6 +88,13 @@ export async function resumeRoute(request,env,token,reply){
           cursor=x.has_more?x.next_cursor:"";pages++;
         }while(cursor&&pages<10);
         items.sort((a,b)=>b.text.slice(0,20).localeCompare(a.text.slice(0,20)));
-        return reply({items:items.slice(0,10),agents:latestAgentReports(blocks),pilotage:cursor?null:latestPilotageBriefing(blocks),partial:!!cursor,source:"Synthèses Onicron / Axicron"});
+        let pilotage=null;
+        if(!cursor){
+          let timer;
+          try{pilotage=await Promise.race([Promise.resolve().then(()=>loadRegistry(env)).catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),registryBudget);})]);}
+          finally{clearTimeout(timer);}
+        }
+        // Never promote historical free-standing counters to a canonical or current total.
+        return reply({items:items.slice(0,10),agents:latestAgentReports(blocks),pilotage,partial:!!cursor,source:"Synthèses Onicron / Axicron"});
       }catch{return reply({error:"Lecture Résumé indisponible"},502);}
 }
