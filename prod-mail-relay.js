@@ -84,6 +84,24 @@ export async function lockDraftRevision(env,parts,id,revision){
   const lock=await db.prepare("INSERT INTO jonaxi_mail_relay_v1 (id,source_hash,state,queued_at) VALUES (?,?,'editing',?) ON CONFLICT DO NOTHING RETURNING id").bind(token,sourceHash,now).first();
   return lock?async()=>{await db.prepare("DELETE FROM jonaxi_mail_relay_v1 WHERE id=? AND state='editing'").bind(token).run();}:null;
 }
+// A review closure is metadata only. Never cancel, claim or finalize a mail job.
+export async function lockDraftClosure(env,parts,id,revision){
+ const db=env.AUTH_DB;
+ if(!db?.prepare||!UUID.test(id)||!HEX.test(revision))return null;
+ const plan=relayPlan(parts);
+ const hasPlanFields=parts.some(v=>/^(Original iCloud|Message-ID original|Dossier iCloud|Dossier affiché|Classements possibles|Pièce obligatoire) : /.test(v));
+ if((hasPlanFields&&!plan)||(plan&&!relayReady(env)))return null;
+ await db.prepare(TB).run();
+ // Lock the source exactly as for revision edits; the unique source_hash also excludes terminal jobs.
+ const release=plan?await lockDraftRevision(env,parts,id,revision):async()=>{};
+ if(!release)return null;
+ try{
+  // Uncertain jobs deliberately erase private_plan; without an attributable source we fail closed.
+  const possible=await db.prepare("SELECT id FROM jonaxi_mail_relay_v1 WHERE state='uncertain' OR (state IN ('queued','claimed') AND json_extract(private_plan,'$.action')=?) OR (id=? AND state IN ('queued','claimed','uncertain','sent-unfiled','verified')) LIMIT 1").bind(id,await hash(id+"|"+revision)).first();
+  if(possible){await release();return null;}
+  return release;
+ }catch(e){await release();throw e;}
+}
 async function agentAuth(r,env){const s=(r.headers.get("Authorization")||"").replace(/^Bearer /,"");return HEX.test(s)&&timedEqual(await hash(s),env.JONAXI_RELAY_AGENT_SHA256);}
 const safePhases=["verified","sent-unfiled","uncertain","rejected","stale"];
 const BATCH_TABLE="CREATE TABLE IF NOT EXISTS jonaxi_mail_batches_v1 (id TEXT PRIMARY KEY, jobs TEXT NOT NULL, queued_at INTEGER NOT NULL)";
