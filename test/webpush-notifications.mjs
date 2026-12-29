@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import worker from '../worker.js';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createECDH,hkdfSync,createDecipheriv,createPublicKey,verify} from 'node:crypto';
@@ -84,7 +86,7 @@ test('expired subscription cleanup and ambiguous send never retried; Service Wor
  assert.equal((await notificationRoute(await signed({nonce:'3'.repeat(32)}),e,{owner,fetcher:fail,now})).status,200);assert.equal(deliveries,1);
  const expired=async()=>new Response(null,{status:410});
  assert.equal((await notificationRoute(await signed({id:'8'.repeat(64),nonce:'8'.repeat(32)}),e,{owner,fetcher:expired,now})).status,502);assert.equal(AUTH_DB.sqlite.prepare('SELECT count(*) n FROM jonaxi_webpush_subscription').get().n,0);
- assert.match(serviceWorkerScript,/Une nouvelle réponse est disponible/);assert.doesNotMatch(serviceWorkerScript,/addEventListener\('fetch'|cache\.put|https?:\/\//);assert.match(serviceWorkerScript,/\/app\/dialogue\//);assert.match(serviceWorkerScript,/\/app\/oni\//);
+ assert.match(serviceWorkerScript,/Une nouvelle réponse est disponible/);assert.doesNotMatch(serviceWorkerScript,/addEventListener\('fetch'|cache\.put|https?:\/\//);assert.match(serviceWorkerScript,/\/face\?open=notification-axi/);assert.match(serviceWorkerScript,/\/face\?open=oni-pwa/);
  assert.match(ownerPage,/standalone/);assert.match(ownerPage,/pushManager\.subscribe/);assert.match(ownerPage,/visibilitychange/);
 });
 
@@ -98,4 +100,23 @@ test('blank DB GET and signed hook never create schema; owner explicit prepare i
  assert.equal(AUTH_DB.sqlite.prepare('SELECT count(*) n FROM jonaxi_webpush_subscription').get().n,0);
  assert.equal(AUTH_DB.sqlite.prepare('SELECT count(*) n FROM passkeys').get().n,1);
  assert.match(ownerPage,/Autorisation locale conservée/);assert.match(serviceWorkerScript,/Axi a répondu/);assert.match(serviceWorkerScript,/Oni a répondu/);
+});
+
+// Execute the actual click handler and the Face ID success destination script in isolation.
+test('notification click carries a fixed target through mandatory Face ID; legacy standalone resumes directly',async()=>{
+ const events={},opened=[];let closed=0,skipped=0,settled;const self={location:{origin},addEventListener:(k,fn)=>events[k]=fn,skipWaiting:async()=>{skipped++}};
+ vm.runInNewContext(serviceWorkerScript,{self,URL,clients:{openWindow:async url=>opened.push(url)}});
+ events.install({waitUntil:p=>settled=p});await settled;assert.equal(skipped,1);
+ const env={JONAXI_PWA_ROUTING_ACTIVE:'true',JONAXI_PWA_EMBED_ENABLED:'false'};
+ const source=await(await worker.fetch(new Request(origin+'/face.js'),env)).text();
+ const a=source.indexOf('location.replace(new URLSearchParams(location.search)'),b=source.indexOf(",'Connexion Face ID validée.')",a);assert.ok(a>0&&b>a);const expr=source.slice(a,b);
+ for(const [agent,target,after] of [['axi','/face?open=notification-axi','/app/dialogue/'],['oni','/face?open=oni-pwa','/app/oni/'],['https://evil.invalid','/face','/cockpit?fresh=1']]){
+  events.notificationclick({notification:{close:()=>closed++,data:{agent}},waitUntil:p=>settled=p});await settled;assert.equal(opened.at(-1),origin+target);
+  let destination;vm.runInNewContext(expr,{URLSearchParams,location:{origin,search:new URL(target,origin).search,replace:x=>destination=x}});assert.equal(destination,after);
+ }
+ assert.equal(closed,3);
+ for(const [search,expected] of [['?open=dialogue-private','/app/dialogue/'],['?open=notification-axi&next=https://evil.invalid','/app/dialogue/'],['?open=https://evil.invalid','/cockpit?fresh=1']]){let to;vm.runInNewContext(expr,{URLSearchParams,location:{origin,search,replace:x=>to=x}});assert.equal(to,expected)}
+ const home=await worker.fetch(new Request(origin+'/app/dialogue/'),env);assert.equal(home.status,303);assert.match(home.headers.get('Location'),/face\?open=dialogue-private/);
+ const oni=await worker.fetch(new Request(origin+'/app/oni/'),env);assert.equal(oni.status,303);assert.match(oni.headers.get('Location'),/face\?open=oni-pwa/);
+ const forbidden=await worker.fetch(new Request(origin+'/app/dialogue/api/dialogue'),env);assert.equal(forbidden.status,401);
 });
