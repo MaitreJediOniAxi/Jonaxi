@@ -80,9 +80,16 @@ export async function socialRoute(request,env,token,reply,read=fetch){
     const p=paragraphText(b).split(' | ');
     if(!wanted.has(p[0]))continue;
     if(seen.has(p[0]))throw Error('duplicate action');seen.add(p[0]);
-    if(b.archived!==false||b.in_trash===true||b.parent?.type!=='page_id'||b.parent.page_id!==actionsPage||p.length<5||p[4]!=='Réseaux sociaux'||!['Axicron','Onicron'].includes(p[1])||!['À valider','Approuvé','Refusé','À revoir'].includes(p[3]))continue;
+    if(b.archived!==false||b.in_trash===true||b.parent?.type!=='page_id'||b.parent.page_id!==actionsPage||p.length<5||p[4]!=='Réseaux sociaux'||!['Axicron','Onicron'].includes(p[1])||!['À valider','Approuvé','Refusé','À revoir','Clôturé'].includes(p[3]))continue;
     const marks=p.slice(5).filter(v=>v.startsWith('Décision Maître Jedi'));
     if(p[3]==='À valider'){if(!marks.length)actions.set(p[0],p[3]);continue;}
+    if(p[3]==='Clôturé'){
+     // Prior decisions remain in the record. Only a strictly ordered, authentic-format history
+     // with the final marker after the notification can display closure, never approval.
+     const stamps=marks.map(v=>v.startsWith('Décision Maître Jedi ')?v.slice('Décision Maître Jedi '.length):null);
+     if(stamps.length&&stamps.every((stamp,i)=>date(stamp)&&stamp.length===24&&Date.parse(stamp)>=Date.parse(wanted.get(p[0]).at)&&Date.parse(stamp)<=Date.now()&&(!i||Date.parse(stamp)>Date.parse(stamps[i-1]))))actions.set(p[0],p[3]);
+     continue;
+    }
     const stamp=marks.length===1&&marks[0].startsWith('Décision Maître Jedi ')?marks[0].slice('Décision Maître Jedi '.length):null;
     if(!date(stamp)||stamp.length!==24||Date.parse(stamp)<Date.parse(wanted.get(p[0]).at)||Date.parse(stamp)>Date.now())continue;
     actions.set(p[0],p[3]);
