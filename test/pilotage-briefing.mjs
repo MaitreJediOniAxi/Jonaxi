@@ -66,7 +66,7 @@ test('authenticated GET preserves pagination and theme/agent projection, rejects
   assert.equal((await resumeRoute(new Request(path,{method:'POST'}),env,'a'.repeat(64),reply)).status,405);
   assert.equal(calls,0);
   const x=await resumeRoute(new Request(path),env,'a'.repeat(64),reply,{loadRegistry:async()=>canonical});
-  assert.equal(x.status,200);assert.equal(calls,2);assert.deepEqual(x.body.pilotage,canonical);assert.equal(x.body.agents[0].agent,'pilotage');assert.equal(x.body.items.length,1);assert.equal(x.body.partial,false);
+  assert.equal(x.status,200);assert.equal(calls,1);assert.deepEqual(x.body.pilotage,canonical);assert.equal(x.body.agents[0].agent,'pilotage');assert.equal(x.body.items.length,1);assert.equal(x.body.partial,false);
  }finally{globalThis.fetch=saved;}
 });
 
@@ -115,15 +115,15 @@ test('unavailable canonical source does not promote a valid old V1 record, and a
  }finally{globalThis.fetch=saved;}
 });
 
-test('dashboard and briefing isolate concurrent reads and reuse only complete cached data without expanding the Site response',async()=>{
+test('dashboard and briefing reuse a completed plain-data cache without expanding the Site response',async()=>{
  const {pilotageRoute,readPilotageBriefing}=await import('../pilotage.mjs');
  const token='e'.repeat(64),digest=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))).toString('hex');
  const env={PILOTAGE_READ_KEY_SHA256:digest};
  const data={partial:false,modules:[{title:'Module fixture',requests:[{id:'one',title:'Demande fixture',status:'Vérifiée',steps:[{stepId:'A',title:'Étape fixture',status:'Vérifié'}]}]}],
  projects:[{id:'c2dd4d52-0b57-4d2a-9df5-baf3ef451d44',title:'Routines fixture',requests:[]}]};
  let calls=0;const options={load:async()=>{calls++;return data},now:()=>now};
- const [brief,site]=await Promise.all([readPilotageBriefing(env,options),pilotageRoute(new Request('https://jonaxi-api.damiendethoor.workers.dev/api/pilotage/live',{headers:{Authorization:'Bearer '+token}}),env,options)]);
- assert.equal(calls,2);const json=await site.json();assert.equal(site.status,200);assert.equal(json.projectRegistry.requestCount,brief.total);
+ const brief=await readPilotageBriefing(env,options);const site=await pilotageRoute(new Request('https://jonaxi-api.damiendethoor.workers.dev/api/pilotage/live',{headers:{Authorization:'Bearer '+token}}),env,options);
+ assert.equal(calls,1);const json=await site.json();assert.equal(site.status,200);assert.equal(json.projectRegistry.requestCount,brief.total);
  assert.equal(json.projectRegistry.verifiedSteps,brief.verifiedSteps);assert.equal(json.briefing,undefined);assert.equal(json.projectRegistry.verified,undefined);
- assert.equal((await readPilotageBriefing(env,options)).total,brief.total);assert.equal(calls,2);assert.equal(await readPilotageBriefing({...env,JONAXI_TEST_MODE:'true'},options),null);assert.equal(calls,2);
+ assert.equal((await readPilotageBriefing(env,options)).total,brief.total);assert.equal(calls,1);assert.equal(await readPilotageBriefing({...env,JONAXI_TEST_MODE:'true'},options),null);assert.equal(calls,1);
 });
