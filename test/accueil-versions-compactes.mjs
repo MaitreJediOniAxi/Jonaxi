@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import vm f
 const installed=/installedClientVersion='([^']+)'/.exec(releaseStatusScript)[1],next='V1.49.'+(Number(installed.split('.').at(-1))+1);
 test('Accueil: versions condensées sans effacer le serveur ni le choix explicite de mise à jour',()=>{const d={hidden:true,querySelector:()=>null},label={textContent:'',attrs:{},setAttribute(k,v){this.attrs[k]=v}},button={hidden:true},ctx={d,label,button};vm.createContext(ctx);vm.runInContext(releaseStatusScript,ctx);vm.runInContext('releaseLabel=label;releaseButton=button;releaseText()',ctx);assert.match(label.textContent,/Serveur \?/);assert.equal(button.hidden,true);vm.runInContext('serverRelease=installedClientVersion;releaseText()',ctx);assert.equal(label.textContent,installed+' · Serveur ✓');assert.equal(button.hidden,true);assert.match(label.title,/Version chargée :/);assert.match(label.attrs['aria-label'],/Serveur :/);vm.runInContext('serverRelease='+JSON.stringify(next)+';releaseText()',ctx);assert.match(label.textContent,/→ \./);assert.equal(button.hidden,false);assert.ok(label.title.includes(next));d.hidden=false;vm.runInContext('releaseText()',ctx);assert.equal(label.textContent,'Version chargée : '+installed+' · Serveur : '+next);assert.equal(button.hidden,false)});
 test('Accueil place le titre dans le cadre unique, garde Face ID et reparenting du même indicateur entre accueil et module; pied de page centré et compact',()=>{assert.match(themeV8Css,/\.mast\[hidden\]\{display:none!important\}/);assert.match(themeV8Css,/\.v8-footer\{flex-wrap:nowrap;justify-content:center/);assert.match(themeV8Script,/mast.hidden=false/);assert.match(cockpitMarkup(),/<header class="mast"><h1>JONAXI<\/h1>/);assert.doesNotMatch(themeV8Script,/ESPACE PRIVÉ · FACE ID/);assert.match(themeV8Script,/meta.replaceChildren\(secure\)/);assert.match(themeV8Script,/footer.insertBefore\(releaseHost,meta\)/);assert.match(themeV8Script,/d.before\(releaseHost\)/);assert.match(cockpitMarkup(),/Face ID ✓/);assert.match(cockpitMarkup(),/installedClientVersion/);assert.match(themeV8Css,/#jonaxi-release-status button:not\(\[hidden\]\)/)});
-test('Conseil Accueil : un seul cadre cliquable, titre gauche et trois portraits/texte Équipe à droite',()=>{
+test('Conseil Accueil : un seul cadre cliquable, titres gauche/droite alignés et même typographie, trois portraits/Équipe conservés',()=>{
  const make=(tag,txt,cls)=>({tag,txt,cls,dataset:{},children:[],setAttribute(){},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes}});
  const councilBtn=make('button'),mast=make('header',null,'mast'),conversations=make('div'),cardText=(title,sub)=>[make('span',title,'v8-main'),make('span',sub,'v8-sub')];
  const document={createElement:tag=>make(tag)};
@@ -20,11 +20,15 @@ test('Conseil Accueil : un seul cadre cliquable, titre gauche et trois portraits
  assert.doesNotMatch(themeV8Script,/v8-home-duo|v8-single-conversation/);
  assert.match(themeV8Css,/\.v8-home-unified\{grid-template-columns:1fr/);
  assert.match(themeV8Css,/\.v8-home-unified #jonaxi-council-module\{display:grid!important;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
- assert.match(themeV8Css,/\.v8-home-unified \.mast:not\(\[hidden\]\)\{display:grid;place-items:center;min-width:0;margin:0;padding:0;border:0;background:transparent/);
+ assert.match(themeV8Css,/\.v8-home-unified \.mast:not\(\[hidden\]\)\{display:block;grid-column:1;grid-row:1;align-self:baseline;min-width:0;margin:0;padding:0;border:0;background:transparent/);
+ assert.match(themeV8Css,/\.v8-home-unified \.mast h1,\.v8-board \.v8-home-unified #jonaxi-council-module \.v8-main\{font-size:clamp\(17px,4\.5vw,20px\);font-weight:750;line-height:1\.15;letter-spacing:\.015em/);
+ assert.match(themeV8Css,/\.v8-home-unified #jonaxi-council-module \.v8-main\{grid-column:2;grid-row:1;align-self:baseline/);
+ assert.match(themeV8Css,/\.v8-home-unified \.v8-home-command\{display:contents/);
  assert.match(themeV8Css,/@media\(max-width:350px\)\{\.v8-board \.v8-home-unified #jonaxi-council-module \.v8-portrait-row/);
  // À 320 px, les 3 portraits (70px) rentrent dans la moitié droite du cadre
- // (env. 125px intérieur), et « Équipe » conserve une ligne à lui.
+ // et « Équipe » peut rester à côté ou revenir à la ligne sans déborder.
  const portraitsWidth=32+2*27-2*11+2*3;
  assert.ok(portraitsWidth<((320-2*20-8)/2-2*9));
- assert.match(themeV8Css,/\.v8-home-unified #jonaxi-council-module \.v8-team\{flex-basis:100%/);
+ assert.match(themeV8Css,/\.v8-home-unified #jonaxi-council-module \.v8-portrait-row\{grid-column:2;grid-row:2;[^}]*flex-wrap:wrap/);
+ assert.match(themeV8Css,/\.v8-home-unified #jonaxi-council-module \.v8-sub\{grid-column:2;grid-row:3/);
 });
