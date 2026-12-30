@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {mailReadRoute,mailReadReady} from '../web-modules/mail-read-relay.mjs';
+import {createHash} from 'node:crypto';
+const agent='a'.repeat(64),digest=createHash('sha256').update(agent).digest('hex');
+const origin='https://jonaxi-api.damiendethoor.workers.dev',uuid=n=>'c1942551-b2da-4023-8a3d-66bd105d00'+String(n).padStart(2,'0');
+function fixture(){
+ const sql=new DatabaseSync(':memory:');
+ const db={prepare(q){return wrap(sql.prepare(q),[]);}};
+ function wrap(s,args){return {bind(...a){return wrap(s,a)},async run(){return s.run(...args)},async first(){return s.get(...args)??null}}}
+ const env={AUTH_DB:db,JONAXI_ENABLE_MAIL_READ_RELAY:'true',JONAXI_MAIL_READ_AGENT_SHA256:digest};
+ const x={id:'exact',folder:'folder',epoch:uuid(1),offset:0,requestId:uuid(2)};
+ let now=Date.parse('2026-12-30T16:30:00Z'),snapshot={at:new Date(now).toISOString(),epoch:x.epoch,folder:{id:x.folder},offset:0,items:[{id:x.id,unread:true}],stale:false};
+ let reads=0;
+ const readFolder=async()=>{reads++;return snapshot;};
+ const call=async(path,payload,opts={})=>{
+  const headers={'Content-Type':'application/json',...(opts.agent?{Authorization:'Bearer '+agent}:{Origin:origin}),...opts.headers};
+  const r=new Request(origin+path,{method:payload===undefined?'GET':'POST',headers,...(payload===undefined?{}:{body:JSON.stringify(payload)})});
+  const result=await mailReadRoute(r,opts.env||env,{owner:async()=>opts.owner!==false,readFolder,clock:()=>now});return {status:result.status,body:await result.json()};
+ };
+ return {sql,env,x,call,setSnapshot:p=>snapshot={...snapshot,...p},advance:ms=>now+=ms,reads:()=>reads};
+}
+const request='/api/mail/read-request',status='/api/mail/read-status',claim='/api/mail/read-claim',finish='/api/mail/read-finish';
+test('disabled and conflicting send credential fail closed',async()=>{const f=fixture();assert.equal(mailReadReady({...f.env,JONAXI_RELAY_AGENT_SHA256:digest}),false);assert.equal((await f.call(request,f.x,{env:{...f.env,JONAXI_ENABLE_MAIL_READ_RELAY:'false'}})).status,404);assert.equal(f.reads(),0)});
+test('owner session, exact origin, csrf, methods and shape',async()=>{const f=fixture();for(const [x,opts,want] of [[f.x,{owner:false},401],[f.x,{headers:{Origin:'https://evil'}},403],[f.x,{headers:{'Sec-Fetch-Site':'cross-site'}},403],[{...f.x,extra:true},{},400]])assert.equal((await f.call(request,x,opts)).status,want);assert.equal((await f.call(request,undefined)).status,403);assert.equal(f.reads(),0);assert.equal((await f.call(claim,{},{})).status,403)});
+test('exact id, folder, epoch, offset, fresh non-lu only',async()=>{for(const p of [{stale:true},{items:[]},{items:[{id:'exact',unread:false}]},{items:[{id:'exact',unread:true},{id:'exact',unread:true}]},{epoch:uuid(8)},{folder:{id:'other'}},{offset:4},{at:'2026-12-30T15:00:00Z'}]){const f=fixture();f.setSnapshot(p);assert.equal((await f.call(request,f.x)).status,409)}});
+test('atomic one claim and strictly bound receipt, no optimistic lu',async()=>{const f=fixture();assert.equal((await f.call(request,f.x)).status,202);assert.equal((await f.call(request,f.x)).body.state,'requested');assert.equal((await f.call(request,{...f.x,id:'other'})).status,409);assert.equal((await f.call(request,{...f.x,requestId:uuid(3)})).status,409);assert.equal((await f.call(status+'?requestId='+f.x.requestId,undefined)).body.state,'requested');const j=(await f.call(claim,{}, {agent:true})).body.job;assert.equal(j.id,f.x.id);assert.equal(j.folder,f.x.folder);assert.equal((await f.call(claim,{}, {agent:true})).body.job,null);assert.equal((await f.call(status+'?requestId='+f.x.requestId,undefined)).body.state,'requested');assert.equal((await f.call(finish,{requestId:j.requestId,claimToken:'b'.repeat(64),state:'confirmed'},{agent:true})).status,409);const receipt={requestId:j.requestId,claimToken:j.claimToken,state:'confirmed'};assert.equal((await f.call(finish,receipt,{agent:true})).body.state,'confirmed');assert.equal((await f.call(finish,receipt,{agent:true})).body.state,'confirmed');assert.equal((await f.call(status+'?requestId='+f.x.requestId,undefined)).body.state,'confirmed')});
+test('claim revalidates snapshot, no stale command emission',async()=>{const f=fixture();await f.call(request,f.x);f.setSnapshot({stale:true});assert.equal((await f.call(claim,{}, {agent:true})).body.job,null);assert.equal((await f.call(status+'?requestId='+f.x.requestId,undefined)).body.state,'failed')});
+test('expired unclaimed job never emitted; uncertain claim blocks another epoch',async()=>{const f=fixture();await f.call(request,f.x);f.advance(300001);assert.equal((await f.call(claim,{}, {agent:true})).body.job,null);assert.equal((await f.call(status+'?requestId='+f.x.requestId,undefined)).body.state,'failed');const g=fixture();await g.call(request,g.x);const j=(await g.call(claim,{}, {agent:true})).body.job;g.advance(120001);assert.equal((await g.call(status+'?requestId='+g.x.requestId,undefined)).body.state,'uncertain');assert.equal((await g.call(finish,{requestId:j.requestId,claimToken:j.claimToken,state:'confirmed'},{agent:true})).status,409);g.setSnapshot({epoch:uuid(6)});assert.equal((await g.call(request,{...g.x,epoch:uuid(6),requestId:uuid(7)})).status,409);assert.equal((await g.call(claim,{}, {agent:true})).body.job,null)});

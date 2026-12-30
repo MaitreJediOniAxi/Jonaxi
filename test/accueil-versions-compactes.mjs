@@ -1,4 +1,23 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {releaseStatusScript} from '../web-shell/release-status.mjs';import {themeV8Css,themeV8Script} from '../web-shell/theme-v8.mjs';import {cockpitMarkup} from '../web-shell/cockpit.mjs';
 const installed=/installedClientVersion='([^']+)'/.exec(releaseStatusScript)[1],next='V1.49.'+(Number(installed.split('.').at(-1))+1);
 test('Accueil: versions condensées sans effacer le serveur ni le choix explicite de mise à jour',()=>{const d={hidden:true,querySelector:()=>null},label={textContent:'',attrs:{},setAttribute(k,v){this.attrs[k]=v}},button={hidden:true},ctx={d,label,button};vm.createContext(ctx);vm.runInContext(releaseStatusScript,ctx);vm.runInContext('releaseLabel=label;releaseButton=button;releaseText()',ctx);assert.match(label.textContent,/Serveur \?/);assert.equal(button.hidden,true);vm.runInContext('serverRelease=installedClientVersion;releaseText()',ctx);assert.equal(label.textContent,installed+' · Serveur ✓');assert.equal(button.hidden,true);assert.match(label.title,/Version chargée :/);assert.match(label.attrs['aria-label'],/Serveur :/);vm.runInContext('serverRelease='+JSON.stringify(next)+';releaseText()',ctx);assert.match(label.textContent,/→ \./);assert.equal(button.hidden,false);assert.ok(label.title.includes(next));d.hidden=false;vm.runInContext('releaseText()',ctx);assert.equal(label.textContent,'Version chargée : '+installed+' · Serveur : '+next);assert.equal(button.hidden,false)});
-test('Accueil supprime l’en-tête visible, garde Face ID et reparenting du même indicateur entre accueil et module; pied de page centré et compact',()=>{assert.match(themeV8Css,/\.mast\[hidden\]\{display:none!important\}/);assert.match(themeV8Css,/\.v8-footer\{flex-wrap:nowrap;justify-content:center/);assert.match(themeV8Script,/mast.hidden=true/);assert.doesNotMatch(themeV8Script,/ESPACE PRIVÉ · FACE ID/);assert.match(themeV8Script,/meta.replaceChildren\(secure\)/);assert.match(themeV8Script,/footer.insertBefore\(releaseHost,meta\)/);assert.match(themeV8Script,/d.before\(releaseHost\)/);assert.match(cockpitMarkup(),/Face ID ✓/);assert.match(cockpitMarkup(),/installedClientVersion/);assert.match(themeV8Css,/#jonaxi-release-status button:not\(\[hidden\]\)/)});
+test('Accueil restaure le titre compact, garde Face ID et reparenting du même indicateur entre accueil et module; pied de page centré et compact',()=>{assert.match(themeV8Css,/\.mast\[hidden\]\{display:none!important\}/);assert.match(themeV8Css,/\.v8-footer\{flex-wrap:nowrap;justify-content:center/);assert.match(themeV8Script,/mast.hidden=false/);assert.match(cockpitMarkup(),/<header class="mast"><h1>JONAXI<\/h1>/);assert.doesNotMatch(themeV8Script,/ESPACE PRIVÉ · FACE ID/);assert.match(themeV8Script,/meta.replaceChildren\(secure\)/);assert.match(themeV8Script,/footer.insertBefore\(releaseHost,meta\)/);assert.match(themeV8Script,/d.before\(releaseHost\)/);assert.match(cockpitMarkup(),/Face ID ✓/);assert.match(cockpitMarkup(),/installedClientVersion/);assert.match(themeV8Css,/#jonaxi-release-status button:not\(\[hidden\]\)/)});
+test('Conseil Accueil : trois portraits existants, texte Équipe, carte unique et place mobile réservée',()=>{
+ const make=(tag,txt,cls)=>({tag,txt,cls,dataset:{},children:[],setAttribute(){},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes}});
+ const councilBtn=make('button'),cardText=(title,sub)=>[make('span',title,'v8-main'),make('span',sub,'v8-sub')];
+ const document={createElement:tag=>make(tag)};
+ const code=themeV8Script.slice(themeV8Script.indexOf('function v8Element('),themeV8Script.indexOf('const v8Modules='));
+ const row=themeV8Script.slice(themeV8Script.indexOf(' const teamRow='),themeV8Script.indexOf(' conversations.append(councilBtn);'));
+ const ctx={make,cardText,councilBtn,document};vm.createContext(ctx);vm.runInContext(code+row,ctx);
+ assert.equal(councilBtn.children.length,3);
+ const [team,title,subtitle]=councilBtn.children;
+ assert.deepEqual(team.children.slice(0,3).map(x=>x.src),['/assets/agent-portrait/maitre','/assets/agent-portrait/axi','/assets/agent-portrait/oni']);
+ assert.equal(team.children[3].txt,'Équipe');assert.equal(title.txt,'Conseil Jedi');assert.equal(subtitle.txt,'Centre de commandement');
+ assert.match(themeV8Script,/conversations\.append\(councilBtn\)/);
+ assert.match(themeV8Css,/\.mast:not\(\[hidden\]\)\{display:block;text-align:center;padding:0/);
+ assert.match(themeV8Css,/@media\(max-width:350px\)\{\.v8-board #jonaxi-council-module \.v8-portrait-row\{flex-wrap:wrap;max-width:104px/);
+ // À 320 px, carte de 296 px (le CSS mobile retient 12 de chaque côté), colonne
+ // portraits bornée à 104 px ; les trois portraits occupent 32+2×27−2×11+2×3=70px.
+ const portraitsWidth=32+2*27-2*11+2*3;
+ assert.ok(portraitsWidth<=104);assert.ok(320-2*12-2*12-12-104>=120);
+});

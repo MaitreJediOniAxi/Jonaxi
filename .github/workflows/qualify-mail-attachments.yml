@@ -38,7 +38,8 @@ jobs:
           assert.equal(response.status,200);
           assert.deepEqual((await response.json()).items.filter(x=>x.type==='attachment').map(x=>x.blockId),['aaaaaaaa-1111-2222-3333-111111111111','cccccccc-1111-2222-3333-333333333333']);
           assert.equal(calls,2);
-          const overflow=await list(async()=>Response.json({results:[],has_more:true,next_cursor:'next'}));
+          let overflowPage=0;
+          const overflow=await list(async()=>Response.json({results:[],has_more:true,next_cursor:'next-'+(++overflowPage)}));
           assert.equal(overflow.status,503);
           assert.match(s,/application\/json; charset=utf-8/);
           JS

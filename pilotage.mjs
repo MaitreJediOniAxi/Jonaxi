@@ -1,3 +1,4 @@
+import {statusCounts,statusFields,READY_TTL} from './work-status.mjs';
 import {savePilotageHistory,readPilotageHistory,clearPilotageHistory} from './pilotage-history.mjs';
 import {projectObservedDurations} from './observed-durations.mjs';
 import {pilotageSource,assignmentFields} from './projects.js';
@@ -37,7 +38,7 @@ const active=(x,now)=>x?.status==='En cours'&&x.activity?.state==='active'&&x.ow
 // Count leaf steps once per request; never add parent tasks, personal projects, or routine executions.
 const ROUTINES_PROJECT='c2dd4d52-0b57-4d2a-9df5-baf3ef451d44';
 const REGISTRY_AGENTS=['Axicron','Hermicron','Chronocron','Orchicron','Technicron','Vigicron','Omnicron','Onicron',null];
-const REGISTRY_STATES=new Set(['À faire','En cours','En test','À vérifier','Vérifié','Bloqué','En attente','En pause']);
+const REGISTRY_STATES=new Set(['À faire','En cours','En test','À vérifier','À contrôler','Vérifié','Bloqué','En attente','En pause','Terminé']);
 function collectProjectRegistry(data){
  if(!data||data.partial||!Array.isArray(data.projects)||!Array.isArray(data.modules))return null;
  const requests=new Map(),routines=new Map();
@@ -50,7 +51,7 @@ function collectProjectRegistry(data){
     if(!s||typeof s.stepId!=='string'||!s.stepId||steps.has(s.stepId)||!REGISTRY_STATES.has(s.status))return false;
     steps.set(s.stepId,s);
    }
-   target.set(d.id,{status:d.status,steps});
+   target.set(d.id,{status:d.status,owner:d.owner,workCause:d.workCause,steps});
   }
   return true;
  }
@@ -71,7 +72,8 @@ export function projectRegistryProjection(data){
  let stepCount=0,verifiedSteps=0,routineStepCount=0;
  for(const {steps} of requests.values())for(const s of steps.values()){
   stepCount++;
-  if(s.status==='Vérifié'){verifiedSteps++;continue;}
+  if(s.status==='Vérifié')verifiedSteps++;
+  if(statusFields(s).displayStatus==='Terminé')continue;
   // Existing assignmentFields checks canonical agent, authorized reference, and owner.
   const agent=assignmentFields(s).assignedAgent??null;
   const row=assigned.get(agent)||assigned.get(null);row.remaining++;
@@ -82,11 +84,11 @@ export function projectRegistryProjection(data){
   else remainingStepStatuses.other++;
  }
  for(const {steps} of routines.values())routineStepCount+=steps.size;
- return {complete:true,requestCount:requests.size,stepCount,verifiedSteps,routineRequestCount:routines.size,routineStepCount,remainingByAgent:[...assigned.values()],remainingStepStatuses};
+ return {complete:true,requestCount:requests.size,stepCount,verifiedSteps,routineRequestCount:routines.size,routineStepCount,remainingByAgent:[...assigned.values()],remainingStepStatuses,requestStatusCounts:statusCounts([...requests.values()]),stepStatusCounts:statusCounts([...requests.values()].flatMap(r=>[...r.steps.values()])),routineRequestStatusCounts:statusCounts([...routines.values()]),routineStepStatusCounts:statusCounts([...routines.values()].flatMap(r=>[...r.steps.values()]))};
 }
 // Briefing needs the same registry, with request status explicitly distinct from leaf status.
 // Completed-by-closure requests are not represented as a successful verification.
-const BRIEFING_REQUEST_STATES=new Set(['À évaluer','Planifiée','En cours','En test','En attente','À valider','À vérifier','Vérifiée','Clôturée']);
+const BRIEFING_REQUEST_STATES=new Set(['À évaluer','Planifiée','En cours','En test','En attente','À valider','À vérifier','Vérifiée','Clôturée','Bloqué','En pause','Terminé']);
 export function pilotageBriefingProjection(data,now=Date.now()){
  const registry=collectProjectRegistry(data),counts=projectRegistryProjection(data);
  if(!registry||!counts||!Number.isSafeInteger(now))return null;
@@ -96,7 +98,7 @@ export function pilotageBriefingProjection(data,now=Date.now()){
  return {at:new Date(now).toISOString(),scope:'JONAXI',canonical:true,stale:false,
   total:counts.requestCount,verified:count('Vérifiée'),inTest:count('En test'),inProgress:count('En cours'),
   closed:count('Clôturée'),reviewParents:count('À vérifier'),blockedSteps:counts.remainingStepStatuses.blocked,
-  stepCount:counts.stepCount,verifiedSteps:counts.verifiedSteps,remainingSteps:counts.stepCount-counts.verifiedSteps,
+  stepCount:counts.stepCount,verifiedSteps:counts.verifiedSteps,remainingSteps:counts.stepCount-counts.stepStatusCounts.Terminé,requestStatusCounts:counts.requestStatusCounts,stepStatusCounts:counts.stepStatusCounts,routineRequestStatusCounts:counts.routineRequestStatusCounts,routineStepStatusCounts:counts.routineStepStatusCounts,
   routineRequestCount:counts.routineRequestCount,routineStepCount:counts.routineStepCount,blockers:[]};
 }
 export function pilotageProjection(data,now=Date.now()){
@@ -151,7 +153,7 @@ let cached=null,generation=0,revokedKey=null,revokedThrough=0;
 async function readPilotageBundle(env,{load=pilotageSource,now=()=>Date.now(),ownerOptIn=false}={}){
  const key=env.PILOTAGE_READ_KEY_SHA256,time=now();
  if(env.JONAXI_TEST_MODE==='true'||!(/^[a-f0-9]{64}$/.test(key??'')))throw Error('source-indisponible');
- if(cached?.key===key&&time-cached.at>=0&&time-cached.at<20000)return cached.value;
+ if(cached?.key===key&&time-cached.at>=0&&time-cached.at<20000&&(!cached.value.workPlan?.readyFile?.confirmed||time-Date.parse(cached.value.workPlan.readyFile.at)<READY_TTL))return cached.value;
  const revision=++generation;
  let data;try{data=await load(env);}catch(error){if(/^Notion HTTP (401|403|404)$/.test(error?.message??'')){revokedKey=key;revokedThrough=generation;if(cached?.key===key)cached=null;await clearPilotageHistory(env,now(),ownerOptIn);}throw error;}
  if(revokedKey===key&&revision<=revokedThrough)throw Error('source-auth-fenced');
