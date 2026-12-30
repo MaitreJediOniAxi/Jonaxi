@@ -130,19 +130,19 @@ main[data-jonaxi-module-open="1"] .board.v8-board,main[data-jonaxi-module-open="
  .panel:not([hidden]):has(> iframe){display:block;min-height:0}
  .panel:not([hidden]) > iframe{position:relative!important;inset:auto!important;display:block;width:100%!important;height:calc(100vh - 160px)!important;height:calc(100svh - 160px)!important;min-height:360px!important;flex:none;border:0}
 }
-/* Accueil : un seul cadre Conseil cliquable sur toute sa largeur. Logo et équipe à l'intérieur. */
+/* Accueil : un seul cadre Conseil, JONAXI et Conseil Jedi sur la même ligne typographique. */
 .v8-board .v8-home-unified{grid-template-columns:1fr;gap:0}
-.v8-board .v8-home-unified #jonaxi-council-module{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;align-items:center!important;justify-items:stretch;min-height:110px;gap:8px;padding:12px!important;text-align:center!important}
-.v8-board .v8-home-unified .mast:not([hidden]){display:grid;place-items:center;min-width:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;text-align:center;align-self:stretch}
-.v8-board .v8-home-unified .mast h1{font-size:clamp(20px,5.3vw,27px);line-height:1.15;letter-spacing:.045em;font-weight:750;max-width:100%;margin:0}
-.v8-board .v8-home-unified .v8-home-command{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-width:0}
-.v8-board .v8-home-unified #jonaxi-council-module .v8-main{max-width:100%;margin:0;font-size:16px;line-height:1.15;text-align:center;overflow-wrap:normal}
-.v8-board .v8-home-unified #jonaxi-council-module .v8-sub{max-width:100%;margin:0;line-height:1.15;text-align:center;overflow-wrap:normal}
-.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row{gap:4px;max-width:100%;height:auto;min-height:34px;justify-content:center;flex-wrap:wrap}
-.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:36px;height:36px}
-.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:30px;height:30px;margin-left:-13px;margin-top:0}
+.v8-board .v8-home-unified #jonaxi-council-module{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto;align-content:center;align-items:center!important;justify-items:stretch;min-height:90px;gap:3px 8px;padding:8px 12px!important;text-align:center!important}
+.v8-board .v8-home-unified .mast:not([hidden]){display:block;grid-column:1;grid-row:1;align-self:baseline;min-width:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;text-align:center}
+.v8-board .v8-home-unified .v8-home-command{display:contents}
+.v8-board .v8-home-unified .mast h1,.v8-board .v8-home-unified #jonaxi-council-module .v8-main{font-size:clamp(17px,4.5vw,20px);font-weight:750;line-height:1.15;letter-spacing:.015em;max-width:100%;margin:0;text-align:center;white-space:nowrap;overflow-wrap:normal}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-main{grid-column:2;grid-row:1;align-self:baseline}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-sub{grid-column:2;grid-row:3;max-width:100%;margin:0;line-height:1.15;text-align:center;overflow-wrap:normal}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row{grid-column:2;grid-row:2;gap:4px;max-width:100%;height:auto;min-height:30px;justify-content:center;flex-wrap:wrap}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:34px;height:34px}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:29px;height:29px;margin-left:-12px;margin-top:0}
 .v8-board .v8-home-unified #jonaxi-council-module .v8-team{font-size:11px;white-space:nowrap;line-height:1}
-@media(max-width:350px){.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row{gap:3px}.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:32px;height:32px}.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:27px;height:27px;margin-left:-11px}.v8-board .v8-home-unified #jonaxi-council-module .v8-team{flex-basis:100%}.v8-board .v8-home-unified #jonaxi-council-module .v8-main{font-size:15px}}
+@media(max-width:350px){.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row{gap:3px}.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:32px;height:32px}.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:27px;height:27px;margin-left:-11px}}
 
 `;
 export const themeV8Script = `
