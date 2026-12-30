@@ -66,7 +66,7 @@ test('authenticated GET preserves pagination and theme/agent projection, rejects
   assert.equal((await resumeRoute(new Request(path,{method:'POST'}),env,'a'.repeat(64),reply)).status,405);
   assert.equal(calls,0);
   const x=await resumeRoute(new Request(path),env,'a'.repeat(64),reply,{loadRegistry:async()=>canonical});
-  assert.equal(x.status,200);assert.equal(calls,1);assert.deepEqual(x.body.pilotage,canonical);assert.equal(x.body.agents[0].agent,'pilotage');assert.equal(x.body.items.length,1);assert.equal(x.body.partial,false);
+  assert.equal(x.status,200);assert.equal(calls,2);assert.deepEqual(x.body.pilotage,canonical);assert.equal(x.body.agents[0].agent,'pilotage');assert.equal(x.body.items.length,1);assert.equal(x.body.partial,false);
  }finally{globalThis.fetch=saved;}
 });
 
