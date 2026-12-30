@@ -32,5 +32,5 @@ test('Native core and standalone routes remain owner-guarded; no token or sessio
   const anon=await worker.fetch(new Request(origin+href),env);assert.equal(anon.status,303);assert.match(anon.headers.get('Location'),/\/face/);
   const owner=await worker.fetch(new Request(origin+href,{headers:{Cookie:'__Host-jonaxi='+'f'.repeat(64)}}),env);assert.equal(owner.status,href.startsWith('/app/')?503:200);assert.equal(owner.headers.get('Set-Cookie'),null);
  }
- const health=await(await worker.fetch(new Request(origin+'/health/version'),env)).json();assert.equal(health.version,'V1.49.142');assert.equal(health.pwaInternalNavigation,false);assert.equal(health.pwaNavigationMode,'same-origin-standalone');assert.equal(revokes,0);
+ const health=await(await worker.fetch(new Request(origin+'/health/version'),env)).json();assert.equal(health.version,'V1.49.143');assert.equal(health.pwaInternalNavigation,false);assert.equal(health.pwaNavigationMode,'same-origin-standalone');assert.equal(revokes,0);
 });
