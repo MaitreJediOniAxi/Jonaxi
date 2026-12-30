@@ -130,6 +130,14 @@ main[data-jonaxi-module-open="1"] .board.v8-board,main[data-jonaxi-module-open="
  .panel:not([hidden]):has(> iframe){display:block;min-height:0}
  .panel:not([hidden]) > iframe{position:relative!important;inset:auto!important;display:block;width:100%!important;height:calc(100vh - 160px)!important;height:calc(100svh - 160px)!important;min-height:360px!important;flex:none;border:0}
 }
+/* Accueil : titre seul, compact, et trois portraits déjà autorisés. */
+.v8-board .mast:not([hidden]){display:block;text-align:center;padding:0;margin:0 0 -7px}
+.v8-board .mast h1{font-size:clamp(22px,6vw,27px);line-height:1.15;letter-spacing:.045em;font-weight:750}
+.v8-board #jonaxi-council-module .v8-portrait-row{gap:4px;max-width:100%;height:auto;min-height:44px}
+.v8-board #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:36px;height:36px}
+.v8-board #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:30px;height:30px;margin-left:-13px;margin-top:0}
+.v8-board #jonaxi-council-module .v8-team{font-size:11px;white-space:nowrap}
+@media(max-width:350px){.v8-board #jonaxi-council-module .v8-portrait-row{flex-wrap:wrap;max-width:104px;gap:3px}.v8-board #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:32px;height:32px}.v8-board #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:27px;height:27px;margin-left:-11px}.v8-board #jonaxi-council-module .v8-team{flex-basis:100%;line-height:1;}}
 `;
 export const themeV8Script = `
 const v8Icons={
@@ -202,7 +210,7 @@ function installV8Layout(){
  const tile=(button,icon,title,sub,accent,badge)=>{const label=make('span',null,'v8-tile-label');label.append(make('span',title,'v8-tile-title'),make('span',sub,'v8-tile-sub'));if(badge)label.append(badge);button.setAttribute('style','--tile-accent:'+accent);button.replaceChildren(v8Icon(icon),label);return button;};
  board.classList.add('v8-board');
  const masterRow=make('div',null,'v8-portrait-row');masterRow.append(v8Portrait('maitre'),hello);jarvisBtn.replaceChildren(masterRow,...cardText('Dialogue privé','Parler à Axi'));
- const teamRow=make('div',null,'v8-portrait-row');teamRow.append(v8Portrait('axi'),v8Portrait('oni'),make('span','Équipe','v8-team'));councilBtn.replaceChildren(teamRow,...cardText('Conseil Jedi','Centre de commandement'));
+ const teamRow=make('div',null,'v8-portrait-row');teamRow.append(v8Portrait('maitre'),v8Portrait('axi'),v8Portrait('oni'),make('span','Équipe','v8-team'));councilBtn.replaceChildren(teamRow,...cardText('Conseil Jedi','Centre de commandement'));
  conversations.append(councilBtn);
  const mailCount=mailBtn.querySelector('small');tile(mailBtn,'inbox','Mails à traiter','Tes suivis','#f2bb75',mailCount);tile(actionsBtn,'actions','Actions','Tes décisions','#f2bb75',actionBadge);
  priorities.append(actionsBtn,mailBtn);board.insertBefore(conversations,homeGrid);board.insertBefore(priorities,homeGrid);
@@ -214,7 +222,7 @@ function installV8Layout(){
  const challenge=homeGrid.querySelector('[data-jonaxi-module="Challenge"]');if(challenge)homeGrid.append(tile(challenge,'challenge','Challenge','Amélioration continue','#5bd9f7'));
  const stash=make('div',null,'v8-hidden');stash.id='v8-legacy-controls';stash.append(jarvisBtn,document.getElementById('voice'),document.getElementById('nextToday'));board.append(stash);
  const notifications=document.getElementById('jonaxi-notifications-link');if(notifications)board.append(notifications);
- const footer=make('footer',null,'v8-footer'),date=document.getElementById('date'),meta=board.querySelector('.meta');const initialReleaseHost=document.getElementById('jonaxi-release-status');if(date){date.title=date.textContent;date.textContent=new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'});footer.append(date);}if(initialReleaseHost)footer.append(initialReleaseHost);if(meta)footer.append(meta);board.append(footer);mast.hidden=true;
+ const footer=make('footer',null,'v8-footer'),date=document.getElementById('date'),meta=board.querySelector('.meta');const initialReleaseHost=document.getElementById('jonaxi-release-status');if(date){date.title=date.textContent;date.textContent=new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'});footer.append(date);}if(initialReleaseHost)footer.append(initialReleaseHost);if(meta)footer.append(meta);board.append(footer);mast.hidden=false;
  v8Status=document.getElementById('cockpit-status');v8StatusHome=make('div',null,'v8-hidden');v8Status.before(v8StatusHome);v8StatusHome.append(v8Status);
  const nav=make('nav',null,'v8-nav');nav.setAttribute('aria-label','Raccourcis des modules');const navBtn=(icon,title,fn)=>{const b=make('button');b.type='button';b.append(v8Icon(icon,'v8-nav-icon'),make('span',title));b.onclick=fn;nav.append(b);return b;};
  const home=navBtn('home','Accueil',()=>{if(typeof closePwaEmbed==='function'&&closePwaEmbed('home'))return;if(typeof returnCockpitHome==='function')returnCockpitHome();else if(typeof v8ReturnHome==='function')v8ReturnHome();else{v8StashStatus();d.hidden=true;d.replaceChildren();history.replaceState(null,'','/cockpit');window.scrollTo(0,0);refreshCockpitStatus()}}),navActions=navBtn('actions','Actions',()=>{if(typeof closePwaEmbed==='function'&&closePwaEmbed('actions'))return;actionsBtn.click()}),navCouncil=navBtn('conseil','Conseil',()=>{if(typeof closePwaEmbed==='function'&&closePwaEmbed('conseil'))return;councilBtn.click()});const nb=make('span','—','actioncount');navActions.append(nb);d.before(nav);

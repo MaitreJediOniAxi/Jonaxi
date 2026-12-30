@@ -12,6 +12,8 @@ import {actionsRoute} from "./web-modules/actions.mjs";
 import {dialogueChatRoute,dialogueStatusRoute} from "./web-modules/dialogue.mjs";
 import {cockpitResponse} from "./web-shell/cockpit.mjs";
 import {messagerieRoute} from "./web-modules/messagerie.mjs";
+import {mailReadPath,mailReadRoute} from "./web-modules/mail-read-relay.mjs";
+import {readMailFolder} from "./web-modules/mail-directory.mjs";
 import {socialRoute} from './web-modules/social.mjs';
 import {veillesRoute} from "./web-modules/veilles.mjs";
 import {challengeRoute} from "./web-modules/challenge.mjs";
@@ -115,6 +117,7 @@ export default {
         return new Response(null,{status:302,headers:{Location:source.href,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
       }catch{return reply({error:"Fichier indisponible"},502);}
     }
+    if(mailReadPath(url.pathname))return mailReadRoute(request,env,{owner:()=>verifiedOwner(env,token),readFolder:readMailFolder});
     if (url.pathname === "/api/modules/messagerie") return messagerieRoute(request,env,token,reply);
     if (url.pathname === "/api/modules/reseaux-sociaux") return socialRoute(request,env,token,reply);
     if (url.pathname === "/api/modules/veilles") return veillesRoute(request,env,token,reply);
