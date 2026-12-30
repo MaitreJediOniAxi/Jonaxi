@@ -32,13 +32,13 @@ test('refuse manual 3xx or opaqueredirect or followed redirect, never parse body
  }
  let calls=0;const read=async()=>{calls++;throw Error('unreachable')};assert.equal(await isReadWakeReady({...env,JONAXI_MAIL_READ_SITE_ORIGIN:origin+'/other'},{read,clock}),false);assert.equal(calls,0);
 });
-test('source route, dedicated D1 migration and tracked configuration OFF; Worker unchanged UI entry and no global claim',async()=>{
+test('source route, dedicated D1 migration and tracked configuration qualification only; Worker unchanged UI entry and no global claim',async()=>{
  const {readFileSync}=await import('node:fs');const file=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
  const worker=file('worker.js'),relay=file('web-modules/mail-read-relay.mjs'),schema=file('mail-read-schema.sql'),cfg=JSON.parse(file('wrangler.jsonc'));
  assert.match(worker,/if\(mailReadPath\(url\.pathname\)\)return mailReadRoute\(request,env,\{owner:\(\)=>verifiedOwner\(env,token\),readFolder:readMailFolder\}\)/);
  assert.match(worker,/return messagerieRoute\(request,env,token,reply,\{owner:\(\)=>verifiedOwner\(env,token\)\}\)/);
  assert.doesNotMatch(relay,/CREATE\s+TABLE/i);assert.match(schema,/CREATE TABLE IF NOT EXISTS jonaxi_mail_read_v1/);assert.match(schema,/UNIQUE\(target,epoch\)/);
  assert.equal(cfg.d1_databases.find(d=>d.binding==='AUTH_DB').database_name,'jonaxi-auth');
- assert.equal(cfg.vars.JONAXI_ENABLE_MAIL_READ_RELAY,'false');
+ assert.equal(cfg.vars.JONAXI_ENABLE_MAIL_READ_RELAY,'qualification');
  assert.equal(Object.keys(cfg.vars).some(k=>k.startsWith('JONAXI_MAIL_READ_')),false);
 });

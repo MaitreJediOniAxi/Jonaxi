@@ -15,13 +15,13 @@ const fixtures=[{id:'p',name:'00 — Actions',total:0,unread:0,complete:true,at,
 const record=(id,subject,unread=true)=>({id,date:'2026-12-30T06:00:00Z',subject,sender:'Fictif',unread});
 const descend=(el,t)=>[el,...el.children.flatMap(x=>descend(x,t))].filter(t);
 const settle=()=>new Promise(r=>setImmediate(r));
-function setup({stale=false,fail=false,malformed=false,relayDirectory=true,relayFolder=true}={}){
+function setup({stale=false,fail=false,malformed=false,relayDirectory=true,relayFolder=true,mode}={}){
  const d=new E('main'),calls=[],posts=[];let marked=false;
  const readMailQueueJson=async url=>{
-  calls.push(url);if(url.includes('view=directory'))return {at,epoch,readRelayEnabled:relayDirectory,folders:fixtures.map(f=>({...f,unread:f.id==='a'&&marked?1:f.unread})),stale};
+  calls.push(url);if(url.includes('view=directory'))return {at,epoch,readRelayEnabled:relayDirectory,readRelayMode:mode,folders:fixtures.map(f=>({...f,unread:f.id==='a'&&marked?1:f.unread})),stale};
   if(url.includes('view=folder')){const u=new URL(url,'https://fixture');const folder=fixtures.find(f=>f.id===u.searchParams.get('folder'));const offset=+u.searchParams.get('offset');
    const items=folder.id==='a'?[record(offset?'mail-b':'mail-a',offset?'Fictif deux':'Fictif un',!!offset||!marked)]:[];
-   return {at,readRelayEnabled:relayFolder,epoch:malformed?'bad':epoch,folder:{...folder,unread:folder.id==='a'&&marked?1:folder.unread},offset,items,nextOffset:folder.id==='a'&&offset===0?1:null,stale};
+   return {at,readRelayEnabled:relayFolder,readRelayMode:mode,epoch:malformed?'bad':epoch,folder:{...folder,unread:folder.id==='a'&&marked?1:folder.unread},offset,items,nextOffset:folder.id==='a'&&offset===0?1:null,stale};
   }
   if(url.includes('read-status')){marked=true;return {state:'confirmed'}}
   return {partial:false,items:[{text:'MAIL-ACTION | mail-a | À traiter | Fictif | analyse | proposition | source'}]};
@@ -50,4 +50,11 @@ test('relai OFF ou attestation absente : lecture seulement, aucun bouton ni POST
   const x=setup(flags);await settle();x.get('00 — Actions ·').onclick();await settle();x.get('À traiter ·').onclick();await settle();
   assert.ok(x.get('Non lu · Fictif un'));const status=x.get('Marquer comme lu — synchronisation non raccordée');assert.equal(status.tagName,'p');assert.ok(!status.onclick);assert.equal(x.posts.length,0);
  }
+});
+
+test('qualification : clics simultanés sur deux mails ne déclenchent qu’une demande réelle',async()=>{
+ const x=setup({mode:'qualification'});await settle();x.get('00 — Actions ·').onclick();await settle();x.get('À traiter ·').onclick();await settle();
+ x.get('Charger les mails suivants').onclick();await settle();const buttons=x.all('Marquer comme lu · qualification');assert.equal(buttons.length,2);
+ const first=buttons[0].onclick(),second=buttons[1].onclick();assert.ok(buttons.every(x=>x.disabled));await Promise.all([first,second]);
+ assert.equal(x.posts.length,1);assert.ok(x.get('Non lu · Fictif un'));assert.ok(x.get('Non lu · Fictif deux'));assert.ok(x.all('Marquer comme lu · qualification').every(b=>b.disabled));
 });

@@ -11,13 +11,15 @@ const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-25
 const eq=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 export const mailReadPath=path=>pathways.has(path);
-export const mailReadReady=env=>transportReady(env)&&env.JONAXI_ENABLE_MAIL_READ_RELAY==='true'&&env.JONAXI_TEST_MODE!=='true'&&HEX.test(env.JONAXI_MAIL_READ_AGENT_SHA256||'')&&!!env.AUTH_DB?.prepare&&(!env.JONAXI_RELAY_AGENT_SHA256||env.JONAXI_RELAY_AGENT_SHA256!==env.JONAXI_MAIL_READ_AGENT_SHA256);
+export const mailReadQualification=env=>env.JONAXI_ENABLE_MAIL_READ_RELAY==='qualification';
+export const mailReadReady=env=>transportReady(env)&&(env.JONAXI_ENABLE_MAIL_READ_RELAY==='true'||mailReadQualification(env))&&env.JONAXI_TEST_MODE!=='true'&&HEX.test(env.JONAXI_MAIL_READ_AGENT_SHA256||'')&&!!env.AUTH_DB?.prepare&&(!env.JONAXI_RELAY_AGENT_SHA256||env.JONAXI_RELAY_AGENT_SHA256!==env.JONAXI_MAIL_READ_AGENT_SHA256);
 // The client button is only shown after configuration, exact owner authorization,
 // migrated schema and live subscription readiness. OFF: no D1/service calls.
 export async function mailReadAvailable(env,{bridgeFetch=fetch,clock=()=>Date.now()}={}){
  if(!mailReadReady(env))return false;
  try{
   await env.AUTH_DB.prepare('SELECT request_id,target,epoch,payload,state,created,expires,claim_hash,claim_until FROM jonaxi_mail_read_v1 LIMIT 0').first();
+  if(mailReadQualification(env)&&await env.AUTH_DB.prepare('SELECT request_id FROM jonaxi_mail_read_v1 LIMIT 1').first())return false;
   return await isReadWakeReady(env,{read:bridgeFetch,clock});
  }catch{return false;}
 }
@@ -55,13 +57,14 @@ export async function mailReadRoute(request,env,{owner=async()=>false,readFolder
    if(!validRequest(x))return reply({error:'Demande mal formée'},400);
    const payload=JSON.stringify([x.folder,x.epoch,x.id,x.offset]),old=await get(x.requestId);
    if(old)return old.payload===payload?reply({requestId:x.requestId,state:publicState(old.state)}):reply({error:'Identifiant déjà utilisé'},409);
+   if(mailReadQualification(env)&&await db.prepare('SELECT request_id FROM jonaxi_mail_read_v1 LIMIT 1').first())return reply({error:'Qualification déjà engagée ; aucun nouveau clic autorisé'},409);
    if(typeof readFolder!=='function'||!await exact(readFolder,env,x,clock))return reply({error:'Relevé périmé, identifiant absent ou mail déjà lu'},409);
    if(!await isReadWakeReady(env,{read:bridgeFetch,clock}))return reply({error:'Abonnement lecture non raccordé'},503);
    if(!await exact(readFolder,env,x,clock))return reply({error:'Relevé périmé, identifiant absent ou mail déjà lu'},409);
    if(clock()>=now+300000)return reply({error:'Délai de demande dépassé'},409);
    const target=await hash(JSON.stringify([x.folder,x.id]));
    // Unique per epoch; unresolved target stays locked even if snapshots advance.
-   const inserted=await db.prepare("INSERT INTO jonaxi_mail_read_v1(request_id,target,epoch,payload,state,created,expires) SELECT ?,?,?,?,'requested',?,? WHERE NOT EXISTS(SELECT 1 FROM jonaxi_mail_read_v1 WHERE target=? AND state IN ('requested','claimed','uncertain')) ON CONFLICT DO NOTHING RETURNING request_id").bind(x.requestId,target,x.epoch,payload,now,now+300000,target).first();
+   const inserted=await db.prepare("INSERT INTO jonaxi_mail_read_v1(request_id,target,epoch,payload,state,created,expires) SELECT ?,?,?,?,'requested',?,? WHERE NOT EXISTS(SELECT 1 FROM jonaxi_mail_read_v1 WHERE target=? AND state IN ('requested','claimed','uncertain'))"+(mailReadQualification(env)?" AND NOT EXISTS (SELECT 1 FROM jonaxi_mail_read_v1)":"")+" ON CONFLICT DO NOTHING RETURNING request_id").bind(x.requestId,target,x.epoch,payload,now,now+300000,target).first();
    if(inserted){const wakeAccepted=await wakeReadRequest(env,{requestId:x.requestId,expires:now+300000},{read:bridgeFetch,clock});return reply({requestId:x.requestId,state:'requested',wakeAccepted},202);}
    const raced=await get(x.requestId);return raced?.payload===payload?reply({requestId:x.requestId,state:publicState(raced.state)}):reply({error:'Demande déjà en cours ou résultat à vérifier'},409);
   }
