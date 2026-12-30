@@ -115,15 +115,15 @@ test('unavailable canonical source does not promote a valid old V1 record, and a
  }finally{globalThis.fetch=saved;}
 });
 
-test('dashboard and briefing use a shared single flight without expanding the Site response',async()=>{
+test('dashboard and briefing reuse a completed plain-data cache without expanding the Site response',async()=>{
  const {pilotageRoute,readPilotageBriefing}=await import('../pilotage.mjs');
  const token='e'.repeat(64),digest=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))).toString('hex');
  const env={PILOTAGE_READ_KEY_SHA256:digest};
- const data={partial:false,modules:[{requests:[{id:'one',status:'Vérifiée',steps:[{stepId:'A',status:'Vérifié'}]}]}],
- projects:[{id:'c2dd4d52-0b57-4d2a-9df5-baf3ef451d44',requests:[]}]};
+ const data={partial:false,modules:[{title:'Module fixture',requests:[{id:'one',title:'Demande fixture',status:'Vérifiée',steps:[{stepId:'A',title:'Étape fixture',status:'Vérifié'}]}]}],
+ projects:[{id:'c2dd4d52-0b57-4d2a-9df5-baf3ef451d44',title:'Routines fixture',requests:[]}]};
  let calls=0;const options={load:async()=>{calls++;return data},now:()=>now};
- const [brief,site]=await Promise.all([readPilotageBriefing(env,options),pilotageRoute(new Request('https://jonaxi-api.damiendethoor.workers.dev/api/pilotage/live',{headers:{Authorization:'Bearer '+token}}),env,options)]);
+ const brief=await readPilotageBriefing(env,options);const site=await pilotageRoute(new Request('https://jonaxi-api.damiendethoor.workers.dev/api/pilotage/live',{headers:{Authorization:'Bearer '+token}}),env,options);
  assert.equal(calls,1);const json=await site.json();assert.equal(site.status,200);assert.equal(json.projectRegistry.requestCount,brief.total);
  assert.equal(json.projectRegistry.verifiedSteps,brief.verifiedSteps);assert.equal(json.briefing,undefined);assert.equal(json.projectRegistry.verified,undefined);
- assert.equal(await readPilotageBriefing({...env,JONAXI_TEST_MODE:'true'},options),null);assert.equal(calls,1);
+ assert.equal((await readPilotageBriefing(env,options)).total,brief.total);assert.equal(calls,1);assert.equal(await readPilotageBriefing({...env,JONAXI_TEST_MODE:'true'},options),null);assert.equal(calls,1);
 });

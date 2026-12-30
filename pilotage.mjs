@@ -1,3 +1,4 @@
+import {savePilotageHistory,readPilotageHistory,clearPilotageHistory} from './pilotage-history.mjs';
 import {projectObservedDurations} from './observed-durations.mjs';
 import {pilotageSource,assignmentFields} from './projects.js';
 import {workPlanProjection} from './work-plan.mjs';
@@ -144,22 +145,36 @@ export function pilotageProjection(data,now=Date.now()){
 const encoder=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
 const res=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Vary':'Authorization'}});
-let cached=null,flight=null;
-// Shared single-flight read; only internal callers with already-checked authorization use it.
-// Neither projection contains raw project fields. The Site wire contract stays unchanged.
-async function readPilotageBundle(env,{load=pilotageSource,now=()=>Date.now()}={}){
+let cached=null,generation=0,revokedKey=null,revokedThrough=0;
+// Cache completed plain projections only. A request-bound fetch promise must
+// never be awaited by another Worker request (including canceled requests).
+async function readPilotageBundle(env,{load=pilotageSource,now=()=>Date.now(),ownerOptIn=false}={}){
  const key=env.PILOTAGE_READ_KEY_SHA256,time=now();
  if(env.JONAXI_TEST_MODE==='true'||!(/^[a-f0-9]{64}$/.test(key??'')))throw Error('source-indisponible');
  if(cached?.key===key&&time-cached.at>=0&&time-cached.at<20000)return cached.value;
- if(!flight||flight.key!==key){
-  const work=(async()=>{
-   const data=await load(env),at=now();
-   const value={site:pilotageProjection(data,at),briefing:pilotageBriefingProjection(data,at),workPlan:workPlanProjection(data,at)};
-   cached={key,at,value};return value;
-  })();
-  flight={key,work};work.finally(()=>{if(flight?.work===work)flight=null;}).catch(()=>{});
- }
- return flight.work;
+ const revision=++generation;
+ let data;try{data=await load(env);}catch(error){if(/^Notion HTTP (401|403|404)$/.test(error?.message??'')){revokedKey=key;revokedThrough=generation;if(cached?.key===key)cached=null;await clearPilotageHistory(env,now(),ownerOptIn);}throw error;}
+ if(revokedKey===key&&revision<=revokedThrough)throw Error('source-auth-fenced');
+ const at=now();
+ let value;
+ try{value={readStartedAt:time,site:pilotageProjection(data,at),briefing:pilotageBriefingProjection(data,at),workPlan:workPlanProjection(data,at)};}
+ catch{throw Error('projection-invalid');}
+ // A complete, successful projection from an older request must not replace
+ // a newer completed read. An incomplete hierarchy is never cached as good.
+ if(value.workPlan&&(!cached||cached.revision<revision))cached={key,at,value,revision};
+ return value;
+}
+// Stable reason codes only, returned after the existing access gate.
+// Never include upstream messages, URLs, credentials or response bodies.
+function pilotageFailure(error){
+ const status=/^Notion HTTP (\d{3})$/.exec(error?.message??'')?.[1];
+ if(['401','403','404'].includes(status))return {access:true,phase:'source-access'};
+ if(error?.message==='source-auth-fenced')return {access:true,fenced:true,phase:'source-access'};
+ if(status==='429')return {phase:'source-rate-limit'};
+ if(error?.name==='TimeoutError'||error?.name==='AbortError')return {phase:'source-deadline'};
+ if(error?.message==='source-partielle'||error?.message==='Pagination Notion invalide')return {phase:'source-pagination'};
+ if(error?.message==='projection-invalid'||error?.message==='Réponse Notion invalide')return {phase:'projection-invalid'};
+ return {phase:'source-unavailable'};
 }
 export async function readPilotageBriefing(env,options){
  try{return (await readPilotageBundle(env,options)).briefing;}catch{return null;}
@@ -170,9 +185,11 @@ export async function pilotageRoute(request,env,{load=pilotageSource,now=()=>Dat
  const bearer=/^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('Authorization')??'')?.[1];
  if(!bearer||!same(hex(await crypto.subtle.digest('SHA-256',encoder.encode(bearer))),expected))return res({error:'not-found'},404);
  try{
-  const bundle=await readPilotageBundle(env,{load,now});
-  return res(request.headers.get('X-Jonaxi-Workplan')==='1'?{...bundle.site,workPlan:bundle.workPlan}:bundle.site);
- }catch{return res({error:'lecture-incomplete',synchronized:false},503);}
+  const bundle=await readPilotageBundle(env,{load,now,ownerOptIn:request.headers.get('X-Jonaxi-Workplan')==='1'});
+  if(request.headers.get('X-Jonaxi-Workplan')==='1'&&bundle.workPlan){const saved=await savePilotageHistory(env,bundle.workPlan,now(),bundle.readStartedAt);if(saved==='fenced'){if(cached?.key===expected)cached=null;const history=await readPilotageHistory(env,now());if(history)return res({error:'lecture-incomplete',synchronized:false,phase:'source-unavailable',historicalWorkPlan:history},503);return res({error:'not-found'},404);}}
+  if(request.headers.get('X-Jonaxi-Workplan')==='1'&&!bundle.workPlan){const history=await readPilotageHistory(env,now());if(history)return res({error:'lecture-incomplete',synchronized:false,phase:'projection-invalid',historicalWorkPlan:history},503);}
+  return res(request.headers.get('X-Jonaxi-Workplan')==='1'?{...bundle.site,workPlan:bundle.workPlan,...(!bundle.workPlan?{workPlanStatus:'incomplete'}:{})}:bundle.site);
+ }catch(error){const failure=pilotageFailure(error);if(failure.access){return res({error:'not-found'},404);}const opt=request.headers.get('X-Jonaxi-Workplan')==='1';const history=opt?await readPilotageHistory(env,now()):null;return res({error:'lecture-incomplete',synchronized:false,...(opt?{phase:failure.phase,...(history?{historicalWorkPlan:history}:{})}:{})},503);}
 }
 
 // Separate narrow read-only bridge for the owner-only Conseil Site. The existing per-Site HMAC key is
@@ -184,3 +201,4 @@ export async function councilMissionsRoute(request,env,{load=pilotageSource,now=
  if(!secureEqual(mac,expected))return res({error:'not-found'},404);
  try{const plan=(await readPilotageBundle(env,{load,now})).workPlan;return plan?res(plan):res({error:'lecture-incomplete',complete:false},503);}catch{return res({error:'lecture-incomplete',complete:false},503);}
 }
+
