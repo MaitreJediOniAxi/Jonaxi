@@ -89,13 +89,37 @@ export function projectLink(raw){
   }catch{}
   return null;
 }
-async function scan(headers,endpoint=API,signal,maxPages=20){
-  const blocks=[],seen=new Set();let cursor=null;
+// The Pilotage read is idempotent and can tolerate a short, explicit Notion
+// rate-limit delay. The existing global AbortSignal and pagination cap remain
+// authoritative; no retries on authorization, bad data or other endpoints.
+function waitForNotionRetry(ms,signal){
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const stop=()=>{clearTimeout(timer);signal.removeEventListener("abort",stop);reject(signal.reason);};
+    const timer=setTimeout(()=>{signal.removeEventListener("abort",stop);resolve();},ms);
+    signal.addEventListener("abort",stop,{once:true});
+    if(signal.aborted)stop();
+  });
+}
+async function scan(headers,endpoint=API,signal,maxPages=20,{pilotageRetry=false}={}){
+  const blocks=[],seen=new Set();let cursor=null,retries=0;
   for(let page=0;page<maxPages;page++){
     const u=new URL(endpoint);u.searchParams.set("page_size","100");if(cursor)u.searchParams.set("start_cursor",cursor);
-    const r=await fetch(u,{headers,signal});
+    let r=await fetch(u,{headers,signal});
+    while(pilotageRetry&&r.status===429&&retries<2){
+      const seconds=r.headers.get("Retry-After");
+      // Notion defines this value as decimal integer seconds. Honor the full
+      // delay or fail closed; never shorten a large/unknown retry instruction.
+      if(!/^[0-2]$/.test(seconds??""))break;
+      retries++;
+      if(r.body)void r.body.cancel().catch(()=>{});
+      await waitForNotionRetry(Math.max(250,Number(seconds)*1000),signal);
+      signal.throwIfAborted();
+      r=await fetch(u,{headers,signal});
+    }
     if(!r.ok)throw Error("Notion HTTP "+r.status);
     const x=await r.json();if(!Array.isArray(x.results))throw Error("Réponse Notion invalide");
+    if(pilotageRetry&&(typeof x.has_more!=="boolean"||x.has_more===false&&x.next_cursor!=null))throw Error("Pagination Notion invalide");
     blocks.push(...x.results);
     if(!x.has_more)return {blocks,partial:false,pages:page+1};
     cursor=x.next_cursor;
@@ -516,7 +540,7 @@ export async function projectsRoute(request,env,reply){
   const headers={Authorization:"Bearer "+apiKey,"Notion-Version":"2022-06-28","Content-Type":"application/json"};
   try{
     if(method==="GET"){
-      const x=await scan(headers);
+      const x=await scan(headers,API,AbortSignal.timeout(20000),28,{pilotageRetry:true});
       const projects=projectRecords(x.blocks,env.JONAXI_TEST_MODE==="true");
       const test=env.JONAXI_TEST_MODE==="true", mode=new URL(request.url).searchParams.get("view"), count=mode==="count", fast=mode==="fast";
       const pendingProofs=new Set(),pins=new Map();
@@ -579,16 +603,17 @@ export async function projectsRoute(request,env,reply){
     if(pending.size>=20)return reply({error:"Service occupé. Réessaie dans un instant."},503);
     pending.set(input.id,true);
     try{const [data,code]=await newProject(input,headers);return reply(data,code);}finally{pending.delete(input.id);}
-  }catch{return reply({error:"Lecture ou enregistrement Projets indisponible."},502);}
+  }catch(error){if(method==="GET"&&error?.message==="Notion HTTP 429")return reply({error:"Source Projets temporairement occupée (limitation de lecture). Réessaie dans un instant."},503);return reply({error:"Lecture ou enregistrement Projets indisponible."},502);}
 }
 
 export async function pilotageSource(env){
   const apiKey=typeof env.NOTION_TOKEN==="string"?env.NOTION_TOKEN.trim():"";
   if(!apiKey||env.JONAXI_TEST_MODE==="true")throw Error("source-indisponible");
   const headers={Authorization:"Bearer "+apiKey,"Notion-Version":"2022-06-28","Content-Type":"application/json"};
-  const x=await scan(headers,API,AbortSignal.timeout(20000),28);
+  const x=await scan(headers,API,AbortSignal.timeout(20000),28,{pilotageRetry:true});
   if(x.partial)throw Error("source-partielle");
   const projects=projectRecords(x.blocks,false);
   const modules=requestRegister(x.blocks,projects,false);
   return {projects,modules,partial:false,architecture:architectureScope(x.blocks,modules,projects),observedDurationsRecord:readObservedDurations(x.blocks)};
 }
+
