@@ -132,20 +132,20 @@ main[data-jonaxi-module-open="1"] .board.v8-board,main[data-jonaxi-module-open="
 }
 /* Accueil : une composition Conseil centrée, titres rapprochés et équipe sous les deux titres. */
 .v8-board .v8-home-unified{grid-template-columns:1fr;gap:0}
-.v8-board .v8-home-unified #jonaxi-council-module{display:grid!important;grid-template-columns:max-content max-content;grid-template-rows:auto auto auto;align-content:center;align-items:center!important;justify-content:center;justify-items:center;min-height:90px;gap:3px 7px;padding:8px 12px!important;text-align:center!important}
+.v8-board .v8-home-unified #jonaxi-council-module{display:grid!important;grid-template-columns:max-content max-content;grid-template-rows:auto auto auto;align-content:center;align-items:center!important;justify-content:center;justify-items:center;min-height:86px;gap:1px 7px;padding:3px 12px!important;text-align:center!important}
 .v8-board .v8-home-unified .mast:not([hidden]){display:block;grid-column:1;grid-row:1;align-self:baseline;min-width:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;text-align:center}
 .v8-board .v8-home-unified .v8-home-command{display:contents}
 .v8-board .v8-home-unified .mast h1,.v8-board .v8-home-unified #jonaxi-council-module .v8-main{font-size:clamp(17px,4.5vw,20px);font-weight:750;line-height:1.15;letter-spacing:.015em;max-width:100%;margin:0;text-align:center;white-space:nowrap;overflow-wrap:normal}
 .v8-board .v8-home-unified #jonaxi-council-module .v8-main{grid-column:2;grid-row:1;align-self:baseline}
 .v8-board .v8-home-unified #jonaxi-council-module .v8-sub{grid-column:1 / -1;grid-row:3;max-width:100%;margin:0;line-height:1.15;text-align:center;overflow-wrap:normal}
 /* Portraits en triangle : maître au sommet, Axi et Oni côte à côte. */
-.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row{grid-column:1 / -1;grid-row:2;display:grid;grid-template-columns:minmax(46px,1fr) repeat(2,28px) minmax(46px,1fr);grid-template-rows:auto auto;gap:1px 3px;max-width:100%;height:auto;min-height:0;justify-content:center;justify-items:center;align-items:center}
-.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{grid-column:2 / 4;grid-row:1;width:32px;height:32px;margin:0}
-.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{grid-row:2;width:28px;height:28px;margin:0}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row{grid-column:1 / -1;grid-row:2;display:grid;grid-template-columns:minmax(46px,1fr) repeat(2,22px) minmax(46px,1fr);grid-template-rows:auto auto;gap:1px 3px;max-width:100%;height:auto;min-height:0;justify-content:center;justify-items:center;align-items:center}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{grid-column:2 / 4;grid-row:1;width:26px;height:26px;margin:0}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{grid-row:2;width:22px;height:22px;margin:0}
 .v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=axi]{grid-column:2}
 .v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{grid-column:3}
 .v8-board .v8-home-unified #jonaxi-council-module .v8-team{grid-column:4;grid-row:1 / 3;align-self:center;justify-self:start;margin-left:4px;font-size:11px;white-space:nowrap;line-height:1}
-@media(max-width:350px){.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row{grid-template-columns:minmax(46px,1fr) repeat(2,26px) minmax(46px,1fr)}.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:30px;height:30px}.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:26px;height:26px}}
+@media(max-width:350px){.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row{grid-template-columns:minmax(46px,1fr) repeat(2,21px) minmax(46px,1fr)}.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:25px;height:25px}.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:21px;height:21px}}
 
 
 `;

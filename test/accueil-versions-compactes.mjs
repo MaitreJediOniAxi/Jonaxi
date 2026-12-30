@@ -28,7 +28,7 @@ test('Conseil Accueil : un seul cadre cliquable, titres rapprochés et centrés 
  // Triangle explicite : Maître centré au sommet, Axi et Oni alignés dessous.
  assert.match(themeV8Css,/\.v8-home-unified #jonaxi-council-module \.v8-portrait-row\{grid-column:1 \/ -1;grid-row:2;display:grid/);
  assert.match(themeV8Css,/img\[data-agent=maitre\]\{grid-column:2 \/ 4;grid-row:1/);
- assert.match(themeV8Css,/img\[data-agent=axi\],.*img\[data-agent=oni\]\{grid-row:2;width:28px;height:28px;margin:0/);
+ assert.match(themeV8Css,/img\[data-agent=axi\],.*img\[data-agent=oni\]\{grid-row:2;width:22px;height:22px;margin:0/);
  assert.match(themeV8Css,/img\[data-agent=axi\]\{grid-column:2\}/);
  assert.match(themeV8Css,/img\[data-agent=oni\]\{grid-column:3\}/);
 
