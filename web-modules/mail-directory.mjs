@@ -4,6 +4,8 @@ export const MAIL_PARENT_PAGE='433c3da5-045b-8104-99a5-cec249b32ddd';
 export const MAIL_DIRECTORY_PAGE='446c3da5-045b-816a-9046-ffdcde275f39'; // Exact private child page.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid=x=>typeof x==='string'&&UUID.test(x);
+// Notion tools return compact page ids on some manifest swaps; canonicalize only page references, never the epoch or opaque folder id.
+const canonicalPage=x=>uuid(x)?x.toLowerCase():typeof x==='string'&&/^[0-9a-f]{32}$/i.test(x)?x.toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5'):null;
 const ISO=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const iso=(s,now)=>typeof s==='string'&&ISO.test(s)&&Number.isFinite(Date.parse(s))&&new Date(Date.parse(s)).toISOString()===s&&Date.parse(s)<=now;
 const marker='MAIL-DIRECTORY-V1 | ', chunkMarker='MAIL-FOLDER-CHUNK-V1 | ';
@@ -17,7 +19,7 @@ function parseExact(text,prefix){if(typeof text!=='string'||!text.startsWith(pre
 function blockText(b){if(!['paragraph','code'].includes(b?.type)||!Array.isArray(b[b.type]?.rich_text))return null;const t=b[b.type].rich_text.map(x=>typeof x.plain_text==='string'?x.plain_text:typeof x.text?.content==='string'?x.text.content:null);return t.some(x=>x===null)?null:t.join('');}
 function validateManifest(o,now){
  if(!fields(o,['at','epoch','folders'])||typeof o.at!=='string'||!ISO.test(o.at)||!Number.isFinite(Date.parse(o.at))||new Date(Date.parse(o.at)).toISOString()!==o.at||Date.parse(o.at)>now||!uuid(o.epoch)||!Array.isArray(o.folders)||o.folders.length<1||o.folders.length>500)throw invalid();
- const ids=new Set(),names=new Set(),pages=new Set();for(const f of o.folders){if(!fields(f,['id','name','pageId','total','unread','complete','at'])||(f.at===null?f.complete:!iso(f.at,Date.parse(o.at)))||!clean(f.id,512)||!clean(f.name,512)||typeof f.complete!=='boolean'||(f.pageId!==null&&!uuid(f.pageId))||(f.complete&&f.pageId===null)||(f.total===null||f.unread===null?f.complete||f.total!==null||f.unread!==null:!integer(f.total,30000)||!integer(f.unread,f.total))||ids.has(f.id)||names.has(f.name)||(f.pageId!==null&&pages.has(f.pageId.toLowerCase())))throw invalid();ids.add(f.id);names.add(f.name);if(f.pageId!==null)pages.add(f.pageId.toLowerCase());}
+ const ids=new Set(),names=new Set(),pages=new Set();for(const f of o.folders){if(!fields(f,['id','name','pageId','total','unread','complete','at'])||(f.at===null?f.complete:!iso(f.at,Date.parse(o.at)))||!clean(f.id,512)||!clean(f.name,512)||typeof f.complete!=='boolean'||(f.pageId!==null&&!canonicalPage(f.pageId))||(f.complete&&f.pageId===null)||(f.total===null||f.unread===null?f.complete||f.total!==null||f.unread!==null:!integer(f.total,30000)||!integer(f.unread,f.total))||ids.has(f.id)||names.has(f.name)||(f.pageId!==null&&pages.has(canonicalPage(f.pageId))))throw invalid();ids.add(f.id);names.add(f.name);if(f.pageId!==null)pages.add(canonicalPage(f.pageId));f.pageId=canonicalPage(f.pageId);}
  return o;
 }
 function validItem(m){return fields(m,['id','date','subject','sender','unread'])&&clean(m.id,512)&&clean(m.subject,180,true)&&clean(m.sender,100,true)&&typeof m.unread==='boolean'&&(m.date===null||clean(m.date,160)&&/(?:Z|[+-]\d{2}:?\d{2}|GMT|UTC)(?:\s*\([^()]*\))?$/i.test(m.date)&&Number.isFinite(Date.parse(m.date)));}
@@ -50,10 +52,11 @@ export async function readMailFolder(env,{folder,epoch,offset},opts){try{
  }catch(e){if(e?.status)throw e;throw invalid();}}
 export async function mailDirectoryRoute(request,env,reply,opts={}){try{
  if(request.method!=='GET')return reply({error:'Méthode interdite'},405);
- const q=new URL(request.url).searchParams,view=q.get('view'),allowed=view==='directory'?['view']:view==='folder'?['view','folder','offset','epoch']:[];
+ const q=new URL(request.url).searchParams,view=q.get('view'),allowed=['directory','count'].includes(view)?['view']:view==='folder'?['view','folder','offset','epoch']:[];
  if(!allowed.length||[...q.keys()].some(k=>!allowed.includes(k)||q.getAll(k).length!==1)||allowed.some(k=>!q.has(k)))throw err(400,'Paramètre invalide.');
  const config={...opts,signal:request.signal};
- const result=view==='directory'?await readMailDirectory(env,config):await (async()=>{const offset=q.get('offset');if(!/^(0|[1-9]\d{0,4})$/.test(offset))throw err(400,'Page invalide.');return readMailFolder(env,{folder:q.get('folder'),epoch:q.get('epoch'),offset:Number(offset)},config);})();
+ const result=['directory','count'].includes(view)?await readMailDirectory(env,config):await (async()=>{const offset=q.get('offset');if(!/^(0|[1-9]\d{0,4})$/.test(offset))throw err(400,'Page invalide.');return readMailFolder(env,{folder:q.get('folder'),epoch:q.get('epoch'),offset:Number(offset)},config);})();
+ if(view==='count'){const f=result.folders.find(f=>f.name==='00 — Actions/À traiter');if(!f?.complete||!Number.isSafeInteger(f.total)||f.total<0)throw invalid();return reply({count:f.total,at:f.at,stale:result.stale||f.stale});}
  // A missing gate never alters the existing read-only response. The UI checks true only.
  if(result.stale===false&&(!result.folder||result.folder.complete===true)&&!request.signal.aborted&&await relayForOwner(request,env,opts)){result.readRelayEnabled=true;if(mailReadQualification(env))result.readRelayMode='qualification';}
  return reply(result);

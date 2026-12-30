@@ -91,7 +91,7 @@ jobs:
           node --test test/actions-oni-activation-links.mjs test/actions-google-privacy-link.mjs
           node --test test/pwa-oni-gateway.mjs
           node --test test/actions-review-ergonomie.mjs test/actions-rate-limit.mjs
-          node --test test/accueil-versions-compactes.mjs
+          node --test test/accueil-versions-compactes.mjs test/accueil-compteurs.mjs
       - name: Qualify iCloud mirror and compact headers
         run: node --test test/messagerie-rate-limit.mjs test/messagerie-queue-read.mjs test/mail-date-display.mjs test/mail-folder-mirror.mjs test/compact-headers.mjs test/mail-followup.mjs test/mail-directory.mjs test/messagerie-full-render.mjs test/mail-read-relay.mjs test/mail-read-transport.mjs
       - name: Qualify unified project and agent queues

@@ -549,9 +549,9 @@ export async function projectsRoute(request,env,reply){
         return reply({projects:projects.map(({id,title})=>({id,title})),partial:false});
       }
       const test=env.JONAXI_TEST_MODE==="true", mode=new URL(request.url).searchParams.get("view"), count=mode==="count", fast=mode==="fast";
+      if(count)return x.partial?reply({error:"Liste projets non confirmée",partial:true},503):reply({active:1+projects.filter(project=>!project.parentModule&&project.status!=="Terminé").length,partial:false});
       const pendingProofs=new Set(),pins=new Map();
-      let modules=requestRegister(x.blocks,projects,test,{unresolved:count||fast?null:pendingProofs,pinned:count||fast?null:pins,showCandidate:fast});
-      if(count)return reply({active:1+projects.filter(project=>!project.parentModule&&project.status!=="Terminé").length,partial:x.partial});
+      let modules=requestRegister(x.blocks,projects,test,{unresolved:fast?null:pendingProofs,pinned:fast?null:pins,showCandidate:fast});
       if(!x.partial&&(pendingProofs.size||pins.size)){
         const proofs=new Map();
         if(pendingProofs.size){
