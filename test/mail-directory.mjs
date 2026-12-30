@@ -45,3 +45,13 @@ test('qualification explicitement owner PROD, disparition du bouton après exist
  for(const q of ['?view=directory',query]){const r=await get(prod+q);assert.equal(r.body.readRelayMode,'qualification');assert.equal(r.body.readRelayEnabled,true)}
  occupied=true;for(const q of ['?view=directory',query]){const r=await get(prod+q);assert.equal(r.body.readRelayEnabled,undefined);assert.equal(r.body.readRelayMode,undefined)}
 });
+test('accueil lightweight count is authenticated, uses only manifest, and normalizes compact Notion page ids',async()=>{
+ const f=fixture({count:14,mutateManifest:m=>(m.folders[0].pageId=m.folders[0].pageId.replaceAll('-',''),m)}),reply=(body,status=200)=>({body,status});
+ const request=new Request('https://owner.example/api/modules/messagerie?view=count');
+ const r=await mailDirectoryRoute(request,env,reply,{...f.opts,owner:()=>{throw Error('must not probe relay')}});
+ assert.equal(r.status,200);assert.deepEqual(r.body,{count:14,at,stale:false});assert.equal(f.calls.length,2);
+ const q=await readMailFolder(env,{folder,epoch,offset:0},f.opts);assert.equal(q.items.length,14);
+ const stale=fixture({count:0,folderAt:new Date(now-3600000).toISOString()});const old=await messagerieRoute(request,env,'a'.repeat(64),reply,stale.opts);assert.deepEqual(old.body,{count:0,at:new Date(now-3600000).toISOString(),stale:true});
+ const duplicate=fixture({mutateManifest:m=>(m.folders[1].pageId=m.folders[0].pageId.replaceAll('-',''),m)});assert.equal((await messagerieRoute(request,env,'a'.repeat(64),reply,duplicate.opts)).status,503);
+ assert.equal((await messagerieRoute(request,env,'invalid',reply,f.opts)).status,401);
+});
