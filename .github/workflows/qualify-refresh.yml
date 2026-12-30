@@ -1,5 +1,7 @@
 name: Qualify cockpit refresh
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -32,7 +34,8 @@ jobs:
             handlers.touchstart({touches:[{clientX:0,clientY:0}],target:{closest:()=>opts.control||null}});
             handlers.touchend({changedTouches:[{clientX:x,clientY:y}]});
           }
-          swipe(5,120);assert.deepEqual([count,status,actions,projects],[1,1,1,1]);
+          // Home calls the shared status refresher once; direct duplicate Actions/Projects reads are prohibited.
+          swipe(5,120);assert.deepEqual([count,status,actions,projects],[1,1,0,0]);
           swipe(5,50);swipe(100,130);swipe(0,-120);swipe(0,120,{control:true});assert.equal(count,1);
           d.hidden=false;swipe(0,130);d.hidden=true;
           window.scrollY=10;swipe(0,130);window.scrollY=0;assert.equal(count,1);document.hidden=true;swipe(0,130);document.hidden=false;assert.equal(count,1);
@@ -63,5 +66,5 @@ jobs:
           assert(!s.includes("getElementById('logout').onclick"));
           assert(s.includes("refreshActionCount()"));
           assert(s.includes(".board #jarvis,.board #voice"));
-          assert.deepEqual([count,status,actions,projects],[1,1,1,1]);console.log('Actualisation au premier plan sans nouveau Face ID ; arrière-plan et contrôles ignorés ; iPhone physique non testé');
+          assert.deepEqual([count,status,actions,projects],[1,1,0,0]);console.log('Actualisation au premier plan sans nouveau Face ID ; arrière-plan et contrôles ignorés ; iPhone physique non testé');
           JS
