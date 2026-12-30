@@ -1,3 +1,4 @@
+import {mailReadAvailable} from './mail-read-relay.mjs';
 // Read-only private index. Manifest is committed last; only complete matching epochs are served.
 export const MAIL_PARENT_PAGE='433c3da5-045b-8104-99a5-cec249b32ddd';
 export const MAIL_DIRECTORY_PAGE='446c3da5-045b-816a-9046-ffdcde275f39'; // Exact private child page.
@@ -51,6 +52,16 @@ export async function mailDirectoryRoute(request,env,reply,opts={}){try{
  if(request.method!=='GET')return reply({error:'Méthode interdite'},405);
  const q=new URL(request.url).searchParams,view=q.get('view'),allowed=view==='directory'?['view']:view==='folder'?['view','folder','offset','epoch']:[];
  if(!allowed.length||[...q.keys()].some(k=>!allowed.includes(k)||q.getAll(k).length!==1)||allowed.some(k=>!q.has(k)))throw err(400,'Paramètre invalide.');
- const config={...opts,signal:request.signal};if(view==='directory')return reply(await readMailDirectory(env,config));
- const offset=q.get('offset');if(!/^(0|[1-9]\d{0,4})$/.test(offset))throw err(400,'Page invalide.');return reply(await readMailFolder(env,{folder:q.get('folder'),epoch:q.get('epoch'),offset:Number(offset)},config));
+ const config={...opts,signal:request.signal};
+ const result=view==='directory'?await readMailDirectory(env,config):await (async()=>{const offset=q.get('offset');if(!/^(0|[1-9]\d{0,4})$/.test(offset))throw err(400,'Page invalide.');return readMailFolder(env,{folder:q.get('folder'),epoch:q.get('epoch'),offset:Number(offset)},config);})();
+ // A missing gate never alters the existing read-only response. The UI checks true only.
+ if(result.stale===false&&(!result.folder||result.folder.complete===true)&&!request.signal.aborted&&await relayForOwner(request,env,opts))result.readRelayEnabled=true;
+ return reply(result);
  }catch(e){return reply({error:e?.status?e.message:'Index iCloud indisponible.'},e?.status??503);}}
+
+async function relayForOwner(request,env,opts){
+ // Same owner-only PROD origin as the mutation endpoints; never use caller-supplied flags.
+ if(new URL(request.url).origin!=='https://jonaxi-api.damiendethoor.workers.dev')return false;
+ if(env.JONAXI_ENABLE_MAIL_READ_RELAY!=='true'||!opts.owner)return false;
+ try{return await opts.owner()&&await mailReadAvailable(env,{bridgeFetch:opts.bridgeFetch,clock:()=>opts.now??Date.now()});}catch{return false;}
+}

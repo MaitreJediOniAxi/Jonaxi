@@ -31,10 +31,10 @@ async function readMailPage(endpoint,headers,signal,budget,read,wait){
   }
   return r;
 }
-export async function messagerieRoute(request,env,token,reply,{read=fetch,wait=waitForMailRead,timeoutMs=MAIL_READ_TIMEOUT_MS}={}){
+export async function messagerieRoute(request,env,token,reply,{read=fetch,wait=waitForMailRead,timeoutMs=MAIL_READ_TIMEOUT_MS,owner,bridgeFetch=fetch}={}){
       if(!await validSession(env.AUTH_DB,token)) return reply({error:"Session non autorisée"},401);
       if(request.method!=="GET") return reply({error:"Méthode interdite"},405);
-      if(new URL(request.url).searchParams.has("view"))return mailDirectoryRoute(request,env,reply,{read,wait,timeoutMs});
+      if(new URL(request.url).searchParams.has("view"))return mailDirectoryRoute(request,env,reply,{read,wait,timeoutMs,owner,bridgeFetch});
       if(!env.NOTION_TOKEN) return reply({error:"Connexion Notion absente"},503);
       const timeout=AbortSignal.timeout(timeoutMs),signal=request.signal?AbortSignal.any([request.signal,timeout]):timeout;
       try {
