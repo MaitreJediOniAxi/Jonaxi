@@ -24,7 +24,7 @@ assert.equal(ctx.result.testing[0].key,'request:dialogue');
 assert.equal(ctx.result.waiting[0].key,'request:agenda');
 assert.equal(ctx.result.owner.length,1);assert.equal(ctx.result.owner[0].key,'action:'+id);
 assert.equal(ctx.after.active.length,0);
-assert.ok(w.includes("if(exact)return item.id===scope.id.slice(7)&&(cols[3]==='À valider'||cols[3]==='À revoir'&&actionFeedbackEligible(item,cols,x))"));
+assert.ok(w.includes("if(exact)return item.id===scope.id.slice(7)&&(cols[3]==='À valider'||cols[3]==='À revoir'&&(actionFeedbackEligible(item,cols,x)||/^ACT-DRAFT-[A-Z0-9-]+$/.test(cols[0])))"));
 console.log("Accueil : deux chantiers verts, état expiré, attente, test et décision adressée au Maître ; bouton vers l’action exacte.");
 
 assert.ok(w.includes('</footer></div><section class=\\"cockpit-status\\"'));
