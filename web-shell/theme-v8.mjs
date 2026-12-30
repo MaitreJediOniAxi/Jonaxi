@@ -130,18 +130,19 @@ main[data-jonaxi-module-open="1"] .board.v8-board,main[data-jonaxi-module-open="
  .panel:not([hidden]):has(> iframe){display:block;min-height:0}
  .panel:not([hidden]) > iframe{position:relative!important;inset:auto!important;display:block;width:100%!important;height:calc(100vh - 160px)!important;height:calc(100svh - 160px)!important;min-height:360px!important;flex:none;border:0}
 }
-/* Accueil : JONAXI dans la carte de gauche, Conseil dans celle de droite. */
-.v8-board .v8-home-duo{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch}
-.v8-board .v8-home-duo .mast:not([hidden]){display:grid;place-items:center;min-width:0;min-height:116px;margin:0;padding:12px;border:1px solid var(--v8-border);border-radius:14px;background:var(--v8-card);text-align:center}
-.v8-board .v8-home-duo .mast h1{font-size:clamp(20px,5.3vw,27px);line-height:1.15;letter-spacing:.045em;font-weight:750;max-width:100%;margin:0}
-.v8-board .v8-home-duo #jonaxi-council-module{min-height:116px;align-items:center!important;justify-content:center;text-align:center!important;gap:4px;padding:8px!important}
-.v8-board .v8-home-duo #jonaxi-council-module .v8-main{max-width:100%;margin:0;font-size:16px;line-height:1.15;text-align:center;overflow-wrap:normal}
-.v8-board .v8-home-duo #jonaxi-council-module .v8-sub{max-width:100%;margin:0;line-height:1.15;text-align:center;overflow-wrap:normal}
-.v8-board .v8-home-duo #jonaxi-council-module .v8-portrait-row{gap:4px;max-width:100%;height:auto;min-height:34px;justify-content:center;flex-wrap:wrap}
-.v8-board .v8-home-duo #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:36px;height:36px}
-.v8-board .v8-home-duo #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-duo #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:30px;height:30px;margin-left:-13px;margin-top:0}
-.v8-board .v8-home-duo #jonaxi-council-module .v8-team{font-size:11px;white-space:nowrap;line-height:1}
-@media(max-width:350px){.v8-board .v8-home-duo #jonaxi-council-module .v8-portrait-row{gap:3px}.v8-board .v8-home-duo #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:32px;height:32px}.v8-board .v8-home-duo #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-duo #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:27px;height:27px;margin-left:-11px}.v8-board .v8-home-duo #jonaxi-council-module .v8-team{flex-basis:100%}.v8-board .v8-home-duo #jonaxi-council-module .v8-main{font-size:15px}}
+/* Accueil : un seul cadre Conseil cliquable sur toute sa largeur. Logo et équipe à l'intérieur. */
+.v8-board .v8-home-unified{grid-template-columns:1fr;gap:0}
+.v8-board .v8-home-unified #jonaxi-council-module{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;align-items:center!important;justify-items:stretch;min-height:110px;gap:8px;padding:12px!important;text-align:center!important}
+.v8-board .v8-home-unified .mast:not([hidden]){display:grid;place-items:center;min-width:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;text-align:center;align-self:stretch}
+.v8-board .v8-home-unified .mast h1{font-size:clamp(20px,5.3vw,27px);line-height:1.15;letter-spacing:.045em;font-weight:750;max-width:100%;margin:0}
+.v8-board .v8-home-unified .v8-home-command{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-width:0}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-main{max-width:100%;margin:0;font-size:16px;line-height:1.15;text-align:center;overflow-wrap:normal}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-sub{max-width:100%;margin:0;line-height:1.15;text-align:center;overflow-wrap:normal}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row{gap:4px;max-width:100%;height:auto;min-height:34px;justify-content:center;flex-wrap:wrap}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:36px;height:36px}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:30px;height:30px;margin-left:-13px;margin-top:0}
+.v8-board .v8-home-unified #jonaxi-council-module .v8-team{font-size:11px;white-space:nowrap;line-height:1}
+@media(max-width:350px){.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row{gap:3px}.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=maitre]{width:32px;height:32px}.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=axi],.v8-board .v8-home-unified #jonaxi-council-module .v8-portrait-row img[data-agent=oni]{width:27px;height:27px;margin-left:-11px}.v8-board .v8-home-unified #jonaxi-council-module .v8-team{flex-basis:100%}.v8-board .v8-home-unified #jonaxi-council-module .v8-main{font-size:15px}}
 
 `;
 export const themeV8Script = `
@@ -211,12 +212,13 @@ function installV8Layout(){
  const board=document.querySelector('.board'),homeGrid=document.getElementById('modules'),mast=board.querySelector('.mast'),hello=document.getElementById('hello'),jarvisBtn=document.getElementById('jarvis'),councilBtn=document.getElementById('jonaxi-council-module'),actionsBtn=document.getElementById('jonaxi-actions-module'),mailBtn=document.getElementById('mailToday');
  const make=v8Element;
  const cardText=(title,sub)=>[make('span',title,'v8-main'),make('span',sub,'v8-sub')];
- const conversations=make('div',null,'v8-conversations v8-home-duo'),priorities=make('div',null,'v8-priority');
+ const conversations=make('div',null,'v8-conversations v8-home-unified'),priorities=make('div',null,'v8-priority');
  const tile=(button,icon,title,sub,accent,badge)=>{const label=make('span',null,'v8-tile-label');label.append(make('span',title,'v8-tile-title'),make('span',sub,'v8-tile-sub'));if(badge)label.append(badge);button.setAttribute('style','--tile-accent:'+accent);button.replaceChildren(v8Icon(icon),label);return button;};
  board.classList.add('v8-board');
  const masterRow=make('div',null,'v8-portrait-row');masterRow.append(v8Portrait('maitre'),hello);jarvisBtn.replaceChildren(masterRow,...cardText('Dialogue privé','Parler à Axi'));
- const teamRow=make('div',null,'v8-portrait-row');teamRow.append(v8Portrait('maitre'),v8Portrait('axi'),v8Portrait('oni'),make('span','Équipe','v8-team'));councilBtn.replaceChildren(teamRow,...cardText('Conseil Jedi','Centre de commandement'));
- conversations.append(mast,councilBtn);
+ const teamRow=make('span',null,'v8-portrait-row');teamRow.append(v8Portrait('maitre'),v8Portrait('axi'),v8Portrait('oni'),make('span','Équipe','v8-team'));
+ const command=make('span',null,'v8-home-command');command.append(teamRow,...cardText('Conseil Jedi','Centre de commandement'));
+ councilBtn.replaceChildren(mast,command);conversations.append(councilBtn);
  const mailCount=mailBtn.querySelector('small');tile(mailBtn,'inbox','Mails à traiter','Tes suivis','#f2bb75',mailCount);tile(actionsBtn,'actions','Actions','Tes décisions','#f2bb75',actionBadge);
  priorities.append(actionsBtn,mailBtn);board.insertBefore(conversations,homeGrid);board.insertBefore(priorities,homeGrid);
  const order=[['agenda','agenda','Agenda','Planning','#88b8ff'],['resume','resume','Résumé','L’essentiel','#5bd9f7'],['messagerie','mail','Messagerie','Tes dossiers','#5bd9f7'],['projets','projects','Projets','Les chantiers','#c3a4ff'],['veilles','veilles','Veilles','Les alertes','#88b8ff']];
