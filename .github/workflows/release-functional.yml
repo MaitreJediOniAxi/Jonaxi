@@ -90,10 +90,10 @@ jobs:
           node test/actions-long-return.mjs
           node --test test/actions-oni-activation-links.mjs test/actions-google-privacy-link.mjs
           node --test test/pwa-oni-gateway.mjs
-          node --test test/actions-review-ergonomie.mjs
+          node --test test/actions-review-ergonomie.mjs test/actions-rate-limit.mjs
           node --test test/accueil-versions-compactes.mjs
       - name: Qualify unified project and agent queues
-        run: node --test test/work-plan.mjs test/pilotage-live.mjs test/pilotage-briefing.mjs test/pwa-other-gateway.mjs
+        run: node --test test/work-plan.mjs test/pilotage-live.mjs test/pilotage-source-reliability.mjs test/pilotage-briefing.mjs test/pwa-other-gateway.mjs
       - name: Qualify private PWA Web Push offline
         run: node --test test/webpush-notifications.mjs test/pwa-navigation.mjs
       - name: Exercise project intake and tracking
