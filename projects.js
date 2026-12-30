@@ -543,6 +543,11 @@ export async function projectsRoute(request,env,reply){
     if(method==="GET"){
       const x=await scan(headers,API,AbortSignal.timeout(20000),28,{pilotageRetry:true});
       const projects=projectRecords(x.blocks,env.JONAXI_TEST_MODE==="true");
+      // Private Axi thread directory: only the project stable id and title, no documents, messages or tasks.
+      if(new URL(request.url).searchParams.get("view")==="dialogue-thread-index"){
+        if(x.partial||projects.length>100)return reply({error:"Liste projets non confirmée",partial:true},503);
+        return reply({projects:projects.map(({id,title})=>({id,title})),partial:false});
+      }
       const test=env.JONAXI_TEST_MODE==="true", mode=new URL(request.url).searchParams.get("view"), count=mode==="count", fast=mode==="fast";
       const pendingProofs=new Set(),pins=new Map();
       let modules=requestRegister(x.blocks,projects,test,{unresolved:count||fast?null:pendingProofs,pinned:count||fast?null:pins,showCandidate:fast});

@@ -37,3 +37,11 @@ test('read relay UI field absent OFF, wrong origin/owner, stale snapshot, missin
  assert.equal((await get(prod+query)).body.readRelayEnabled,true);
  assert.equal(readyCalls,2);
 });
+test('qualification explicitement owner PROD, disparition du bouton après existence de toute demande',async()=>{
+ const f=fixture(),prod='https://jonaxi-api.damiendethoor.workers.dev/api/modules/messagerie',query='?view=folder&folder='+folder+'&offset=0&epoch='+epoch,reply=(body,status=200)=>({body,status});
+ let occupied=false;const e={...env,AUTH_DB:{prepare(q){return {first:async()=>q.includes('LIMIT 1')&&occupied?{request_id:'fixture'}:null}}},JONAXI_ENABLE_MAIL_READ_RELAY:'qualification',JONAXI_MAIL_READ_AGENT_SHA256:'a'.repeat(64),JONAXI_MAIL_READ_BRIDGE_KEY:'b'.repeat(64),JONAXI_MAIL_READ_SITE_ORIGIN:'https://jonaxi-mail-read.scentedivy65.chatgpt.site',JONAXI_MAIL_READ_SITE_SERVICE:'fixture-only-service'};
+ const opts={...f.opts,owner:async()=>true,bridgeFetch:async()=>Response.json({ready:true})};
+ const get=(url)=>mailDirectoryRoute(new Request(url),e,reply,opts);
+ for(const q of ['?view=directory',query]){const r=await get(prod+q);assert.equal(r.body.readRelayMode,'qualification');assert.equal(r.body.readRelayEnabled,true)}
+ occupied=true;for(const q of ['?view=directory',query]){const r=await get(prod+q);assert.equal(r.body.readRelayEnabled,undefined);assert.equal(r.body.readRelayMode,undefined)}
+});

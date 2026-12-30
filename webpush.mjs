@@ -43,9 +43,9 @@ export async function vapidAuthorization(config,endpoint,now=Date.now()){
  const signature=new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,te.encode(body)));if(signature.length!==64)throw Error('signature');
  return 'vapid t='+body+'.'+b64u(signature)+', k='+config.publicKey;
 }
-export async function sendPush(sub,agent,config,fetcher=fetch){
+export async function sendPush(sub,agent,config,fetcher=fetch,turn=null){
  if(!['axi','oni'].includes(agent)||!parseSubscription({endpoint:sub.endpoint,keys:{auth:sub.auth,p256dh:sub.p256dh}}))throw Error('subscription');
- const body=await encryptPush(sub,JSON.stringify({agent}));
+ const body=await encryptPush(sub,JSON.stringify(agent==='axi'&&/^[a-f0-9]{32}$/.test(turn??'')?{agent,turn}:{agent}));
  const authorization=await vapidAuthorization(config,sub.endpoint);
  const r=await fetcher(sub.endpoint,{method:'POST',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'300',Urgency:'normal'},body,redirect:'manual',signal:AbortSignal.timeout(8000)});
  const status=r.status;try{await r.body?.cancel()}catch{}return status;

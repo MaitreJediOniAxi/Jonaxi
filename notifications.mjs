@@ -49,7 +49,9 @@ async function handleReply(req,env,fetcher,now){
  if(!['axi','oni'].includes(a)||!/^\d{13}$/.test(t??'')||Math.abs(now-Number(t))>30000||!NONCE.test(n??'')||!HEX.test(m??''))return deny();
  const key=a==='axi'?env.JONAXI_PWA_DIALOGUE_KEY:env.JONAXI_PWA_ONI_KEY;if(!HEX.test(key??''))return deny();
  let body,parsed;try{body=await readBounded(req,128);parsed=asJSON(body)}catch{return deny()}
- if(!parsed||Array.isArray(parsed)||Object.keys(parsed).join(',')!=='id'||typeof parsed.id!=='string'||!HEX.test(parsed.id))return deny();
+ if(!parsed||Array.isArray(parsed)||typeof parsed.id!=='string'||!HEX.test(parsed.id))return deny();
+ const fields=Object.keys(parsed).sort().join(','),turn=fields==='id,turn'&&a==='axi'&&NONCE.test(parsed.turn??'')?parsed.turn:null;
+ if(fields!=='id'&&!turn)return deny();
  // Header is String ms; canonical signed tuple contains the validated numeric time.
  if(!secureEqual(m,await notificationMac(key,a,Number(t),n,body)))return deny();
  const db=env.AUTH_DB;if(!await pinPresent(db))return deny();const config=await configFor(env);if(!config)return deny();
@@ -57,7 +59,7 @@ async function handleReply(req,env,fetcher,now){
  // Atomically claim (agent,id) and nonce. Never retry a claim after an ambiguous failure.
  const claim=await db.prepare('INSERT OR IGNORE INTO jonaxi_webpush_event(agent,id,nonce,created_at,outcome) VALUES(?,?,?,?,?)').bind(a,parsed.id,n,now,'claimed').run();
  if(claim.meta?.changes!==1)return reply({accepted:false,duplicate:true});
- let status=0;try{const current=await db.prepare('SELECT endpoint,p256dh,auth FROM jonaxi_webpush_subscription WHERE slot=1').first();if(current&&current.endpoint===sub.endpoint&&current.p256dh===sub.p256dh&&current.auth===sub.auth)status=await sendPush(sub,a,config,fetcher)}catch{}
+ let status=0;try{const current=await db.prepare('SELECT endpoint,p256dh,auth FROM jonaxi_webpush_subscription WHERE slot=1').first();if(current&&current.endpoint===sub.endpoint&&current.p256dh===sub.p256dh&&current.auth===sub.auth)status=await sendPush(sub,a,config,fetcher,turn)}catch{}
  const accepted=status>=200&&status<300;
  if(status===404||status===410)await db.prepare('DELETE FROM jonaxi_webpush_subscription WHERE slot=1 AND endpoint=? AND p256dh=? AND auth=?').bind(sub.endpoint,sub.p256dh,sub.auth).run();
  await db.prepare('UPDATE jonaxi_webpush_event SET outcome=? WHERE agent=? AND id=?').bind(accepted?'accepted':'failed',a,parsed.id).run();
@@ -65,8 +67,8 @@ async function handleReply(req,env,fetcher,now){
 }
 export const serviceWorkerScript=`'use strict';
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
-self.addEventListener('push',event=>{let agent;try{agent=event.data.json().agent}catch{}if(!['axi','oni'].includes(agent))agent='none';event.waitUntil(self.registration.showNotification('JONAXI',{body:agent==='axi'?'Axi a répondu':agent==='oni'?'Oni a répondu':'Une nouvelle réponse est disponible.',data:{agent}}));});
-self.addEventListener('notificationclick',event=>{event.notification.close();const agent=event.notification.data?.agent;const path=agent==='axi'?'/face?open=notification-axi':agent==='oni'?'/face?open=oni-pwa':'/face';event.waitUntil(clients.openWindow(new URL(path,self.location.origin).href));});`;
+self.addEventListener('push',event=>{let agent,turn;try{const x=event.data.json();agent=x.agent;if(agent==='axi'&&/^[a-f0-9]{32}$/.test(x.turn??''))turn=x.turn}catch{}if(!['axi','oni'].includes(agent))agent='none';event.waitUntil(self.registration.showNotification('JONAXI',{body:agent==='axi'?'Axi a répondu':agent==='oni'?'Oni a répondu':'Une nouvelle réponse est disponible.',data:turn?{agent,turn}:{agent}}));});
+self.addEventListener('notificationclick',event=>{event.notification.close();const agent=event.notification.data?.agent;const turn=event.notification.data?.turn,exact=agent==='axi'&&/^[a-f0-9]{32}$/.test(turn??'')?'#tour='+turn:'';const path=agent==='axi'?'/face?open=notification-axi'+exact:agent==='oni'?'/face?open=oni-pwa':'/face';event.waitUntil(clients.openWindow(new URL(path,self.location.origin).href));});`;
 export const ownerPage=`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#071522"><title>Notifications JONAXI</title><style>body{background:#071522;color:#edf7ff;font:16px system-ui;max-width:480px;margin:auto;padding:20px}button,a{display:block;color:#edf7ff;background:#153749;border:1px solid #416678;border-radius:12px;padding:12px;margin:12px 0;font:inherit;min-height:44px;box-sizing:border-box;width:100%}button:disabled{opacity:.5}</style><h1>Notifications</h1><p>Une alerte neutre lorsqu'une réponse arrive. Aucun contenu de conversation n'est envoyé. À l’ouverture, les protections Face ID habituelles s’appliquent.</p><p id="status" role="status">Vérification…</p><button id="prepare" hidden>Préparer le service</button><button id="enable" disabled>Activer les notifications</button><button id="disable">Désactiver les notifications</button><a href="/retour">Accueil</a><script>
  const status=document.getElementById('status'),enable=document.getElementById('enable'),disable=document.getElementById('disable'),prepare=document.getElementById('prepare');
  const supported=()=>('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window);

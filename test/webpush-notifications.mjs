@@ -120,3 +120,15 @@ test('notification click carries a fixed target through mandatory Face ID; legac
  const oni=await worker.fetch(new Request(origin+'/app/oni/'),env);assert.equal(oni.status,303);assert.match(oni.headers.get('Location'),/face\?open=oni-pwa/);
  const forbidden=await worker.fetch(new Request(origin+'/app/dialogue/api/dialogue'),env);assert.equal(forbidden.status,401);
 });
+
+test('Signed exact Axi turn only; encrypted body decrypted and no thread title or message; Oni legacy unchanged',async()=>{
+ const AUTH_DB=dbFixture(),e={...env,AUTH_DB},turn='a'.repeat(32),seen=[];
+ await notificationRoute(ownerReq('/api/notifications/subscription',sub),e,{owner});
+ const fetcher=async(url,o)=>{const sealed=Buffer.from(o.body),salt=sealed.subarray(0,16),as=sealed.subarray(21,86),encrypted=sealed.subarray(86),shared=ua.computeSecret(as);const ikm=hkdfSync('sha256',shared,auth,Buffer.concat([Buffer.from('WebPush: info\x00'),ua.getPublicKey(),as]),32);const cek=hkdfSync('sha256',ikm,salt,Buffer.from('Content-Encoding: aes128gcm\x00'),16),nonce=hkdfSync('sha256',ikm,salt,Buffer.from('Content-Encoding: nonce\x00'),12);const dec=createDecipheriv('aes-128-gcm',cek,nonce);dec.setAuthTag(encrypted.subarray(-16));const plaintext=Buffer.concat([dec.update(encrypted.subarray(0,-16)),dec.final()]);assert.equal(plaintext.at(-1),2);seen.push(JSON.parse(plaintext.subarray(0,-1).toString()));return new Response(null,{status:201})};
+ for(const bodyOverride of [{id:'1'.repeat(64),turn:'evil'},{id:'1'.repeat(64),turn,text:'fixture private'}])assert.equal((await notificationRoute(await signed({bodyOverride}),e,{owner,fetcher,now})).status,404);
+ assert.equal((await notificationRoute(await signed({agent:'oni',bodyOverride:{id:'1'.repeat(64),turn}}),e,{owner,fetcher,now})).status,404);
+ assert.equal((await notificationRoute(await signed({bodyOverride:{id:'1'.repeat(64),turn}}),e,{owner,fetcher,now})).status,200);
+ assert.equal((await notificationRoute(await signed({agent:'oni'}),e,{owner,fetcher,now})).status,200);
+ assert.deepEqual(seen,[{agent:'axi',turn},{agent:'oni'}]);
+});
+

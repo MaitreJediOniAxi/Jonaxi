@@ -72,3 +72,25 @@ test('claim permission cannot reuse bridge, service or send credential; delegate
  assert.equal(j.claimUntil,Date.parse('2026-12-30T16:30:00Z')+300000);
  f.advance(10001);assert.equal((await f.call(finish,{requestId:j.requestId,claimToken:j.claimToken,state:'confirmed'},{agent:true})).status,409);
 });
+test('qualification atomique globale : deux cibles distinctes et un seul wake, même après échec',async()=>{
+ const f=fixture();f.env.JONAXI_ENABLE_MAIL_READ_RELAY='qualification';
+ assert.equal(mailReadReady(f.env),true);assert.equal(await f.available(),true);
+ f.setSnapshot({items:[{id:'exact',unread:true},{id:'other',unread:true}]});
+ const other={...f.x,id:'other',requestId:uuid(17)};
+ const [a,b]=await Promise.all([f.call(request,f.x),f.call(request,other)]);
+ assert.deepEqual([a.status,b.status].sort(),[202,409]);
+ assert.equal(f.sql.prepare('SELECT count(*) n FROM jonaxi_mail_read_v1').get().n,1);
+ assert.equal(f.bridgeCalls.filter(x=>x.path.endsWith('/wake')).length,1);assert.equal(await f.available(),false);
+ const accepted=a.status===202?f.x:other;assert.equal((await f.call(request,accepted)).status,200);
+ f.advance(300001);assert.equal((await f.call(request,{...other,requestId:uuid(18)})).status,409);
+ assert.equal((await f.call(status+'?requestId='+accepted.requestId)).body.state,'failed');
+ assert.equal(f.sql.prepare('SELECT count(*) n FROM jonaxi_mail_read_v1').get().n,1);
+ assert.equal(await f.available(),false);
+ assert.equal(await mailReadAvailable({...f.env,JONAXI_ENABLE_MAIL_READ_RELAY:'false'}),false);
+});
+test('qualification ne consomme aucun droit si stale ou hors production',async()=>{
+ const f=fixture();f.env.JONAXI_ENABLE_MAIL_READ_RELAY='qualification';f.setSnapshot({stale:true});
+ assert.equal((await f.call(request,f.x)).status,409);
+ assert.equal(f.sql.prepare('SELECT count(*) n FROM jonaxi_mail_read_v1').get().n,0);
+ assert.equal((await f.call(request,f.x,{env:{...f.env,JONAXI_TEST_MODE:'true'}})).status,404);
+});
