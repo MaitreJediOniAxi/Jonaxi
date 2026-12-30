@@ -13,7 +13,7 @@ const agent={id:id2,text:'ACT-ONI | Onicron | Demande interne | À valider | Act
 const data={projects:[],modules:[{requests:[
 {id:'mails',title:'Messagerie',status:'En cours',activity:active},
 {id:'projs',title:'Projets',status:'En cours',activity:{...active,owner:'Onicron',label:'Relit le résultat'}},
-{id:'dialogue',title:'Dialogue',status:'En test'},
+{id:'dialogue',title:'Dialogue',status:'À vérifier',displayStatus:'À contrôler'},
 {id:'agenda',title:'Agenda',status:'En attente'},
 {id:'clos',title:'Ancien',status:'Clôturée',activity:active}
 ]}]};

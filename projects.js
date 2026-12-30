@@ -1,3 +1,4 @@
+import {statusFields,causeField,readReadyFile,qualifyReadyFile} from './work-status.mjs';
 import {readObservedDurations} from './observed-durations.mjs';
 import {architectureScope,routineRecords} from "./dashboard-scope-live.mjs";
 const PROJECT_PAGE = "433c3da5-045b-81d4-987b-f6f24177101a";
@@ -8,7 +9,7 @@ const PICKUP_REF = /^AXI-DIALOGUE-PRISE-[A-Z0-9-]{1,56}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CATEGORIES = new Set(["JONAXI","Maison et plans","NSG","Autre"]);
 const STATES = new Set(["À prendre en charge","En cours","À vérifier","Terminé","En pause"]);
-const STEP_STATES = new Set(["À faire","En cours","En test","À vérifier","Vérifié","Bloqué","En attente","En pause","Terminé"]);
+const STEP_STATES = new Set(["À faire","En cours","En test","À vérifier","À contrôler","Vérifié","Bloqué","En attente","En pause","Terminé"]);
 const OWNERS = new Set(["Axicron","Onicron","Damien","À attribuer"]);
 // Assignment is a planning designation, never an identity proof or activity receipt.
 const ASSIGNED_AGENTS = new Set(["Axicron","Hermicron","Chronocron","Orchicron","Technicron","Vigicron","Omnicron"]);
@@ -48,7 +49,7 @@ const MODULES=[
 const MODULE_IDS=new Set(MODULES.map(x=>x[0]));
 // Legacy signed register records also name the Conseil and Dot as their original source.
 const SOURCES=new Set(["JONAXI","Axicron","Onicron","Conseil Jedi","Dot"]);
-const INTAKE_STATES=new Set(["À évaluer","Planifiée","En cours","En test","En attente","À valider","Vérifiée","Clôturée"]);
+const INTAKE_STATES=new Set(["À évaluer","Planifiée","En cours","En test","En attente","À valider","À vérifier","Vérifiée","Clôturée","Bloqué","En pause","Terminé"]);
 const REQ_KEY=/^[a-z0-9][a-z0-9-]{0,69}$/;
 
 
@@ -156,7 +157,7 @@ export function projectRecords(blocks,test=false){
     }
     const step=parse(line,"PROJECT-STEP-V1 | ");
     if(step&&UUID.test(step.projectId)&&typeof step.stepId==="string"&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
-      steps.push({projectId:step.projectId,stepId:step.stepId,title:field(step.title,140),owner:step.owner,...assignmentFields(step),status:stepStatus(step),detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)&&step.order>=1&&step.order<=99?step.order:99,at:iso(block.created_time)});
+      steps.push({projectId:step.projectId,stepId:step.stepId,title:field(step.title,140),owner:step.owner,...assignmentFields(step),status:stepStatus(step),recordedStatus:step.status,...causeField(step),detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)&&step.order>=1&&step.order<=99?step.order:99,at:iso(block.created_time)});
     }
     const f=parse(line,"PROJECT-DOCUMENT-V1 | ");
     if(f&&UUID.test(f.projectId)&&field(f.title,140)&&projectLink(f.url))docs.push({projectId:f.projectId, title:field(f.title,140),url:projectLink(f.url),version:field(f.version,30),at:iso(block.created_time)});
@@ -186,7 +187,7 @@ export function projectRecords(blocks,test=false){
     const target=item.stepId?p?.steps.find(s=>s.stepId===item.stepId):p;
     if(target)target.activity=activeWork(item,item.at);
   }
-  for (const p of projects.values())p.steps.sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));
+  for (const p of projects.values()){p.steps.sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));for(const s of p.steps)Object.assign(s,statusFields(s));}
   docs.sort((a,b)=>(b.at||"").localeCompare(a.at||""));
   for(const f of docs){const p=projects.get(f.projectId.toLowerCase());if(p&&!p.documents.some(d=>d.url===f.url&&d.version===f.version)){const {projectId,...doc}=f;p.documents.push(doc);}}
   return [...projects.values()].sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||"")||a.id.localeCompare(b.id));
@@ -197,7 +198,7 @@ function requestDisplay(d){
   const underway=steps.filter(s=>s.status==="En cours");
   const saved=d.status, activity=d.activity;
   d.recordedStatus=saved;
-  if(["Clôturée","Vérifiée","En attente","À valider"].includes(saved)){
+  if(["Clôturée","Vérifiée","En attente","À valider","Bloqué","En pause","Terminé"].includes(saved)){
     d.activity=null;
     return;
   }
@@ -273,7 +274,7 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
     const step=parse(line,"PROJECT-REQUEST-STEP-V1 | ");
     if(step&&REQ_KEY.test(step.requestId)&&/^[A-Z0-9-]{1,60}$/.test(step.stepId)&&field(step.title,140)&&STEP_STATES.has(step.status)&&OWNERS.has(step.owner)&&(!step.stage||step.stage==="test"&&test)){
       if(step.stepId==='PRISE-EN-CHARGE'){pickupNotes.push({id:step.requestId,owner:step.owner,status:step.status,stage:step.stage||null,at:iso(block.created_time),proof:step.proofRef===undefined?dialoguePickupProof(step.proof):null,ref:typeof step.proofRef==="string"&&PICKUP_REF.test(step.proofRef)?step.proofRef:null,pin:step.proofBlockId===undefined?undefined:UUID.test(step.proofBlockId??"")?step.proofBlockId:null});continue;}
-      requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:stepStatus(step),owner:step.owner,...assignmentFields(step),activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
+      requestSteps.push({requestId:step.requestId,stepId:step.stepId,title:field(step.title,140),status:stepStatus(step),recordedStatus:step.status,...causeField(step),owner:step.owner,...assignmentFields(step),activity:step.status==="En cours"&&step.activity?.owner===step.owner?activeWork(step.activity,iso(block.created_time)):null,detail:field(step.detail,450),proof:projectLink(step.proof),proofRef:stableProofRef(step.ref),order:Number.isInteger(step.order)?step.order:99,at:iso(block.created_time)});
       continue;
     }
     const x=parse(line,"PROJECT-REQUEST-V1 | ");
@@ -289,7 +290,7 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
     const receipt=dialogueReceiptRef(x,sources);
     revisions.push({id:x.id,title:field(x.title,160),module,projectId,
       ...(receipt?{dialogueReceipt:receipt,dialogueStage:x.stage||null}:{}),
-      status:x.status,owner:OWNERS.has(x.owner)?x.owner:"À attribuer",...assignmentFields(x),level:PRIORITIES.has(x.level)?x.level:null,
+      status:x.status,...causeField(x),owner:OWNERS.has(x.owner)?x.owner:"À attribuer",...assignmentFields(x),level:PRIORITIES.has(x.level)?x.level:null,
       sourceText:receipt&&x.splitRoot&&typeof x.sourceText==="string"?x.sourceText.slice(0,1500):null,message:typeof x.message==="string"?x.message.slice(0,1500):null,goal:field(x.goal,500),deliverable:field(x.deliverable,500),reason:field(x.reason,300),dueDate:deadline(x.dueDate),activity:x.activity?{...activeWork(x.activity,iso(block.created_time)),stepId:typeof x.activity.stepId==="string"?x.activity.stepId:null}:null,next:field(x.next,500),proof:projectLink(x.proof),sources,at:iso(block.created_time)});
   }
   suppressAssignmentConflicts(revisions,r=>r.id);
@@ -329,7 +330,7 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
   const pickups=new Map();
   for(const n of pickupNotes.sort((a,b)=>(a.at||"").localeCompare(b.at||"")))pickups.set(n.id+":"+String(n.stage),n);
   for(const [id,d] of demands){
-    d.steps=[...stepsByRequest.get(id)?.values()||[]].sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));requestDisplay(d);
+    d.steps=[...stepsByRequest.get(id)?.values()||[]].sort((a,b)=>a.order-b.order||a.stepId.localeCompare(b.stepId));requestDisplay(d);for(const s of d.steps)Object.assign(s,statusFields(s));Object.assign(d,statusFields(d));
     if(d.dialogueReceipt){
       const n=pickups.get(id+":"+String(d.dialogueStage));
       d.dialoguePickup={state:"received"};
@@ -354,7 +355,7 @@ export function requestRegister(blocks,projects,test=false,{proofs=new Map(),unr
   const byPriority={P1:0,P2:1,P3:3,P4:4};
   const all=[...demands.values()].sort((a,b)=>(byPriority[a.level]??2)-(byPriority[b.level]??2)||(a.at||"").localeCompare(b.at||"")||a.id.localeCompare(b.id));
   const moduleProjects=MODULES.map(([id,title])=>({id,title,requests:all.filter(d=>d.module===id)}));
-  for(const p of projects){p.requests=all.filter(d=>d.projectId===p.id);projectDisplay(p);}
+  for(const p of projects){p.requests=all.filter(d=>d.projectId===p.id);projectDisplay(p);Object.assign(p,statusFields(p));}
   const parents=[];
   for(const block of blocks){
     if(!recordBlock(block))continue;
@@ -565,7 +566,8 @@ export async function projectsRoute(request,env,reply){
         modules=requestRegister(x.blocks,projects,test,{proofs});
       }
       const routines=projects.find(p=>p.id==="c2dd4d52-0b57-4d2a-9df5-baf3ef451d44")?.requests||[];
-      return reply({projects,modules,partial:x.partial,routineReceipts:x.partial||test?[]:routineRecords(x.blocks,routines,Date.now())});
+      const readyFile=qualifyReadyFile({projects,modules,partial:x.partial},x.partial||test?null:readReadyFile(x.blocks));
+      return reply({projects,modules,partial:x.partial,readyFile,routineReceipts:x.partial||test?[]:routineRecords(x.blocks,routines,Date.now())});
     }
     if(new URL(request.url).origin!==request.headers.get("Origin")||request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")return reply({error:"Requête interdite"},403);
     const reader=request.body?.getReader();
@@ -614,6 +616,7 @@ export async function pilotageSource(env){
   if(x.partial)throw Error("source-partielle");
   const projects=projectRecords(x.blocks,false);
   const modules=requestRegister(x.blocks,projects,false);
-  return {projects,modules,partial:false,architecture:architectureScope(x.blocks,modules,projects),observedDurationsRecord:readObservedDurations(x.blocks)};
+  const readyFile=qualifyReadyFile({projects,modules,partial:false},readReadyFile(x.blocks));
+  return {projects,modules,partial:false,readyFile,architecture:architectureScope(x.blocks,modules,projects),observedDurationsRecord:readObservedDurations(x.blocks)};
 }
 

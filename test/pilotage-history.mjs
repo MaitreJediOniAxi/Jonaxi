@@ -43,3 +43,16 @@ test('cross-isolate old read started before auth tombstone but completed later c
  assert.equal(await savePilotageHistory(e,late,now+1000,now+1),true);
  await clearPilotageHistory(e,now,true);assert.deepEqual(await readPilotageHistory(e,now+1000),late);
 });
+test('new complete projection safe fallback accepts exact taxonomy, not eligibility or arbitrary reason',async()=>{
+ const e=env(),fresh={...plan,projects:[{title:'Fixture',scope:'JONAXI',requests:[{title:'Fixture',status:'À vérifier',displayStatus:'En attente',waitReason:'Vérification à qualifier',workEligible:false,priority:'P1',agent:'Axicron',steps:[{title:'Contrôle',status:'À vérifier',displayStatus:'À contrôler',workEligible:false,agent:'Axicron'}]}]}]};
+ assert.equal(await savePilotageHistory(e,fresh,now,now-2000),true);
+ assert.deepEqual(await readPilotageHistory(e,now),fresh);
+ const bad=structuredClone(fresh);bad.projects[0].requests[0].workEligible=true;assert.equal(await savePilotageHistory(e,bad,now,now-2000),false);
+ const leak=structuredClone(fresh);leak.projects[0].requests[0].waitReason='texte libre';assert.equal(await savePilotageHistory(e,leak,now,now-2000),false);
+});
+test('live readiness can be saved but never becomes true on historical fallback',async()=>{
+ const e=env(),fresh={...plan,readyFile:{confirmed:true,at:plan.at},projects:[{title:'Fixture',scope:'JONAXI',requests:[{title:'Fixture',status:'En cours',displayStatus:'En cours',workEligible:false,priority:'P1',agent:'Axicron',steps:[{title:'Contrôle',status:'À vérifier',displayStatus:'À contrôler',workEligible:true,agent:'Axicron'}]}]}]};
+ assert.equal(await savePilotageHistory(e,fresh,now,now-2000),true);
+ const stale=await readPilotageHistory(e,now);assert.deepEqual(stale.readyFile,{confirmed:false,at:null});
+ assert.equal(stale.projects[0].requests[0].steps[0].workEligible,false);assert.equal(fresh.projects[0].requests[0].steps[0].workEligible,true);
+});
