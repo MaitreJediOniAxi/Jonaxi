@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS jonaxi_mail_read_v1 (request_id TEXT PRIMARY KEY, target TEXT NOT NULL, epoch TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('requested','claimed','confirmed','failed','uncertain')), created INTEGER NOT NULL, expires INTEGER NOT NULL, claim_hash TEXT, claim_until INTEGER, UNIQUE(target,epoch));
