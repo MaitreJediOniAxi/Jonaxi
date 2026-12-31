@@ -1,6 +1,6 @@
 // The inline script's own constant is authoritative for the loaded document.
 // Probes are read-only and never navigate. Updating is a separate, explicit action.
-export const releaseStatusScript=`const installedClientVersion='V1.49.144';
+export const releaseStatusScript=`const installedClientVersion='V1.49.145';
 let checkingRelease=false,updatingRelease=false,serverRelease=null;
 let releaseLabel,releaseButton,releaseNotice;
 function releaseText(){if(!releaseLabel)return;const full='Version chargée : '+installedClientVersion+' · Serveur : '+(serverRelease||'non vérifié');releaseLabel.textContent=d.hidden?(serverRelease===installedClientVersion?installedClientVersion+' · Serveur ✓':serverRelease?installedClientVersion+' → .'+serverRelease.split('.').at(-1):installedClientVersion+' · Serveur ?'):full;releaseLabel.title=full;releaseLabel.setAttribute('aria-label',full);releaseButton.hidden=!serverRelease||serverRelease===installedClientVersion;releaseButton.disabled=updatingRelease;}
