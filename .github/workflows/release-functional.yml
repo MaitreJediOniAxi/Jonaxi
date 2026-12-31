@@ -95,7 +95,7 @@ jobs:
           node --test test/actions-review-ergonomie.mjs test/actions-rate-limit.mjs
           node --test test/accueil-versions-compactes.mjs test/accueil-compteurs.mjs
       - name: Qualify iCloud mirror and compact headers
-        run: node --test test/messagerie-rate-limit.mjs test/messagerie-queue-read.mjs test/mail-date-display.mjs test/mail-folder-mirror.mjs test/compact-headers.mjs test/mail-followup.mjs test/mail-directory.mjs test/messagerie-full-render.mjs test/mail-read-relay.mjs test/mail-read-transport.mjs test/mail-state-v2.mjs
+        run: node --test test/messagerie-rate-limit.mjs test/messagerie-queue-read.mjs test/mail-date-display.mjs test/mail-folder-mirror.mjs test/compact-headers.mjs test/mail-followup.mjs test/mail-directory.mjs test/messagerie-full-render.mjs test/mail-read-relay.mjs test/mail-read-transport.mjs test/mail-state-v2.mjs test/mail-state-v2-off-diagnostic.mjs
       - name: Qualify unified project and agent queues
         run: node --test test/work-plan.mjs test/work-status.mjs test/pilotage-live.mjs test/pilotage-source-reliability.mjs test/pilotage-request-independence.mjs test/pilotage-history.mjs test/pilotage-briefing.mjs test/pwa-other-gateway.mjs test/intelligent-briefing.mjs test/briefing-marker.mjs test/continuity-eu-diagnostic.mjs
       - name: Qualify private PWA Web Push offline
