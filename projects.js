@@ -79,6 +79,8 @@ function parse(line,prefix){
 }
 export function projectLink(raw){
   if(typeof raw!=="string"||raw.length>1000)return null;
+  // Dedicated private owner-only NSG Site: exact root only, no query, fragment, credentials or other paths.
+  if(raw==="https://jonaxi-nsg-elections.scentedivy65.chatgpt.site"||raw==="https://jonaxi-nsg-elections.scentedivy65.chatgpt.site/")return "https://jonaxi-nsg-elections.scentedivy65.chatgpt.site/";
   try {
     const u=new URL(raw);
     if(u.protocol!=="https:"||u.username||u.password||u.port)return null;

@@ -114,3 +114,4 @@ jobs:
           node test/candidate-mail-file-binding-writer.mjs
           node test/candidate-prod-relay-fixture.mjs
           node test/projets-fiches-demandes.mjs
+          node --test test/nsg-election-link.mjs
