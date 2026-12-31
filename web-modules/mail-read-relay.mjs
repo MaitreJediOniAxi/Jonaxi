@@ -4,7 +4,8 @@ import {transportReady,isReadWakeReady,wakeReadRequest} from "./mail-read-transp
 const PROD='https://jonaxi-api.damiendethoor.workers.dev';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HEX=/^[0-9a-f]{64}$/;
-const pathways=new Set(['/api/mail/read-request','/api/mail/read-status','/api/mail/read-claim','/api/mail/read-finish']);
+const readinessPath='/api/mail/read-readiness';
+const pathways=new Set([readinessPath,'/api/mail/read-request','/api/mail/read-status','/api/mail/read-claim','/api/mail/read-finish']);
 const plain=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join(',')===keys.slice().sort().join(',');
 const opaque=v=>typeof v==='string'&&v.length>0&&v.length<=512&&v===v.trim()&&!/[\x00-\x1f\x7f]/.test(v);
 const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -15,14 +16,18 @@ export const mailReadQualification=env=>env.JONAXI_ENABLE_MAIL_READ_RELAY==='qua
 export const mailReadReady=env=>transportReady(env)&&(env.JONAXI_ENABLE_MAIL_READ_RELAY==='true'||mailReadQualification(env))&&env.JONAXI_TEST_MODE!=='true'&&HEX.test(env.JONAXI_MAIL_READ_AGENT_SHA256||'')&&!!env.AUTH_DB?.prepare&&(!env.JONAXI_RELAY_AGENT_SHA256||env.JONAXI_RELAY_AGENT_SHA256!==env.JONAXI_MAIL_READ_AGENT_SHA256);
 // The client button is only shown after configuration, exact owner authorization,
 // migrated schema and live subscription readiness. OFF: no D1/service calls.
-export async function mailReadAvailable(env,{bridgeFetch=fetch,clock=()=>Date.now()}={}){
- if(!mailReadReady(env))return false;
+// Coarse, non-secret diagnostic for the already authenticated owner. No new
+// mutation scope. OFF continues to perform no D1 or Site request.
+export async function mailReadAvailability(env,{bridgeFetch=fetch,clock=()=>Date.now()}={}){
+ if(env.JONAXI_ENABLE_MAIL_READ_RELAY!=='true'&&!mailReadQualification(env))return {enabled:false,reason:'off'};
+ if(!mailReadReady(env))return {enabled:false,reason:'configuration'};
  try{
   await env.AUTH_DB.prepare('SELECT request_id,target,epoch,payload,state,created,expires,claim_hash,claim_until FROM jonaxi_mail_read_v1 LIMIT 0').first();
-  if(mailReadQualification(env)&&await env.AUTH_DB.prepare('SELECT request_id FROM jonaxi_mail_read_v1 LIMIT 1').first())return false;
-  return await isReadWakeReady(env,{read:bridgeFetch,clock});
- }catch{return false;}
+  if(mailReadQualification(env)&&await env.AUTH_DB.prepare('SELECT request_id FROM jonaxi_mail_read_v1 LIMIT 1').first())return {enabled:false,reason:'qualification-used'};
+ }catch{return {enabled:false,reason:'schema'};}
+ return await isReadWakeReady(env,{read:bridgeFetch,clock})?{enabled:true,reason:'ready'}:{enabled:false,reason:'relay-unconfirmed'};
 }
+export async function mailReadAvailable(env,opts){return (await mailReadAvailability(env,opts)).enabled;}
 export const validRequest=x=>plain(x,['folder','epoch','id','offset','requestId'])&&opaque(x.folder)&&opaque(x.id)&&typeof x.epoch==='string'&&UUID.test(x.epoch)&&typeof x.requestId==='string'&&UUID.test(x.requestId)&&Number.isSafeInteger(x.offset)&&x.offset>=0&&x.offset<=30000;
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 async function json(request){if(!request.body||Number(request.headers.get('Content-Length')||0)>4096||request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return null;const rd=request.body.getReader(),dec=new TextDecoder('utf-8',{fatal:true});let s='',n=0;try{for(;;){const {done,value}=await rd.read();if(done)break;n+=value.byteLength;if(n>4096){await rd.cancel();return null;}s+=dec.decode(value,{stream:true});}s+=dec.decode();return JSON.parse(s);}catch{return null;}}
@@ -44,7 +49,19 @@ const expire=async(db,now)=>{
 };
 export async function mailReadRoute(request,env,{owner=async()=>false,readFolder,clock=()=>Date.now(),bridgeFetch=fetch}={}){
  const u=new URL(request.url),path=u.pathname;
- if(u.origin!==PROD||!mailReadPath(path)||!mailReadReady(env))return reply({error:'Relais lecture indisponible'},404);
+ if(u.origin!==PROD||!mailReadPath(path)||env.JONAXI_TEST_MODE==='true')return reply({error:'Relais lecture indisponible'},404);
+ // A direct owner-only diagnosis checks the existing preflight, without mail
+ // index, target, request id, claim, expiration pass, wake or iCloud mutation.
+ if(path===readinessPath){
+  try{
+   if(request.method!=='GET'||u.search||request.headers.get('Sec-Fetch-Site')==='cross-site'||request.headers.has('Origin')&&request.headers.get('Origin')!==PROD||request.headers.has('Authorization'))return reply({error:'Requête interdite'},403);
+   if(!await owner())return reply({error:'Session non autorisée'},401);
+   const mode=mailReadQualification(env)?'qualification':env.JONAXI_ENABLE_MAIL_READ_RELAY==='true'?'active':'off';
+   const diagnostic=await mailReadAvailability(env,{bridgeFetch,clock});
+   return reply({mode,...diagnostic});
+  }catch{return reply({error:'Diagnostic indisponible'},503);}
+ }
+ if(!mailReadReady(env))return reply({error:'Relais lecture indisponible'},404);
  const isAgent=path.endsWith('-claim')||path.endsWith('-finish');
  try{
   if(isAgent){if(request.method!=='POST'||u.search||request.headers.has('Origin')||!await agentAuth(request,env))return reply({error:'Accès agent refusé'},403);}

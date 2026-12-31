@@ -94,3 +94,40 @@ test('qualification ne consomme aucun droit si stale ou hors production',async()
  assert.equal(f.sql.prepare('SELECT count(*) n FROM jonaxi_mail_read_v1').get().n,0);
  assert.equal((await f.call(request,f.x,{env:{...f.env,JONAXI_TEST_MODE:'true'}})).status,404);
 });
+
+const readiness='/api/mail/read-readiness';
+test('direct neutral readiness requires exact PROD owner GET and no message target or agent grant',async()=>{
+ const f=fixture();assert.equal(mailReadPath(readiness),true);
+ for(const [path,payload,opts,code] of [[readiness,undefined,{owner:false},401],[readiness,{}, {},403],[readiness+'?requestId='+f.x.requestId,undefined,{},403],[readiness,undefined,{headers:{Origin:'https://example.invalid'}},403],[readiness,undefined,{headers:{'Sec-Fetch-Site':'cross-site'}},403],[readiness,undefined,{agent:true},403],[readiness,undefined,{origin:'https://example.invalid'},404],[readiness,undefined,{env:{...f.env,JONAXI_TEST_MODE:'true'}},404]]){
+  assert.equal((await f.call(path,payload,opts)).status,code);
+ }
+ assert.equal(f.reads(),0);assert.equal(f.statements.length,0);assert.equal(f.bridgeCalls.length,0);
+});
+test('direct readiness exposes only neutral gate, never calls index, writes request table or wakes agent',async()=>{
+ const f=fixture();
+ assert.deepEqual((await f.call(readiness,undefined,{env:{...f.env,JONAXI_ENABLE_MAIL_READ_RELAY:'false'}})).body,{mode:'off',enabled:false,reason:'off'});
+ assert.deepEqual((await f.call(readiness,undefined,{env:{...f.env,JONAXI_MAIL_READ_BRIDGE_KEY:undefined}})).body,{mode:'active',enabled:false,reason:'configuration'});
+ assert.equal(f.statements.length,0);assert.equal(f.bridgeCalls.length,0);
+ const unmigrated=fixture({migrated:false});assert.deepEqual((await unmigrated.call(readiness,undefined)).body,{mode:'active',enabled:false,reason:'schema'});
+ f.setReady(false);assert.deepEqual((await f.call(readiness,undefined)).body,{mode:'active',enabled:false,reason:'relay-unconfirmed'});
+ f.setReady(true);assert.deepEqual((await f.call(readiness,undefined)).body,{mode:'active',enabled:true,reason:'ready'});
+ assert.equal(f.reads(),0);assert.ok(f.statements.every(q=>q.startsWith('SELECT ')));assert.ok(f.bridgeCalls.every(c=>c.path==='/mail-read-bridge/ready'&&Object.keys(c.body).length===0));
+ const qualified=fixture();qualified.env.JONAXI_ENABLE_MAIL_READ_RELAY='qualification';
+ assert.equal((await qualified.call(readiness,undefined)).body.enabled,true);
+ await qualified.call(request,qualified.x);const n=qualified.bridgeCalls.length,m=qualified.reads(),s=qualified.statements.length;
+ assert.deepEqual((await qualified.call(readiness,undefined)).body,{mode:'qualification',enabled:false,reason:'qualification-used'});
+ assert.equal(qualified.bridgeCalls.length,n);assert.equal(qualified.reads(),m);assert.ok(qualified.statements.slice(s).every(q=>q.startsWith('SELECT ')));
+});
+test('real Worker direct readiness uses pinned owner session, no Notion, no request writes',async()=>{
+ const {default:worker}=await import('../worker.js');const token='e'.repeat(64),queries=[],calls=[];
+ let pinned=false;
+ const env={AUTH_DB:{prepare(q){queries.push(q);assert.ok(q.startsWith('SELECT'));return{bind(){return this},first:async()=>q.includes('council_live_owner_sessions')?(pinned?{ok:1}:null):null}}},COUNCIL_LIVE_ENABLED:'true',COUNCIL_FREE_PLAN_VERIFIED:'true',COUNCIL_OWNER_DB_PINNED:'true',COUNCIL_LIVE_ROOMS:{},JONAXI_ENABLE_MAIL_READ_RELAY:'qualification',JONAXI_MAIL_READ_AGENT_SHA256:digest,JONAXI_MAIL_READ_SITE_ORIGIN:site,JONAXI_MAIL_READ_BRIDGE_KEY:'b'.repeat(64),JONAXI_MAIL_READ_SITE_SERVICE:'fixture-service-only'};
+ const old=globalThis.fetch;globalThis.fetch=async(url,o)=>{calls.push(url);assert.equal(url,site+'/mail-read-bridge/ready');assert.deepEqual(JSON.parse(o.body),{});assert.equal(o.redirect,'manual');return Response.json({ready:true})};
+ const call=cookie=>worker.fetch(new Request(origin+readiness,{headers:cookie?{Cookie:'__Host-jonaxi='+cookie}:{}}),env);
+ try{
+  assert.equal((await call(null)).status,401);assert.equal(queries.length,0);
+  assert.equal((await call(token)).status,401);assert.equal(calls.length,0);
+  pinned=true;const x=await call(token);assert.equal(x.status,200);assert.equal(x.headers.get('Cache-Control'),'private, no-store');assert.deepEqual(await x.json(),{mode:'qualification',enabled:true,reason:'ready'});
+  assert.equal(calls.length,1);assert.ok(queries.every(q=>q.startsWith('SELECT')));assert.match(queries.at(-1),/jonaxi_mail_read_v1 LIMIT 1/);
+ }finally{globalThis.fetch=old;}
+});
