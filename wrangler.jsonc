@@ -48,7 +48,8 @@
     "PILOTAGE_READ_KEY_SHA256": "dacdeafd19a812ad21fb08bf2aae894a47567fe99e82620ee306d25b233ec567",
     "ACTION_FEEDBACK_ENABLED": "true",
     "ACTION_FEEDBACK_PRIVATE_PAGE": "433c3da5-045b-8141-9889-cc9b4aa87084",
-    "JONAXI_ENABLE_PROD_BATCH": "false"
+    "JONAXI_ENABLE_PROD_BATCH": "false",
+    "JONAXI_INTELLIGENT_BRIEFING_ENABLED": "true"
   },
   "keep_vars": true,
   "durable_objects": {

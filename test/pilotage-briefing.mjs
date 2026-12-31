@@ -23,8 +23,9 @@ test('dedicated briefing cannot be substituted by a terminal agent report or fre
  assert.equal(latestAgentReports([block(fixture),block(a,'AGENT-LATEST-V1 | ')],now)[0].result,a.result);
 });
 class El {
- constructor(tag){this.tagName=tag;this.children=[];this.isConnected=true;this.textContent='';this.className='';this.hidden=false;this.dataset={};}
- append(...nodes){this.children.push(...nodes)}
+ constructor(tag){this.tagName=tag;this.children=[];this.isConnected=true;this.textContent='';this.className='';this.hidden=false;this.dataset={};this.value='';}
+ append(...nodes){this.children.push(...nodes);if(this.tagName==='select'&&!this.value&&nodes[0])this.value=nodes[0].value;}
+ replaceChildren(...nodes){this.children=[];this.value='';this.append(...nodes)}
  setAttribute(){}
  querySelector(s){return s==='p'?this.children.find(c=>c.tagName==='p'):null}
  get text(){return [this.textContent,...this.children.map(c=>c.text)].join(' ')}
@@ -32,8 +33,9 @@ class El {
 async function render(payload,speak=false){
  const d=new El('main');d.append(new El('p'));
  let clicked=0,spoken=[];
- const speechSynthesis={cancel(){},speak(u){spoken.push(u.text)}};
- const ctx={d,window:{speechSynthesis},speechSynthesis,SpeechSynthesisUtterance:class{constructor(text){this.text=text;}},document:{createElement:t=>new El(t),getElementById:id=>id==='jonaxi-projets-module'?{click(){clicked++}}:null},fetch:async()=>({ok:true,json:async()=>payload}),innerCard:()=>new El('div')};
+ const voice={name:'Voix fictive',voiceURI:'local-fr',lang:'fr-FR',localService:true};
+ const speechSynthesis={cancel(){},getVoices:()=>[voice],speak(u){spoken.push(u.text);assert.equal(u.voice,voice);assert.equal(u.lang,'fr-FR');}};
+ const ctx={d,window:{speechSynthesis,SpeechSynthesisUtterance:class{constructor(text){this.text=text;}}},speechSynthesis,MutationObserver:class{observe(){}disconnect(){}},document:{body:new El('body'),createElement:t=>new El(t),getElementById:id=>id==='jonaxi-projets-module'?{click(){clicked++}}:null},fetch:async()=>({ok:true,json:async()=>payload}),innerCard:()=>new El('div')};
  vm.createContext(ctx);vm.runInContext(resumeRowsView+'\n'+resumeLoadView,ctx);await vm.runInContext('loadResume('+speak+')',ctx);
  return {d,spoken,clicks:()=>clicked};
 }
@@ -42,16 +44,16 @@ test('real entry loadResume projects dedicated counts before agents and includes
  assert.match(d.text,/3 tâches réussies/);assert.match(d.text,/1 tâche en test/);assert.match(d.text,/2 tâches en cours/);
  assert.match(d.text,/0 tâches bloquées · 1 étape bloquée/);
  assert.ok(d.text.indexOf('Pilotage JONAXI')<d.text.indexOf('Comptes rendus par agent'));
- assert.equal(spoken.length,1);assert.match(spoken[0],/3 tâches réussies/);
+ assert.equal(spoken.length,1);assert.match(spoken[0],/briefing intelligent n’est pas disponible/);assert.doesNotMatch(spoken[0],/3 tâches réussies/);
  const button=d.children.flatMap(x=>x.children).find(x=>x.textContent==='Détails dans Projets');button.onclick();assert.equal(clicks(),1);
 });
 test('missing snapshot does not invent counts; stale and partial snapshots clearly dated',async()=>{
  const missing=await render({items:[],agents:[],pilotage:null},true);
- assert.match(missing.d.text,/non disponible/);assert.doesNotMatch(missing.d.text,/0 tâches/);assert.equal(missing.spoken.length,0);
+ assert.match(missing.d.text,/non disponible/);assert.doesNotMatch(missing.d.text,/0 tâches/);assert.match(missing.spoken[0],/briefing intelligent n’est pas disponible/);
  const stale=await render({items:[],agents:[],pilotage:{...fixture,stale:true}},true);
- assert.match(stale.d.text,/Dernier relevé daté/);assert.match(stale.spoken[0],/Ancien relevé à actualiser.*3 tâches réussies/);
+ assert.match(stale.d.text,/Dernier relevé daté/);assert.match(stale.spoken[0],/briefing intelligent n’est pas disponible/);assert.doesNotMatch(stale.spoken[0],/3 tâches réussies/);
  const partial=await render({items:[],agents:[],pilotage:{...fixture,stale:false},partial:true},true);
- assert.match(partial.d.text,/Relevé incomplet, actualisation nécessaire/);assert.doesNotMatch(partial.d.text,/3 tâches réussies/);assert.equal(partial.spoken.length,0);
+ assert.match(partial.d.text,/Relevé incomplet, actualisation nécessaire/);assert.doesNotMatch(partial.d.text,/3 tâches réussies/);assert.match(partial.spoken[0],/briefing intelligent n’est pas disponible/);
 });
 
 test('authenticated GET preserves pagination and theme/agent projection, rejects unauthenticated and POST',async()=>{
@@ -102,7 +104,7 @@ test('canonical voice and compact display distinguish demand/step/routine number
  const x=await render({items:[],agents:[],pilotage:canonical},true);
  assert.match(x.d.text,/8 demandes recensées/);assert.match(x.d.text,/20 étapes · 15 vérifiées · 5 restantes/);
  assert.match(x.d.text,/2 routines · 3 étapes hors total/);assert.match(x.d.text,/3 demandes vérifiées/);assert.match(x.d.text,/1 demande clôturée/);
- assert.match(x.spoken[0],/8 demandes recensées.*20 étapes.*2 routines/);
+ assert.match(x.spoken[0],/briefing intelligent n’est pas disponible/);assert.doesNotMatch(x.spoken[0],/8 demandes recensées|20 étapes|2 routines/);
  assert.doesNotMatch(x.d.text,/tâches réussies|undefined/);
 });
 test('unavailable canonical source does not promote a valid old V1 record, and a slow read cannot prevent the résumé',async()=>{
@@ -126,4 +128,10 @@ test('dashboard and briefing reuse a completed plain-data cache without expandin
  assert.equal(calls,1);const json=await site.json();assert.equal(site.status,200);assert.equal(json.projectRegistry.requestCount,brief.total);
  assert.equal(json.projectRegistry.verifiedSteps,brief.verifiedSteps);assert.equal(json.briefing,undefined);assert.equal(json.projectRegistry.verified,undefined);
  assert.equal((await readPilotageBriefing(env,options)).total,brief.total);assert.equal(calls,1);assert.equal(await readPilotageBriefing({...env,JONAXI_TEST_MODE:'true'},options),null);assert.equal(calls,1);
+});
+
+test('owner briefing voice reads only current verified prose, not thematic or pilotage details',async()=>{
+ const intelligent={schema:1,asOf:new Date().toISOString(),summary:'Un avis important fictif reste à examiner.',stamp:'relevé fictif',partial:false};
+ const x=await render({items:[],agents:[],pilotage:canonical,intelligent},true);
+ assert.equal(x.spoken.length,1);assert.equal(x.spoken[0],intelligent.summary);assert.match(x.d.text,/Un avis important fictif/);assert.doesNotMatch(x.spoken[0],/20 étapes/);
 });

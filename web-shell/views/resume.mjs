@@ -1,3 +1,4 @@
+import {briefingVoiceView} from "./briefing-voice.mjs";
 // Source fragment inserted into the authenticated shared shell; no separate login or request.
 export const resumeRowsView=[
   "function resumeRows(items){",
@@ -20,6 +21,7 @@ export const resumeRowsView=[
 ].join("\n");
 
 export const resumeLoadView=[
+  briefingVoiceView,
   "async function loadResume(speak){",
   " const p=d.querySelector('p');",
   " const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el};",
@@ -35,18 +37,15 @@ export const resumeLoadView=[
   "  const pilotCounts=pilotage?(canonical&&pilotage.requestStatusCounts?Object.entries(pilotage.requestStatusCounts).map(([state,n])=>n+' · '+state):canonical?[countText(pilotage.verified,'demande vérifiée','demandes vérifiées'),countText(pilotage.inTest,'demande en test','demandes en test'),countText(pilotage.inProgress,'demande en cours','demandes en cours'),countText(pilotage.reviewParents,'demande à vérifier','demandes à vérifier'),countText(pilotage.closed,'demande clôturée','demandes clôturées'),countText(pilotage.blockedSteps,'étape bloquée','étapes bloquées')]:[countText(pilotage.verified,'tâche réussie','tâches réussies'),countText(pilotage.inTest,'tâche en test','tâches en test'),countText(pilotage.inProgress,'tâche en cours','tâches en cours'),countText(pilotage.blockedParents,'tâche bloquée','tâches bloquées'),countText(pilotage.blockedSteps,'étape bloquée','étapes bloquées')]):[];",
   "  const canonicalSteps=canonical?pilotage.stepCount+' étapes · '+(pilotage.stepStatusCounts?Object.entries(pilotage.stepStatusCounts).map(([state,n])=>n+' '+state).join(' · '):pilotage.verifiedSteps+' vérifiées · '+pilotage.remainingSteps+' restantes'):'';",
   "  const canonicalRoutines=canonical?pilotage.routineRequestCount+' routines · '+pilotage.routineStepCount+' étapes hors total':'';",
-  "  const pilotageVoice=pilotage?('Pilotage JONAXI. '+(pilotage.stale?'Ancien relevé à actualiser, daté du ':'Relevé du ')+pilotStamp+'. '+(canonical?pilotage.total+' demandes recensées. '+canonicalSteps+'. '+canonicalRoutines+'. ':'')+pilotCounts.join('. ')+'. '+(pilotage.blockers.length?'Points à traiter : '+pilotage.blockers.join('. ')+'. ':'')+'Détails dans Projets.'):'';",
   "  if(grouped.latest.length||pilotage){const briefing=make('section',null,'v8-briefing-card');const icon=make('span','≡','v8-briefing-icon');icon.setAttribute('aria-hidden','true');",
   "  const heading=make('div',null,'v8-briefing-heading');const recent=grouped.latest.find(row=>row.stamp)||grouped.latest[0];heading.append(make('strong','Ton briefing'),make('small',recent?.meta||pilotStamp||'Dernière synthèse disponible'));briefing.append(icon,heading);d.append(briefing);",
   "  }",
   "  const pilotSection=make('section',null,'v8-pilotage-briefing');pilotSection.append(make('h3','Pilotage JONAXI · Orchicron'));",
   "  if(pilotage){pilotSection.append(make('small',(pilotage.stale?'Dernier relevé daté : ':'Relevé : ')+pilotStamp+(pilotage.stale?' · À actualiser':'')),make('p',pilotage.total+(canonical?' demandes recensées':' tâches recensées')));if(canonical)pilotSection.append(make('strong',canonicalSteps),make('p',canonicalRoutines));pilotSection.append(make(canonical?'p':'strong',pilotCounts.slice(0,3).join(' · ')),make('p',pilotCounts.slice(3).join(' · ')));if(pilotage.blockers.length){pilotSection.append(make('h3','Blocages et points à traiter'));const list=make('ul');for(const issue of pilotage.blockers)list.append(make('li',issue));pilotSection.append(list);}}else{pilotSection.append(make('p',x.partial?'Relevé incomplet, actualisation nécessaire.':'Synthèse de pilotage non disponible dans les données lues.'));}",
   "  const projects=make('button','Détails dans Projets','v8-inline-action');projects.type='button';projects.onclick=()=>document.getElementById('jonaxi-projets-module')?.click();pilotSection.append(projects);d.append(pilotSection);",
-  "  if(grouped.latest.length||pilotage){",
-  "  const audio=make('button','Écouter le résumé','v8-listen-resume');audio.type='button';",
-  "  if('speechSynthesis' in window){const play=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance([pilotageVoice,...grouped.latest.map(row=>row.title+'. '+row.body)].filter(Boolean).join(' '));u.lang='fr-FR';speechSynthesis.speak(u)};audio.onclick=play;if(speak)play();}else audio.disabled=true;",
-  "  d.append(audio);if(audio.disabled)d.append(make('small','Lecture vocale indisponible sur cet appareil.','v8-resume-note'));",
-  "  }",
+  "  const intelligent=!x.partial&&briefingIsCurrent(x.intelligent)?x.intelligent:null;",
+  "  const daily=make('section',null,'v8-resume-next');daily.append(make('h3','Ton briefing intelligent'));",
+  "  if(intelligent){daily.append(make('small','Relevé : '+intelligent.stamp+(intelligent.partial?' · Données partielles':'')),make('p',intelligent.summary));d.append(daily);}else{daily.append(make('p','Synthèse intelligente non disponible ou à actualiser. Les relevés détaillés restent accessibles.'));d.append(daily);}attachBriefingVoice({parent:daily,briefing:intelligent,speak,make});",
   "  const agentSection=make('section',null,'v8-resume-list v8-agent-reports');const agentHeading=make('div',null,'v8-section-caption');agentHeading.append(make('h3','Comptes rendus par agent'));agentSection.append(agentHeading);",
   "  const names={axi:'Axicron',oni:'Onicron',messagerie:'Hermicron',routines:'Chronocron',pilotage:'Orchicron',developpement:'Technicron',qualite:'Vigicron',polyvalent:'Omnicron'};",
   "  const rows=(Array.isArray(x.agents)?x.agents:[]).filter(row=>row&&Object.hasOwn(names,row.agent)&&['done','blocked'].includes(row.state)&&typeof row.at==='string'&&Number.isFinite(Date.parse(row.at))&&typeof row.mission==='string'&&typeof row.result==='string'&&typeof row.next==='string');",

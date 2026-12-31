@@ -1,5 +1,6 @@
 import {validSession} from "../passkey-storage.js";
 import {readPilotageBriefing} from "../pilotage.mjs";
+import {readBriefingMarker} from "./briefing-marker.mjs";
 
 const agentRoles=['axi','oni','messagerie','routines','pilotage','developpement','qualite','polyvalent'];
 const exactUtc=value=>{
@@ -75,26 +76,33 @@ export async function resumeRoute(request,env,token,reply,{loadRegistry=readPilo
       if(request.method!=="GET")return reply({error:"Méthode interdite"},405);
       if(!env.NOTION_TOKEN)return reply({error:"Connexion Notion absente"},503);
       try{
-        let cursor="",items=[],blocks=[],pages=0;
+        let cursor="",items=[],blocks=[],pages=0,markerBlocks=[],paginationValid=true;const seenCursors=new Set();
+        const intelligentEnabled=env.JONAXI_INTELLIGENT_BRIEFING_ENABLED==="true";
         do{
           const res=await fetch("https://api.notion.com/v1/blocks/433c3da5-045b-81ba-9c17-fe68bffde748/children?page_size=100"+(cursor?"&start_cursor="+encodeURIComponent(cursor):""),{headers:{Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"}});
           if(!res.ok)return reply({error:"Lecture Résumé indisponible"},502);
           const x=await res.json();
-          for(const b of x.results||[]){
+          if(!Array.isArray(x.results)||typeof x.has_more!=="boolean"){paginationValid=false;break;}
+          for(const b of x.results){
+            if(intelligentEnabled)markerBlocks.push(b);
             const text=(b[b.type]?.rich_text||[]).map(t=>t.plain_text||"").join("");
             if(/^RESUME-\d{4}-\d{2}-\d{2}-\d{2}\b/.test(text))items.push({type:b.type,text});
             if(prefixes.some(p=>text.startsWith(p))||text.startsWith(briefingPrefix))blocks.push(b);
           }
-          cursor=x.has_more?x.next_cursor:"";pages++;
+          if(x.has_more&&(typeof x.next_cursor!=="string"||!x.next_cursor||seenCursors.has(x.next_cursor))||!x.has_more&&x.next_cursor!=null&&x.next_cursor!==""){paginationValid=false;break;}
+          cursor=x.has_more?x.next_cursor:"";if(cursor)seenCursors.add(cursor);pages++;
         }while(cursor&&pages<10);
         items.sort((a,b)=>b.text.slice(0,20).localeCompare(a.text.slice(0,20)));
         let pilotage=null;
-        if(!cursor){
+        if(!cursor&&paginationValid){
           let timer;
           try{pilotage=await Promise.race([Promise.resolve().then(()=>loadRegistry(env)).catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),registryBudget);})]);}
           finally{clearTimeout(timer);}
         }
         // Never promote historical free-standing counters to a canonical or current total.
-        return reply({items:items.slice(0,10),agents:latestAgentReports(blocks),pilotage,partial:!!cursor,source:"Synthèses Onicron / Axicron"});
+        // Re-use only the authenticated full page already read; no extra fetch,
+        // new permissions, write, or feature activation. Marker is never returned.
+        const intelligent=intelligentEnabled?readBriefingMarker(markerBlocks,{complete:paginationValid&&!cursor}):null;
+        return reply({items:items.slice(0,10),agents:latestAgentReports(blocks),pilotage,intelligent,partial:!!cursor||!paginationValid,source:"Synthèses Onicron / Axicron"});
       }catch{return reply({error:"Lecture Résumé indisponible"},502);}
 }
