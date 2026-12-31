@@ -80,6 +80,8 @@ jobs:
           assert.equal(writes,3);
           console.log('Authenticated simulated module and action decision tests passed:',routes);
           JS
+      - name: Qualify private Challenge season and exact half-points (fixtures only)
+        run: node --test test/challenge-season.mjs test/challenge-route.mjs test/challenge-view.mjs test/challenge-half-points.mjs
       - name: Qualify authenticated Veilles display
         run: node test/veilles.mjs
       - name: Qualify private social notifications
