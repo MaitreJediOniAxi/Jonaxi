@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS mail_state_bridge_nonces_v2(nonce TEXT PRIMARY KEY,expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS mail_state_subscription_v2(owner TEXT NOT NULL,direction TEXT NOT NULL CHECK(direction IN ('read','unread')),id TEXT NOT NULL,url TEXT NOT NULL,secret TEXT NOT NULL,expiry INTEGER NOT NULL,PRIMARY KEY(owner,direction));
+CREATE TABLE IF NOT EXISTS mail_state_events_v2(request_id TEXT PRIMARY KEY,expires INTEGER NOT NULL,direction TEXT NOT NULL CHECK(direction IN ('read','unread')),expected_read INTEGER NOT NULL,desired_read INTEGER NOT NULL,state TEXT NOT NULL CHECK(state IN ('pending','accepted','uncertain')),CHECK((direction='read' AND expected_read=0 AND desired_read=1) OR (direction='unread' AND expected_read=1 AND desired_read=0)));
