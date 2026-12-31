@@ -17,6 +17,11 @@
       "binding": "ACTION_FEEDBACK_DB",
       "database_name": "jonaxi-actions-retours-prod",
       "database_id": "999a6517-4f53-4255-b6f7-d1afd0239e32"
+    },
+    {
+      "binding": "MAIL_STATE_V2_DB",
+      "database_name": "jonaxi-mail-state-v2",
+      "database_id": "09855c7e-74d7-4997-b64f-c3d5eed8ee63"
     }
   ],
   "ai": {
@@ -29,6 +34,11 @@
     "JARVIS_FREE_ENABLED": "true",
     "JONAXI_ENABLE_PROD_RELAY": "true",
     "JONAXI_ENABLE_MAIL_READ_RELAY": "qualification",
+    "JONAXI_ENABLE_MAIL_STATE_V2": "false",
+    "JONAXI_MAIL_STATE_V2_SITE_ORIGIN": "https://jonaxi-mail-state-v2.scentedivy65.chatgpt.site",
+    "JONAXI_MAIL_STATE_V2_READ_MODE": "off",
+    "JONAXI_MAIL_STATE_V2_UNREAD_MODE": "off",
+    "JONAXI_MAIL_STATE_V2_UNREAD_AUTHORIZED": "false",
     "JONAXI_RELAY_ENROLLMENT": "true",
     "JONAXI_RELAY_AGENT_SHA256": "bfc8bec84f07c6db0734bcb53d4a2fbc8b9e01ea03419a2a4947a2606a776d8d",
     "JONAXI_RELAY_CANARY_KEY_SHA256": "2904f728d2281d6f15205a119c93dc1f9b82b373b42e055d5d5eb9b4367efbf7",
