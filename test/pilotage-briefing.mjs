@@ -35,7 +35,7 @@ async function render(payload,speak=false){
  let clicked=0,spoken=[];
  const voice={name:'Voix fictive',voiceURI:'local-fr',lang:'fr-FR',localService:true};
  const speechSynthesis={cancel(){},getVoices:()=>[voice],speak(u){spoken.push(u.text);assert.equal(u.voice,voice);assert.equal(u.lang,'fr-FR');}};
- const ctx={d,window:{speechSynthesis,SpeechSynthesisUtterance:class{constructor(text){this.text=text;}}},speechSynthesis,MutationObserver:class{observe(){}disconnect(){}},document:{body:new El('body'),createElement:t=>new El(t),getElementById:id=>id==='jonaxi-projets-module'?{click(){clicked++}}:null},fetch:async()=>({ok:true,json:async()=>payload}),innerCard:()=>new El('div')};
+ const ctx={d,window:{localStorage:{getItem:()=>JSON.stringify({profile:'intimate',voiceURI:'local-fr'}),setItem(){}},speechSynthesis,SpeechSynthesisUtterance:class{constructor(text){this.text=text;}}},speechSynthesis,MutationObserver:class{observe(){}disconnect(){}},document:{body:new El('body'),createElement:t=>new El(t),getElementById:id=>id==='jonaxi-projets-module'?{click(){clicked++}}:null},fetch:async()=>({ok:true,json:async()=>payload}),innerCard:()=>new El('div')};
  vm.createContext(ctx);vm.runInContext(resumeRowsView+'\n'+resumeLoadView,ctx);await vm.runInContext('loadResume('+speak+')',ctx);
  return {d,spoken,clicks:()=>clicked};
 }
