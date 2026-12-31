@@ -1,7 +1,7 @@
 import {signature,secureEqual,hashBody} from './bridge-shared.mjs';
 const main='https://jonaxi-api.damiendethoor.workers.dev',services={
  dialogue:{remote:'https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site',key:'JONAXI_PWA_DIALOGUE_KEY',token:'JONAXI_PWA_DIALOGUE_SERVICE',title:'Dialogue privé · JONAXI',nav:'Raccourcis JONAXI'},
- conseil:{remote:'https://jonaxi-conseil-test.scentedivy65.chatgpt.site',key:'JONAXI_PWA_CONSEIL_KEY',token:'JONAXI_PWA_CONSEIL_SERVICE',title:'JONAXI — Conseil Jedi',nav:'Navigation JONAXI'},
+ conseil:{remote:'https://jonaxi-conseil-jedi.scentedivy65.chatgpt.site',key:'JONAXI_PWA_CONSEIL_KEY',token:'JONAXI_PWA_CONSEIL_SERVICE',title:'JONAXI — Conseil Jedi',nav:'Navigation JONAXI'},
  pilotage:{remote:'https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site',key:'JONAXI_PWA_PILOTAGE_KEY',token:'JONAXI_PWA_PILOTAGE_SERVICE',title:'JONAXI — Cockpit de pilotage',nav:'Raccourcis JONAXI'}
 };
 const MAX=2*1024*1024,DEADLINE=6000;
@@ -45,7 +45,7 @@ export async function diagnostic(req,env,fetcher=fetch,version){
  if(!/^V1\.49\.\d{1,5}$/.test(version??''))return response({error:'Unavailable'},503);
  const start=performance.now();let status=null,shape=false;
  // Presence only, not credential validity. Authentication above remains mandatory.
- const routingActive=env.JONAXI_PWA_ROUTING_ACTIVE==='true',serviceConfigured=typeof token==='string'&&token.length>=20;
+ const routingActive=env.JONAXI_PWA_ROUTING_ACTIVE==='true'&&(m[1]!=='conseil'||env.JONAXI_COUNCIL_ORIGIN_VERIFIED==='true'),serviceConfigured=typeof token==='string'&&token.length>=20;
  const finish=()=>{const elapsed=performance.now()-start,ms=Math.max(0,Math.ceil(elapsed)),bridgeReady=Number.isSafeInteger(ms)&&elapsed>=0&&ms<=DEADLINE&&fresh(stamp)&&routingActive&&serviceConfigured&&status===200&&shape;
   return response({module:m[1],at:new Date().toISOString(),version,status,ms:Number.isSafeInteger(ms)?ms:DEADLINE+1,qualified:routingActive&&!!bridgeReady,routingActive,serviceConfigured,bridgeReady:!!bridgeReady});};
  // Inactive routing or absent credential is an unqualified observation, never a probe.

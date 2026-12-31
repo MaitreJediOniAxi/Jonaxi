@@ -1,8 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import worker from '../worker.js';import {signature,hashBody} from '../bridge-shared.mjs';
-const main='https://jonaxi-api.damiendethoor.workers.dev',key='a'.repeat(64),token='fixture-token-for-site-only',cookie={'Cookie':'__Host-jonaxi='+'f'.repeat(64)},env={JONAXI_PWA_ROUTING_ACTIVE:"true",JONAXI_PWA_CONSEIL_KEY:key,JONAXI_PWA_CONSEIL_SERVICE:token,JONAXI_PWA_PILOTAGE_KEY:key,JONAXI_PWA_PILOTAGE_SERVICE:token,AUTH_DB:{prepare(){return{bind(){return{first:async()=>({ok:1}),run:async()=>({success:true})}}}}}};
+const main='https://jonaxi-api.damiendethoor.workers.dev',key='a'.repeat(64),token='fixture-token-for-site-only',cookie={'Cookie':'__Host-jonaxi='+'f'.repeat(64)},env={JONAXI_COUNCIL_ORIGIN_VERIFIED:'true',JONAXI_PWA_ROUTING_ACTIVE:"true",JONAXI_PWA_CONSEIL_KEY:key,JONAXI_PWA_CONSEIL_SERVICE:token,JONAXI_PWA_PILOTAGE_KEY:key,JONAXI_PWA_PILOTAGE_SERVICE:token,AUTH_DB:{prepare(){return{bind(){return{first:async()=>({ok:1}),run:async()=>({success:true})}}}}}};
 let calls=0,redirectCode=0;
 globalThis.fetch=async (url,opts)=>{
- calls++;const u=new URL(url),service=u.hostname.includes('conseil')?'conseil':'pilotage';assert.ok([ 'https://jonaxi-conseil-test.scentedivy65.chatgpt.site','https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site'].includes(u.origin));assert.ok(u.pathname.startsWith('/pwa-bridge/'+service+'/'));if(opts.redirect==='error')throw new TypeError('fixture old runtime rejects redirect error');assert.equal(opts.redirect,'manual');assert.equal(opts.headers.Cookie,undefined);assert.equal(opts.headers['OAI-Sites-Authorization'],'Bearer '+token);const stamp=Number(opts.headers['X-Jonaxi-Bridge-Time']),nonce=opts.headers['X-Jonaxi-Bridge-Nonce'];assert.equal(opts.headers['X-Jonaxi-Bridge-Mac'],await signature(key,opts.method,u.pathname.replace('/pwa-bridge/'+service,'')+u.search,stamp,nonce,opts.headers['Content-Type']??'',await hashBody(opts.body??new ArrayBuffer(0))));
+ calls++;const u=new URL(url),service=u.hostname.includes('conseil')?'conseil':'pilotage';assert.ok([ 'https://jonaxi-conseil-jedi.scentedivy65.chatgpt.site','https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site'].includes(u.origin));assert.ok(u.pathname.startsWith('/pwa-bridge/'+service+'/'));if(opts.redirect==='error')throw new TypeError('fixture old runtime rejects redirect error');assert.equal(opts.redirect,'manual');assert.equal(opts.headers.Cookie,undefined);assert.equal(opts.headers['OAI-Sites-Authorization'],'Bearer '+token);const stamp=Number(opts.headers['X-Jonaxi-Bridge-Time']),nonce=opts.headers['X-Jonaxi-Bridge-Nonce'];assert.equal(opts.headers['X-Jonaxi-Bridge-Mac'],await signature(key,opts.method,u.pathname.replace('/pwa-bridge/'+service,'')+u.search,stamp,nonce,opts.headers['Content-Type']??'',await hashBody(opts.body??new ArrayBuffer(0))));
  if(redirectCode)return new Response('PRIVATE_FIXTURE',{status:redirectCode,headers:{Location:'https://example.invalid/rejected','Content-Type':'text/plain'}});
  if(u.pathname.endsWith('/'+service+'/'))return new Response("<html><body><script>fetch('/api/fil')</script><a href=\"https://jonaxi-api.damiendethoor.workers.dev/face\">Accueil</a></body></html>",{headers:{'Content-Type':'text/html'}});
  if(u.pathname.endsWith('/app.js'))return new Response("fetch('/api/pilotage')",{headers:{'Content-Type':'application/javascript'}});
@@ -17,7 +17,7 @@ test('Council and Pilotage same origin, Face ID session and scoped routes',async
 
 test('Council and Pilotage manual redirect is rejected or keeps a safe same-origin recovery',async()=>{
  const get=path=>worker.fetch(new Request(main+path,{headers:cookie}),env);
- for(const [module,remote] of [['conseil','https://jonaxi-conseil-test.scentedivy65.chatgpt.site/'],['pilotage','https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site/']]){
+ for(const [module,remote] of [['conseil','https://jonaxi-conseil-jedi.scentedivy65.chatgpt.site/'],['pilotage','https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site/']]){
   redirectCode=302;const before=calls,r=await get('/app/'+module+'/');assert.equal(r.status,503);assert.equal(r.headers.get('Location'),null);assert.match(await r.text(),/Accueil JONAXI/);assert.equal(calls,before+1);
   redirectCode=307;const api=await get('/app/'+module+'/api/'+(module==='conseil'?'fil':'pilotage'));assert.equal(api.status,502);assert.equal(api.headers.get('Location'),null);assert.doesNotMatch(await api.text(),/PRIVATE_FIXTURE|example.invalid|fixture-token/);assert.equal(calls,before+2);
  }
@@ -33,16 +33,19 @@ test('Tripartite composer OFF by default, verified owner and same-origin; sessio
  const active={...env,JONAXI_PWA_TRIPARTITE_ENABLED:'true'},path='/app/conseil/api/liaison/maitre',ok=async()=>true,no=async()=>false,body=JSON.stringify({id:'b'.repeat(32),text:'synthetic fixture'});
  let upstream=0;
  const provider=async(url,o)=>{upstream++;assert.equal(new URL(url).pathname,'/pwa-bridge/conseil/api/liaison/maitre');assert.equal(o.redirect,'manual');assert.equal(o.headers.Cookie,undefined);return Response.json({ok:true},{status:201})};
- const rq=(e=active,owner=ok,h={},b=body,p=path)=>otherGateway(new Request(main+p,{method:'POST',headers:{Origin:main,'Content-Type':'application/json',...h},body:b}),e,ok,provider,'V1.49.156',owner);
+ const rq=(e=active,owner=ok,h={},b=body,p=path)=>otherGateway(new Request(main+p,{method:'POST',headers:{Origin:main,'Content-Type':'application/json',...h},body:b}),e,ok,provider,'V1.49.157',owner);
  for(const args of [[env],[active,no],[active,ok,{Origin:'https://fixture.invalid'}],[active,ok,{Authorization:'Bearer fixture'}],[active,ok,{'X-Jonaxi-Bridge-Mac':'fixture'}],[active,ok,{},body,path+'?q=x'],[{...active,JONAXI_TEST_MODE:'true'}]])assert.equal((await rq(...args)).status,403);
- assert.equal((await rq(active,ok,{},'x'.repeat(4097))).status,413);assert.equal(upstream,0);
+ for(const value of [undefined,'false'])assert.equal((await rq({...active,JONAXI_COUNCIL_ORIGIN_VERIFIED:value})).status,503);assert.equal((await rq(active,ok,{},'x'.repeat(4097))).status,413);assert.equal(upstream,0);
  let count=0;assert.equal((await rq(active,async()=>++count===1)).status,401);assert.equal(count,2);assert.equal(upstream,0);
  assert.equal((await rq()).status,201);assert.equal(upstream,1);
  const shell=async()=>new Response('<body><script>const ready=/*PWA_TRIPARTITE_SITE_READY_V48*/false;fetch("/api/liaison/maitre")</script></body>',{headers:{'Content-Type':'text/html'}});
  for(const route of ['/app/conseil','/app/conseil/']){
-  const get=async(e,owner)=>await(await otherGateway(new Request(main+route),e,ok,shell,'V1.49.156',owner)).text();
+  const get=async(e,owner)=>await(await otherGateway(new Request(main+route),e,ok,shell,'V1.49.157',owner)).text();
   assert.match(await get(active,ok),/\/\*PWA_TRIPARTITE_SITE_READY_V48\*\/true/);
   assert.match(await get(active,no),/\/\*PWA_TRIPARTITE_SITE_READY_V48\*\/false/);
   assert.match(await get(env,ok),/\/\*PWA_TRIPARTITE_SITE_READY_V48\*\/false/);
  }
 });
+
+// Release .157 cutover proof, synthetic only; no external request.
+test('Council cutover flags reported effectively OFF, exact true pair only',async()=>{const {readFileSync}=await import('node:fs');const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));assert.equal(config.vars.JONAXI_COUNCIL_ORIGIN_VERIFIED,'false');assert.equal(config.vars.JONAXI_PWA_TRIPARTITE_ENABLED,'false');assert.equal(config.keep_vars,true);for(const [e,o,t] of [[{},false,false],[{JONAXI_COUNCIL_ORIGIN_VERIFIED:'false',JONAXI_PWA_TRIPARTITE_ENABLED:'true',JONAXI_PWA_ROUTING_ACTIVE:'true'},false,false],[{JONAXI_COUNCIL_ORIGIN_VERIFIED:'true'},true,false],[{JONAXI_COUNCIL_ORIGIN_VERIFIED:'true',JONAXI_PWA_TRIPARTITE_ENABLED:'true',JONAXI_PWA_ROUTING_ACTIVE:'true'},true,true],[{JONAXI_COUNCIL_ORIGIN_VERIFIED:'true',JONAXI_PWA_TRIPARTITE_ENABLED:'true',JONAXI_PWA_ROUTING_ACTIVE:'true',JONAXI_TEST_MODE:'true'},false,false]]){const r=await worker.fetch(new Request(main+'/health/version'),e);assert.equal(r.status,200);const h=await r.json();assert.equal(h.councilOriginVerified,o);assert.equal(h.councilTripartiteEnabled,t);assert.equal(h.version,'V1.49.157');assert.equal(h.build,'conseil-origin-cutover-off-01')}});
