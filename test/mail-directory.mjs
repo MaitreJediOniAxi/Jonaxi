@@ -32,7 +32,7 @@ test('read relay UI field absent OFF, wrong origin/owner, stale snapshot, missin
  assert.equal(readyCalls,0);
  const old=fixture({folderAt:new Date(now-3600000).toISOString()});assert.equal((await get(prod+query,active,{...opts,...old.opts})).body.readRelayEnabled,undefined);
  assert.equal(readyCalls,0);
- const unavailable=await get(prod+query,active,{...opts,bridgeFetch:async()=>Response.json({ready:false})});assert.equal(unavailable.body.readRelayEnabled,undefined);
+ const unavailable=await get(prod+query,active,{...opts,bridgeFetch:async()=>Response.json({ready:false})});assert.equal(unavailable.body.readRelayEnabled,undefined);assert.equal(unavailable.body.readRelayReason,'relay-unconfirmed');
  assert.equal((await get(prod+'?view=directory')).body.readRelayEnabled,true);
  assert.equal((await get(prod+query)).body.readRelayEnabled,true);
  assert.equal(readyCalls,2);
@@ -43,7 +43,7 @@ test('qualification explicitement owner PROD, disparition du bouton après exist
  const opts={...f.opts,owner:async()=>true,bridgeFetch:async()=>Response.json({ready:true})};
  const get=(url)=>mailDirectoryRoute(new Request(url),e,reply,opts);
  for(const q of ['?view=directory',query]){const r=await get(prod+q);assert.equal(r.body.readRelayMode,'qualification');assert.equal(r.body.readRelayEnabled,true)}
- occupied=true;for(const q of ['?view=directory',query]){const r=await get(prod+q);assert.equal(r.body.readRelayEnabled,undefined);assert.equal(r.body.readRelayMode,undefined)}
+ occupied=true;for(const q of ['?view=directory',query]){const r=await get(prod+q);assert.equal(r.body.readRelayEnabled,undefined);assert.equal(r.body.readRelayMode,undefined);assert.equal(r.body.readRelayReason,'qualification-used')}
 });
 test('accueil lightweight count is authenticated, uses only manifest, and normalizes compact Notion page ids',async()=>{
  const f=fixture({count:14,mutateManifest:m=>(m.folders[0].pageId=m.folders[0].pageId.replaceAll('-',''),m)}),reply=(body,status=200)=>({body,status});
@@ -54,4 +54,16 @@ test('accueil lightweight count is authenticated, uses only manifest, and normal
  const stale=fixture({count:0,folderAt:new Date(now-3600000).toISOString()});const old=await messagerieRoute(request,env,'a'.repeat(64),reply,stale.opts);assert.deepEqual(old.body,{count:0,at:new Date(now-3600000).toISOString(),stale:true});
  const duplicate=fixture({mutateManifest:m=>(m.folders[1].pageId=m.folders[0].pageId.replaceAll('-',''),m)});assert.equal((await messagerieRoute(request,env,'a'.repeat(64),reply,duplicate.opts)).status,503);
  assert.equal((await messagerieRoute(request,env,'invalid',reply,f.opts)).status,401);
+});
+
+test('diagnostic codes only for verified owner, no new bridge call or reason in OFF/non-owner',async()=>{
+ const f=fixture(),prod='https://jonaxi-api.damiendethoor.workers.dev/api/modules/messagerie?view=directory',reply=(body,status=200)=>({body,status});
+ let readyCalls=0;const e={...env,AUTH_DB:{prepare(){throw Error('migration absent')}},JONAXI_ENABLE_MAIL_READ_RELAY:'qualification',JONAXI_MAIL_READ_AGENT_SHA256:'a'.repeat(64),JONAXI_MAIL_READ_BRIDGE_KEY:'b'.repeat(64),JONAXI_MAIL_READ_SITE_ORIGIN:'https://jonaxi-mail-read.scentedivy65.chatgpt.site',JONAXI_MAIL_READ_SITE_SERVICE:'fixture-only-service'};
+ const opts={...f.opts,owner:async()=>true,bridgeFetch:async()=>{readyCalls++;return Response.json({ready:true})}};
+ const get=(e,o=opts)=>mailDirectoryRoute(new Request(prod),e,reply,o);
+ assert.equal((await get(e)).body.readRelayReason,'schema');
+ assert.equal((await get({...e,JONAXI_MAIL_READ_BRIDGE_KEY:''})).body.readRelayReason,'configuration');
+ assert.equal((await get(e,{...opts,owner:async()=>false})).body.readRelayReason,undefined);
+ assert.equal((await get({...e,JONAXI_ENABLE_MAIL_READ_RELAY:'false'})).body.readRelayReason,undefined);
+ assert.equal(readyCalls,0);
 });
