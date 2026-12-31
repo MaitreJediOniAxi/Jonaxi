@@ -22,6 +22,11 @@
       "binding": "MAIL_STATE_V2_DB",
       "database_name": "jonaxi-mail-state-v2",
       "database_id": "09855c7e-74d7-4997-b64f-c3d5eed8ee63"
+    },
+    {
+      "binding": "CONTINUITY_QUALIFICATION_DB",
+      "database_name": "jonaxi-continuite-qualification",
+      "database_id": "3695ce15-b437-40a4-9436-9472b4c7446e"
     }
   ],
   "ai": {
@@ -35,6 +40,7 @@
     "JONAXI_ENABLE_PROD_RELAY": "true",
     "JONAXI_ENABLE_MAIL_READ_RELAY": "qualification",
     "JONAXI_ENABLE_MAIL_STATE_V2": "false",
+    "JONAXI_CONTINUITY_EU_DIAGNOSTIC_ENABLED": "false",
     "JONAXI_MAIL_STATE_V2_SITE_ORIGIN": "https://jonaxi-mail-state-v2.scentedivy65.chatgpt.site",
     "JONAXI_MAIL_STATE_V2_READ_MODE": "off",
     "JONAXI_MAIL_STATE_V2_UNREAD_MODE": "off",
