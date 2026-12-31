@@ -1,3 +1,4 @@
+import {mailStateV2Capabilities} from "./mail-state-v2.mjs";
 import {mailReadAvailability,mailReadQualification} from './mail-read-relay.mjs';
 // Read-only private index. Manifest is committed last; only complete matching epochs are served.
 export const MAIL_PARENT_PAGE='433c3da5-045b-8104-99a5-cec249b32ddd';
@@ -58,7 +59,8 @@ export async function mailDirectoryRoute(request,env,reply,opts={}){try{
  const result=['directory','count'].includes(view)?await readMailDirectory(env,config):await (async()=>{const offset=q.get('offset');if(!/^(0|[1-9]\d{0,4})$/.test(offset))throw err(400,'Page invalide.');return readMailFolder(env,{folder:q.get('folder'),epoch:q.get('epoch'),offset:Number(offset)},config);})();
  if(view==='count'){const f=result.folders.find(f=>f.name==='00 — Actions/À traiter');if(!f?.complete||!Number.isSafeInteger(f.total)||f.total<0)throw invalid();return reply({count:f.total,at:f.at,stale:result.stale||f.stale});}
  // A missing gate never alters the existing read-only response. The UI checks true only.
- if(result.stale===false&&(!result.folder||result.folder.complete===true)&&!request.signal.aborted){const relay=await relayForOwner(request,env,opts);if(relay?.enabled===true){result.readRelayEnabled=true;if(mailReadQualification(env))result.readRelayMode='qualification';}else if(relay?.reason)result.readRelayReason=relay.reason;}
+ if(result.stale===false&&(!result.folder||result.folder.complete===true)&&!request.signal.aborted){const relay=await relayForOwner(request,env,opts);if(relay?.enabled===true){result.readRelayEnabled=true;if(mailReadQualification(env))result.readRelayMode='qualification';}else if(relay?.reason)result.readRelayReason=relay.reason;
+ if(env.JONAXI_ENABLE_MAIL_STATE_V2==='true'&&env.JONAXI_ENABLE_MAIL_READ_RELAY==='false'&&new URL(request.url).origin==='https://jonaxi-api.damiendethoor.workers.dev'&&opts.owner&&await opts.owner()){const caps=await mailStateV2Capabilities(env,{bridgeFetch:opts.bridgeFetch,clock:()=>opts.now??Date.now()});if(caps)result.readStateV2=caps;}}
  return reply(result);
  }catch(e){return reply({error:e?.status?e.message:'Index iCloud indisponible.'},e?.status??503);}}
 
