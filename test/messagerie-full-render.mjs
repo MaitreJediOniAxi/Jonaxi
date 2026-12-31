@@ -15,20 +15,21 @@ const fixtures=[{id:'p',name:'00 — Actions',total:0,unread:0,complete:true,at,
 const record=(id,subject,unread=true)=>({id,date:'2026-12-30T06:00:00Z',subject,sender:'Fictif',unread});
 const descend=(el,t)=>[el,...el.children.flatMap(x=>descend(x,t))].filter(t);
 const settle=()=>new Promise(r=>setImmediate(r));
-function setup({stale=false,fail=false,malformed=false,relayDirectory=true,relayFolder=true,mode,reason,markedInitial=false,statusUpdatesMail=true,wakeAccepted}={}){
- const d=new E('main'),calls=[],posts=[];let marked=markedInitial;
+function setup({stale=false,fail=false,malformed=false,relayDirectory=true,relayFolder=true,mode,reason,markedInitial=false,statusUpdatesMail=true,wakeAccepted,v2Directory,v2Folder,v2Status=true}={}){
+ const d=new E('main'),calls=[],posts=[];let marked=markedInitial,lastV2=null;
  const readMailQueueJson=async url=>{
-  calls.push(url);if(url.includes('view=directory'))return {at,epoch,readRelayEnabled:relayDirectory,readRelayMode:mode,readRelayReason:reason,folders:fixtures.map(f=>({...f,unread:f.id==='a'&&marked?1:f.unread})),stale};
+  calls.push(url);if(url.includes('view=directory'))return {at,epoch,readRelayEnabled:relayDirectory,readRelayMode:mode,readRelayReason:reason,readStateV2:v2Directory,folders:fixtures.map(f=>({...f,unread:f.id==='a'&&marked?1:f.unread})),stale};
   if(url.includes('view=folder')){const u=new URL(url,'https://fixture');const folder=fixtures.find(f=>f.id===u.searchParams.get('folder'));const offset=+u.searchParams.get('offset');
    const items=folder.id==='a'?[record(offset?'mail-b':'mail-a',offset?'Fictif deux':'Fictif un',!!offset||!marked)]:[];
-   return {at,readRelayEnabled:relayFolder,readRelayMode:mode,readRelayReason:reason,epoch:malformed?'bad':epoch,folder:{...folder,unread:folder.id==='a'&&marked?1:folder.unread},offset,items,nextOffset:folder.id==='a'&&offset===0?1:null,stale};
+   return {at,readRelayEnabled:relayFolder,readRelayMode:mode,readRelayReason:reason,readStateV2:v2Folder,epoch:malformed?'bad':epoch,folder:{...folder,unread:folder.id==='a'&&marked?1:folder.unread},offset,items,nextOffset:folder.id==='a'&&offset===0?1:null,stale};
   }
+  if(url.includes('state-v2/status')){if(statusUpdatesMail&&v2Status)marked=lastV2.desiredRead;return {...lastV2,state:v2Status?'confirmed':'requested'}}
   if(url.includes('read-status')){if(statusUpdatesMail)marked=true;return {requestId:req,state:'confirmed'}}
   return {partial:false,items:[{text:'MAIL-ACTION | mail-a | À traiter | Fictif | analyse | proposition | source'}]};
  };
- const ctx={name:'Messagerie',d,document:{createElement:t=>new E(t),getElementById:()=>null},openModule:()=>d.replaceChildren(new E('p')),readMailQueueJson,crypto:{randomUUID:()=>req},fetch:async(url,opt)=>{posts.push({url,opt});return {ok:!fail,json:async()=>({state:'requested',requestId:req,wakeAccepted})}},Date,Intl};
+ const ctx={name:'Messagerie',d,document:{createElement:t=>new E(t),getElementById:()=>null},openModule:()=>d.replaceChildren(new E('p')),readMailQueueJson,crypto:{randomUUID:()=>req},fetch:async(url,opt)=>{posts.push({url,opt});if(url.includes('state-v2/request')){lastV2=JSON.parse(opt.body);return {ok:!fail,json:async()=>({...lastV2,state:'requested',wakeAccepted})}}return {ok:!fail,json:async()=>({state:'requested',requestId:req,wakeAccepted})}},Date,Intl};
  vm.runInNewContext('(function(){'+mailView+'})()',ctx);
- return {d,calls,posts,setRelay:(dir,folder,why)=>{relayDirectory=dir;relayFolder=folder;reason=why},get:txt=>descend(d,x=>x.textContent.includes(txt))[0],all:txt=>descend(d,x=>x.textContent.includes(txt))};
+ return {d,calls,posts,setMarked:value=>{marked=value},setRelay:(dir,folder,why)=>{relayDirectory=dir;relayFolder=folder;reason=why},get:txt=>descend(d,x=>x.textContent.includes(txt))[0],all:txt=>descend(d,x=>x.textContent.includes(txt))};
 }
 test('arborescence, incomplete, chaque page et dates, action exacte, non optimiste',async()=>{
  const x=setup();await settle();assert.ok(x.get('index incomplet'));
@@ -75,4 +76,28 @@ test('pending status stays visible after one-shot qualification closes, exact re
 });
 test('wake uncertain cannot trigger a second mutation or optimistic read status',async()=>{
  const x=setup({wakeAccepted:false});await openInbox(x);await x.get('Marquer comme lu').onclick();assert.ok(x.get('Action iCloud incertaine · ne pas répéter'));assert.ok(x.get('Non lu · Fictif un'));await x.get('Marquer comme lu').onclick();assert.equal(x.posts.length,1);
+});
+
+const v2Caps={version:2,read:{enabled:true,mode:'qualification'},unread:{enabled:true,mode:'qualification'}};
+test('V2 inverse sends only exact immutable unread direction, waits receipt + index, no V1 request',async()=>{
+ const x=setup({markedInitial:true,relayDirectory:false,relayFolder:false,v2Directory:v2Caps,v2Folder:v2Caps});await openInbox(x);
+ const b=x.get('Marquer comme non lu');assert.ok(!b.disabled);await b.onclick();
+ assert.equal(x.posts.length,1);assert.equal(x.posts[0].url,'/api/mail/state-v2/request');assert.deepEqual(JSON.parse(x.posts[0].opt.body),{version:2,direction:'unread',expectedRead:true,desiredRead:false,folder:'a',epoch,id:'mail-a',offset:0,requestId:req});
+ assert.ok(x.get('Lu · Fictif un'));assert.ok(!x.get('Non lu · Fictif un'));await x.get('Vérifier la demande').onclick();await settle();assert.ok(x.get('Non lu · Fictif un'));assert.equal(x.posts.length,1);
+});
+test('V2 direction absent/mismatched or V1 contradictory leaves inverse disabled',async()=>{
+ for(const cases of [{v2Folder:null},{v2Folder:{...v2Caps,unread:{enabled:true,mode:'active'}}},{v2Folder:{...v2Caps,unread:{enabled:false}}},{relayDirectory:true,relayFolder:true}]){
+  const x=setup({markedInitial:true,relayDirectory:false,relayFolder:false,v2Directory:v2Caps,v2Folder:v2Caps,...cases});await openInbox(x);assert.ok(x.get('Marquer comme non lu').disabled);assert.equal(x.posts.length,0);
+ }
+});
+test('confirmed V2 receipt alone does not flip status until exact source refresh',async()=>{
+ const x=setup({markedInitial:true,relayDirectory:false,relayFolder:false,v2Directory:v2Caps,v2Folder:v2Caps,statusUpdatesMail:false});await openInbox(x);await x.get('Marquer comme non lu').onclick();await x.get('Vérifier la demande').onclick();await settle();
+ assert.ok(x.get('Lu · Fictif un'));assert.ok(x.get('Reçu V2 confirmé · relevé à actualiser'));assert.equal(x.posts.length,1);
+});
+
+test('source changes before V2 receipt: pending stays and attribution remains unconfirmed',async()=>{
+ const x=setup({markedInitial:true,relayDirectory:false,relayFolder:false,v2Directory:v2Caps,v2Folder:v2Caps,v2Status:false});await openInbox(x);await x.get('Marquer comme non lu').onclick();x.setMarked(false);
+ x.get('‹ Dossiers').onclick();await settle();x.get('À traiter ·').onclick();await settle();
+ x.get('Actualiser les dossiers').onclick();await openInbox(x);
+ assert.ok(x.get('Non lu · Fictif un'));assert.ok(x.get('Relevé dans l’état désiré · reçu V2 non confirmé'));assert.ok(x.get('Vérifier la demande'));assert.equal(x.posts.length,1);
 });
