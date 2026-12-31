@@ -24,7 +24,7 @@ test('QUALIFY independently OFF; exact normal owner GET only, same single signed
  try{for(const n of names){
   const first=await call('/app/'+n+'/',{...env,JONAXI_PWA_QUALIFY:'false'});assert.equal(first.headers.get('X-Jonaxi-Pwa-Qualification'),null);const original=await first.text();
   const next=await call('/app/'+n+'/');assert.equal(next.status,200);assert.equal(await next.text(),original);assert.equal(next.headers.get('Content-Security-Policy'),first.headers.get('Content-Security-Policy'));assert.match(next.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
-  const proof=JSON.parse(next.headers.get('X-Jonaxi-Pwa-Qualification'));assert.deepEqual(Object.keys(proof).sort(),['at','module','ms','qualified','status','version']);assert.equal(proof.module,n);assert.equal(proof.version,'V1.49.155');assert.equal(proof.status,200);assert.equal(proof.qualified,true);assert.ok(proof.ms>=0&&proof.ms<=6000);assert.ok(Number.isFinite(Date.parse(proof.at)));assert.doesNotMatch(JSON.stringify(proof),/fixture-sensitive|fixture-site|https:|token|key/i);
+  const proof=JSON.parse(next.headers.get('X-Jonaxi-Pwa-Qualification'));assert.deepEqual(Object.keys(proof).sort(),['at','module','ms','qualified','status','version']);assert.equal(proof.module,n);assert.equal(proof.version,'V1.49.156');assert.equal(proof.status,200);assert.equal(proof.qualified,true);assert.ok(proof.ms>=0&&proof.ms<=6000);assert.ok(Number.isFinite(Date.parse(proof.at)));assert.doesNotMatch(JSON.stringify(proof),/fixture-sensitive|fixture-site|https:|token|key/i);
   bad=true;const wrong=await call('/app/'+n+'/');assert.equal(JSON.parse(wrong.headers.get('X-Jonaxi-Pwa-Qualification')).qualified,false);assert.match(await wrong.text(),/fixture wrong/);bad=false;
   const off=await call('/app/'+n+'/?embed=1',env,browser);assert.equal(off.status,503);assert.equal(off.headers.get('X-Jonaxi-Pwa-Qualification'),null);
   const unauth=await call('/app/'+n+'/',env,{});assert.equal(unauth.headers.get('X-Jonaxi-Pwa-Qualification'),null);
@@ -39,7 +39,7 @@ test('QUALIFY independently OFF; exact normal owner GET only, same single signed
 
 test('QUALIFY marks slow/malformed or oversized shell unqualified, no TEST qualification',async()=>{
  const {normalShellQualification}=await import('../pwa-embed.mjs');
- const env={JONAXI_PWA_QUALIFY:'true',JONAXI_PWA_ROUTING_ACTIVE:'true'},good='<title>'+titles.dialogue+'</title><body><nav aria-label="Raccourcis JONAXI"></nav></body>',version='V1.49.155';
+ const env={JONAXI_PWA_QUALIFY:'true',JONAXI_PWA_ROUTING_ACTIVE:'true'},good='<title>'+titles.dialogue+'</title><body><nav aria-label="Raccourcis JONAXI"></nav></body>',version='V1.49.156';
  assert.equal(JSON.parse(normalShellQualification(env,'dialogue',Date.now()-6001,200,'text/html',good,version)).qualified,false);
  assert.equal(JSON.parse(normalShellQualification(env,'dialogue',Date.now(),200,'text/html',good+'é'.repeat(1024*1024),version)).qualified,false);
  assert.equal(JSON.parse(normalShellQualification(env,'dialogue',Date.now(),201,'text/html',good,version)).qualified,false);
@@ -67,7 +67,7 @@ test('Health reports actual effective internal navigation flag, including explic
   [{JONAXI_PWA_EMBED_ENABLED:'true',JONAXI_PWA_ROUTING_ACTIVE:'false'},false],
   [{JONAXI_PWA_EMBED_ENABLED:'true',JONAXI_TEST_MODE:'true'},false]
  ]){
-  const r=await worker.fetch(new Request(origin+'/health/version'),{...base,...delta});assert.equal(r.status,200);const x=await r.json();assert.equal(x.version,'V1.49.155');assert.equal(x.build,'axi-identity-private-off-01');assert.equal(x.pwaInternalNavigation,expected);assert.equal(x.pwaNavigationMode,({...base,...delta}).JONAXI_TEST_MODE==='true'||({...base,...delta}).JONAXI_PWA_ROUTING_ACTIVE!=='true'?'disabled':expected?'embedded':'same-origin-standalone');
+  const r=await worker.fetch(new Request(origin+'/health/version'),{...base,...delta});assert.equal(r.status,200);const x=await r.json();assert.equal(x.version,'V1.49.156');assert.equal(x.build,'tripartite-native-owner-01');assert.equal(x.pwaInternalNavigation,expected);assert.equal(x.pwaNavigationMode,({...base,...delta}).JONAXI_TEST_MODE==='true'||({...base,...delta}).JONAXI_PWA_ROUTING_ACTIVE!=='true'?'disabled':expected?'embedded':'same-origin-standalone');
  }
 });
 
