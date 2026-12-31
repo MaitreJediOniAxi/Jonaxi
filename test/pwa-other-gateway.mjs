@@ -27,3 +27,22 @@ test('Council and Pilotage manual redirect is rejected or keeps a safe same-orig
 
 import {adapt} from '../pwa-other-gateway.mjs';
 test('Conseil is the native entry to the existing distinct Axi dialogue, with no external redirect even before client script',()=>{const html='<body><nav aria-label="Navigation JONAXI"></nav><a class="dialogue" id="axiChat" href="https://jonaxi-dialogue-prive-axi.scentedivy65.chatgpt.site">Axicron</a><a href="https://fixture.example/">Unrelated</a></body>';const rendered=adapt('conseil',html);assert.match(rendered,/id="axiChat" href="\/app\/dialogue\/"/);assert.doesNotMatch(rendered,/href="https:\/\/jonaxi-dialogue-prive-axi/);assert.match(rendered,/href="https:\/\/fixture.example\/"/)});
+
+import {otherGateway} from '../pwa-other-gateway.mjs';
+test('Tripartite composer OFF by default, verified owner and same-origin; session expires while reading body',async()=>{
+ const active={...env,JONAXI_PWA_TRIPARTITE_ENABLED:'true'},path='/app/conseil/api/liaison/maitre',ok=async()=>true,no=async()=>false,body=JSON.stringify({id:'b'.repeat(32),text:'synthetic fixture'});
+ let upstream=0;
+ const provider=async(url,o)=>{upstream++;assert.equal(new URL(url).pathname,'/pwa-bridge/conseil/api/liaison/maitre');assert.equal(o.redirect,'manual');assert.equal(o.headers.Cookie,undefined);return Response.json({ok:true},{status:201})};
+ const rq=(e=active,owner=ok,h={},b=body,p=path)=>otherGateway(new Request(main+p,{method:'POST',headers:{Origin:main,'Content-Type':'application/json',...h},body:b}),e,ok,provider,'V1.49.155',owner);
+ for(const args of [[env],[active,no],[active,ok,{Origin:'https://fixture.invalid'}],[active,ok,{Authorization:'Bearer fixture'}],[active,ok,{'X-Jonaxi-Bridge-Mac':'fixture'}],[active,ok,{},body,path+'?q=x'],[{...active,JONAXI_TEST_MODE:'true'}]])assert.equal((await rq(...args)).status,403);
+ assert.equal((await rq(active,ok,{},'x'.repeat(4097))).status,413);assert.equal(upstream,0);
+ let count=0;assert.equal((await rq(active,async()=>++count===1)).status,401);assert.equal(count,2);assert.equal(upstream,0);
+ assert.equal((await rq()).status,201);assert.equal(upstream,1);
+ const shell=async()=>new Response('<body><script>const ready=/*PWA_TRIPARTITE_SITE_READY_V48*/false;fetch("/api/liaison/maitre")</script></body>',{headers:{'Content-Type':'text/html'}});
+ for(const route of ['/app/conseil','/app/conseil/']){
+  const get=async(e,owner)=>await(await otherGateway(new Request(main+route),e,ok,shell,'V1.49.155',owner)).text();
+  assert.match(await get(active,ok),/\/\*PWA_TRIPARTITE_SITE_READY_V48\*\/true/);
+  assert.match(await get(active,no),/\/\*PWA_TRIPARTITE_SITE_READY_V48\*\/false/);
+  assert.match(await get(env,ok),/\/\*PWA_TRIPARTITE_SITE_READY_V48\*\/false/);
+ }
+});

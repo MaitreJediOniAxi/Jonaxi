@@ -29,6 +29,8 @@
   },
   "vars": {
     "JONAXI_PWA_ROUTING_ACTIVE": "true",
+    "JONAXI_AXI_IDENTITY_ENABLED": "false",
+    "JONAXI_PWA_TRIPARTITE_ENABLED": "false",
     "JONAXI_WEBPUSH_ENABLED": "true",
     "JONAXI_PWA_EMBED_ENABLED": "false",
     "JARVIS_FREE_ENABLED": "true",
