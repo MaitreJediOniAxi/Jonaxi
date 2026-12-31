@@ -15,25 +15,45 @@ export function adapt(name,html,embedded=false){
  const adapted=html.replaceAll("'/api/","'"+prefix+"/api/").replaceAll('"/api/','"'+prefix+'/api/').replaceAll("url('/assets/","url('"+prefix+"/assets/").replaceAll('https://jonaxi-api.damiendethoor.workers.dev/','/');
  // Council is the sole visible home shortcut; ensure its existing Axi anchor is same-origin even before the client script initializes.
  const local=name==='conseil'?adapted.replace(/(id="axiChat"[^>]*?href=")https:\/\/jonaxi-dialogue-prive-axi\.scentedivy65\.chatgpt\.site\/?"/g,'$1/app/dialogue/"'):adapted;
- return navigationShell(local,slug,embedded);
+ return navigationShell(name==='conseil'?local.replaceAll("url('/app/conseil/assets/axi-identity-v1/portrait.webp')","url('/assets/agent-portrait/axi')"):local,slug,embedded);
 }
-export async function otherGateway(req,env,valid,fetcher=fetch,version){
+async function boundedTripBody(req){const r=req.body?.getReader();if(!r)throw Error();const chunks=[];let n=0;try{for(;;){const {done,value}=await r.read();if(done)break;n+=value.byteLength;if(n>4096){void r.cancel().catch(()=>{});throw Error()}chunks.push(value)}const bytes=new Uint8Array(n);let i=0;for(const c of chunks){bytes.set(c,i);i+=c.byteLength}return bytes.buffer}finally{r.releaseLock()}}
+export async function otherGateway(req,env,valid,fetcher=fetch,version,ownerValid=async()=>false){
  const url=new URL(req.url),m=/^\/app\/(conseil|pilotage)(\/.*)?$/.exec(url.pathname);if(!m)return error(404);const [,name,part]=m,path=part||'/',method=req.method,s=services[name];
- const embedded=embedRequest(req,path);if(embedded&&(!embedEnabled(env)||!embedDestinationAllowed(req)))return error(503);const search=embedded?'':url.search;if(url.origin!==main||!allowed(name,method,path,search)||(req.headers.get('Sec-Fetch-Site')==='cross-site'&&!(method==='GET'&&path==='/')))return error();
+ const embedded=embedRequest(req,path);if(embedded&&(!embedEnabled(env)||!embedDestinationAllowed(req)))return error(503);const search=embedded?'':url.search;const trip=name==='conseil'&&method==='POST'&&path==='/api/liaison/maitre'&&!url.search&&!url.hash;const tripEnabled=env.JONAXI_PWA_TRIPARTITE_ENABLED==='true'&&env.JONAXI_TEST_MODE!=='true'&&env.JONAXI_PWA_ROUTING_ACTIVE==='true';if(url.origin!==main||(!allowed(name,method,path,search)&&!trip)||(req.headers.get('Sec-Fetch-Site')==='cross-site'&&!(method==='GET'&&path==='/')))return error();
  if(!await valid())return !embedded&&method==='GET'&&path==='/'?Response.redirect(main+'/face?open='+name+'-pwa',303):error(401);
- if(!ready(env,name))return embedded?embedUnavailable():error(503);
+ if(trip&&(!tripEnabled||req.headers.get('Origin')!==main||req.headers.get('Content-Type')!=='application/json'||req.headers.has('Authorization')||req.headers.has('OAI-Sites-Authorization')||[...req.headers.keys()].some(h=>h.toLowerCase().startsWith('x-jonaxi-bridge-'))||!await ownerValid()))return error();if(!ready(env,name))return embedded?embedUnavailable():error(503);
  if(method==='POST'&&req.headers.get('Origin')!==main)return error();
- if(Number(req.headers.get('Content-Length')??0)>MAX)return error(413);
- const body=method==='POST'?await req.arrayBuffer():new ArrayBuffer(0);if(body.byteLength>MAX)return error(413);
+ if(Number(req.headers.get('Content-Length')??0)>(trip?4096:MAX))return error(413);
+ let body;try{body=trip?await boundedTripBody(req):method==='POST'?await req.arrayBuffer():new ArrayBuffer(0)}catch{return error(413)}if(body.byteLength>(trip?4096:MAX))return error(413);if(trip&&(!await valid()||!await ownerValid()))return error(401);
  const stamp=Date.now(),nonce=crypto.randomUUID().replaceAll('-',''),mime=req.headers.get('Content-Type')??'',mac=await signature(env[s.key],method,path+search,stamp,nonce,mime,await hashBody(body));
  const heads={'OAI-Sites-Authorization':'Bearer '+env[s.service],'X-Jonaxi-Bridge-Time':String(stamp),'X-Jonaxi-Bridge-Nonce':nonce,'X-Jonaxi-Bridge-Mac':mac};if(mime)heads['Content-Type']=mime;
  try{const signal=embedded?AbortSignal.timeout(6000):undefined;const r=await embedAwait(fetcher(s.remote+'/pwa-bridge/'+name+path+search,{method,headers:heads,redirect:'manual',...(embedded?{signal}:{}),...(method==='POST'?{body}:{})}),signal);
   // Never follow a redirect or pass its Location; embedded failure remains inert.
   if(r.status>=300&&r.status<400){try{Promise.resolve(r.body?.cancel()).catch(()=>{})}catch{}return embedded?embedUnavailable():error(502)}
   if(embedded&&!r.ok){try{Promise.resolve(r.body?.cancel()).catch(()=>{})}catch{}return embedUnavailable();}const type=r.headers.get('Content-Type')??'',headers={'Content-Type':type,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; frame-ancestors "+(embedded?"'self'":"'none'")+"; base-uri 'none'; form-action 'self'"},cd=r.headers.get('Content-Disposition');if(cd)headers['Content-Disposition']=cd;
-  if(path==='/'&&r.ok){if(!type.includes('text/html'))return embedded?embedUnavailable():error(502);const html=embedded?await readEmbedShell(r,name,signal):await r.text();if(html===null)return embedUnavailable();if(!embedded){const proof=normalShellQualification(env,name,stamp,r.status,type,html,version);if(proof)headers['X-Jonaxi-Pwa-Qualification']=proof;}const privateOni=name==='conseil'&&!embedded&&await oniReady(env)?await oniRemote(env):null;return new Response(adapt(name,linkOniFromConseil(html,privateOni),embedded),{status:r.status,headers})}
+  if(path==='/'&&r.ok){if(!type.includes('text/html'))return embedded?embedUnavailable():error(502);let html=embedded?await readEmbedShell(r,name,signal):await r.text();if(html===null)return embedUnavailable();const marker='/*PWA_TRIPARTITE_SITE_READY_V48*/false';if(name==='conseil'&&tripEnabled&&html.split(marker).length===2&&!req.headers.has('Authorization')&&!req.headers.has('OAI-Sites-Authorization')&&await ownerValid())html=html.replace(marker,'/*PWA_TRIPARTITE_SITE_READY_V48*/true');if(!embedded){const proof=normalShellQualification(env,name,stamp,r.status,type,html,version);if(proof)headers['X-Jonaxi-Pwa-Qualification']=proof;}const privateOni=name==='conseil'&&!embedded&&await oniReady(env)?await oniRemote(env):null;return new Response(adapt(name,linkOniFromConseil(html,privateOni),embedded),{status:r.status,headers})}
   if(type.includes('text/html'))return error(502);
   if(name==='pilotage'&&path==='/app.js'&&r.ok&&type.includes('javascript'))return new Response((await r.text()).replaceAll("'/api/pilotage'","'/app/pilotage/api/pilotage'"),{status:r.status,headers});
   return new Response(r.body,{status:r.status,headers});
  }catch{return embedded?embedUnavailable():error(502)}
 }
+
+const officialAssetPaths=new Map([['/assets/agent-portrait/axi','/assets/axi-identity-v1/portrait.webp'],['/assets/challenge/axi-figure','/assets/axi-identity-v1/figure.webp']]);
+export const axiIdentityPath=p=>officialAssetPaths.has(p);
+const assetHeaders={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'no-referrer'};
+const assetError=(code=404)=>new Response(null,{status:code,headers:assetHeaders});
+export async function privateAxiAsset(req,env,owner,fetcher=fetch){
+ const u=new URL(req.url),path=officialAssetPaths.get(u.pathname);
+ if(owner!==true||env.JONAXI_TEST_MODE==='true'||env.JONAXI_AXI_IDENTITY_ENABLED!=='true'||env.JONAXI_PWA_ROUTING_ACTIVE!=='true'||u.origin!==main||!path||u.search||u.hash||req.method!=='GET'||req.headers.get('Sec-Fetch-Site')==='cross-site'||req.headers.has('Range')||req.headers.has('Authorization')||req.headers.has('OAI-Sites-Authorization')||!ready(env,'conseil'))return assetError();
+ try{const svc=services.conseil,stamp=Date.now(),nonce=crypto.randomUUID().replaceAll('-',''),mac=await signature(env[svc.key],'GET',path,stamp,nonce,'',await hashBody(new Uint8Array(0)));
+ const r=await fetcher(svc.remote+'/pwa-bridge/conseil'+path,{method:'GET',headers:{'OAI-Sites-Authorization':'Bearer '+env[svc.service],'X-Jonaxi-Bridge-Time':String(stamp),'X-Jonaxi-Bridge-Nonce':nonce,'X-Jonaxi-Bridge-Mac':mac},redirect:'manual',signal:AbortSignal.timeout(6000)});
+ const length=r.headers.get('Content-Length')??'',digest=r.headers.get('X-Jonaxi-Asset-SHA256')??'';
+ if(r.status!==200||r.headers.get('Content-Type')!=='image/webp'||!/^\d{1,6}$/.test(length)||Number(length)<12||Number(length)>524288||!/^[a-f0-9]{64}$/.test(digest)||!r.headers.get('Cache-Control')?.includes('private')||!r.headers.get('Cache-Control')?.includes('no-store')||r.headers.get('Cross-Origin-Resource-Policy')!=='same-origin'||r.headers.has('Location')){try{await r.body?.cancel()}catch{}return assetError(503)}
+ const reader=r.body?.getReader();if(!reader)return assetError(503);const bytes=new Uint8Array(Number(length));let n=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(n+value.byteLength>bytes.length){await reader.cancel();return assetError(503)}bytes.set(value,n);n+=value.byteLength}}finally{reader.releaseLock()}
+ if(n!==bytes.length||String.fromCharCode(...bytes.subarray(0,4))!=='RIFF'||String.fromCharCode(...bytes.subarray(8,12))!=='WEBP'||await hashBody(bytes)!==digest)return assetError(503);
+ return new Response(bytes,{headers:{...assetHeaders,'Content-Type':'image/webp','Content-Length':String(bytes.length)}})
+ }catch{return assetError(503)}
+}
+

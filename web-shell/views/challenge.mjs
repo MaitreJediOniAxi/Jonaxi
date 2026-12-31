@@ -36,6 +36,7 @@ if(name.slice(split+1)==='Challenge'){
    para(card,x.partial||s?.partial?'Relevé incomplet : aucun total affiché.':s?.invalid?'Des entrées restent à clarifier : aucun total affiché.':'Aucun score structuré provisoire attesté. Aucun point n’est calculé depuis les textes.',true);
   }
   log.append(card);
+  if(document.body?.dataset?.axiIdentity==='on'){const portraitCard=innerCard('Axicron · Arène');portraitCard.style.cssText='display:none;margin:0;min-width:0';const img=document.createElement('img');img.alt='Axicron dans son costume de l’arène';img.decoding='async';img.referrerPolicy='no-referrer';img.style.cssText='display:block;width:100%;max-width:340px;height:auto;object-fit:contain;margin-inline:auto;border-radius:12px';img.onload=()=>{portraitCard.style.display='block'};img.onerror=()=>portraitCard.remove();portraitCard.append(img);log.append(portraitCard);img.src='/assets/challenge/axi-figure';}
   const history=innerCard('Historique daté');
   const list=valid&&Array.isArray(s.historique)?s.historique:[];
   if(!list.length)para(history,'Aucune entrée structurée lisible. Le registre historique reste disponible ci-dessous.');
