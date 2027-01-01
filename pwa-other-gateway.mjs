@@ -22,6 +22,7 @@ export async function otherGateway(req,env,valid,fetcher=fetch,version,ownerVali
  const url=new URL(req.url),m=/^\/app\/(conseil|pilotage)(\/.*)?$/.exec(url.pathname);if(!m)return error(404);const [,name,part]=m,path=part||'/',method=req.method,s=services[name];
  const embedded=embedRequest(req,path);if(embedded&&(!embedEnabled(env)||!embedDestinationAllowed(req)))return error(503);const search=embedded?'':url.search;const trip=name==='conseil'&&method==='POST'&&path==='/api/liaison/maitre'&&!url.search&&!url.hash;const tripEnabled=env.JONAXI_PWA_TRIPARTITE_ENABLED==='true'&&env.JONAXI_TEST_MODE!=='true'&&env.JONAXI_PWA_ROUTING_ACTIVE==='true';if(url.origin!==main||(!allowed(name,method,path,search)&&!trip)||(req.headers.get('Sec-Fetch-Site')==='cross-site'&&!(method==='GET'&&path==='/')))return error();
  if(!await valid())return !embedded&&method==='GET'&&path==='/'?Response.redirect(main+'/face?open='+name+'-pwa',303):error(401);
+ if(name==='conseil'&&method==='POST'&&!tripEnabled)return error();
  if(trip&&(!tripEnabled||req.headers.get('Origin')!==main||req.headers.get('Content-Type')!=='application/json'||req.headers.has('Authorization')||req.headers.has('OAI-Sites-Authorization')||[...req.headers.keys()].some(h=>h.toLowerCase().startsWith('x-jonaxi-bridge-'))||!await ownerValid()))return error();if(!ready(env,name))return embedded?embedUnavailable():error(503);
  if(method==='POST'&&req.headers.get('Origin')!==main)return error();
  if(Number(req.headers.get('Content-Length')??0)>(trip?4096:MAX))return error(413);
