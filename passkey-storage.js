@@ -17,7 +17,7 @@ export async function saveChallenge(db,challenge,purpose) {
 }
 export async function consumeChallenge(db,id,purpose) {
  if(typeof id!=="string" || !/^[a-f0-9]{64}$/.test(id)) return null;
- const row=await db.prepare("DELETE FROM auth_challenges WHERE id=? AND purpose=? AND expires_at>? RETURNING challenge").bind(id,purpose,now()).first();
+ const row=await db.prepare("DELETE FROM auth_challenges WHERE id=? AND purpose=? AND expires_at>? AND challenge NOT LIKE 'jonaxi-owner-requalify-v1:%' RETURNING challenge").bind(id,purpose,now()).first();
  return row?.challenge ?? null;
 }
 export async function createSession(db) {
