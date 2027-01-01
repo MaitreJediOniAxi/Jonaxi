@@ -8,7 +8,7 @@ const key='a'.repeat(64),hash=x=>createHash('sha256').update(x).digest('hex');
 test('the official view has the five approved portraits, no sample messages or search, and nonce-bound script',async()=>{
  const r=liveView(),html=await r.text();
  assert.equal((html.match(/data:image\/jpeg;base64,/g)??[]).length,5);
- assert.match(html,/Maître Jedi[\s\S]+Axicron[\s\S]+Onicron[\s\S]+Claude[\s\S]+Hermès/);
+ assert.match(html,/Maître Jedi[\s\S]+Axélia[\s\S]+Onilya[\s\S]+Claude[\s\S]+Hermès/);
  assert.doesNotMatch(html,/id="(?:search|find)"|localStorage|maison \?/);
  const nonce=html.match(/<script nonce="([a-f0-9]+)">/)?.[1];
  assert.ok(nonce);assert.ok(r.headers.get('Content-Security-Policy').includes("'nonce-"+nonce+"'"));
@@ -217,7 +217,7 @@ test('native provider is shown only on proven history rows; inactive relay never
  const inactive=await liveView().text(),active=await liveView({nativeEnabled:true}).text();
  assert.doesNotMatch(inactive,/data-council-native="on"/);
  assert.match(active,/data-council-native="on"/);
- assert.match(inactive,/Axicron et Onicron · réponses générées par Gemma/);
+ assert.match(inactive,/Axélia et Onilya · réponses générées par Gemma/);
  assert.match(active,/Connexion des agents natifs en cours de vérification/);
  const script=inactive.match(/<script nonce="[a-f0-9]+">([\s\S]*?)<\/script>/)[1];
  const el=()=>({children:[],dataset:{},style:{setProperty(){}},append(...a){this.children.push(...a)},prepend(...a){this.children.unshift(...a)},replaceChildren(...a){this.children=a;},querySelector(){return this;},cloneNode(){return el();}});
@@ -225,7 +225,7 @@ test('native provider is shown only on proven history rows; inactive relay never
  new Function('document','fetch','window','parent','location',script)(doc,async()=>Response.json({cursor:3,more:false,items:[{seq:1,turn:'x',role:'maitre',body:'fictif'},{seq:2,turn:'x',role:'axi',body:'retour natif',provider:'native'},{seq:3,turn:'x',role:'oni',body:'moteur'}]}),{addEventListener(){}},{},{origin});
  await new Promise(setImmediate);
  const labels=ids.get('messages').children[0].children.map(a=>a.children[1].children[0].textContent);
- assert.deepEqual(labels,['● Maître Jedi','● Axicron · agent natif','● Onicron · Gemma']);
+ assert.deepEqual(labels,['● Maître Jedi','● Axélia · agent natif','● Onilya · Gemma']);
  const endpoint=origin+'/api/council/native/relay/read';
  assert.equal((await worker.fetch(new Request(endpoint,{method:'POST',body:'{}'}),{})).status,404);
 });

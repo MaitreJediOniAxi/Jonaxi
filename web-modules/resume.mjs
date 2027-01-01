@@ -103,6 +103,6 @@ export async function resumeRoute(request,env,token,reply,{loadRegistry=readPilo
         // Re-use only the authenticated full page already read; no extra fetch,
         // new permissions, write, or feature activation. Marker is never returned.
         const intelligent=intelligentEnabled?readBriefingMarker(markerBlocks,{complete:paginationValid&&!cursor}):null;
-        return reply({items:items.slice(0,10),agents:latestAgentReports(blocks),pilotage,intelligent,partial:!!cursor||!paginationValid,source:"Synthèses Onicron / Axicron"});
+        return reply({items:items.slice(0,10),agents:latestAgentReports(blocks),pilotage,intelligent,partial:!!cursor||!paginationValid,source:"Synthèses Onilya / Axélia"});
       }catch{return reply({error:"Lecture Résumé indisponible"},502);}
 }

@@ -60,7 +60,7 @@ get("À relancer").onclick();assert.equal(followInput.value,"À relancer");
 get("Préparer la consigne").onclick();assert.equal(calls,2);assert.ok(get("Consigne à confirmer : À relancer"));
 await get("Confirmer la transmission").onclick();assert.equal(calls,3);assert.equal(requests[2].message,"MAIL-ACTION "+id+" : À relancer");assert.notEqual(requests[2].requestId,requests[1].requestId);assert.ok(get("Consigne transmise. Le mail reste dans son dossier iCloud"));
 assert.ok(get("À traiter (2)"));assert.equal(counter.textContent,"2");
-get("En attente (1)").onclick();get("Dossier témoin").onclick();assert.ok(!get("Donner une consigne"));assert.ok(!get("Analyse Axicron"));
+get("En attente (1)").onclick();get("Dossier témoin").onclick();assert.ok(!get("Donner une consigne"));assert.ok(!get("Analyse Axélia"));
 assert.equal(calls,3);
 cockpit.onclick();await settle();assert.ok(get("Consigne I"));assert.equal(counter.textContent,"2");assert.ok(get("En attente (1)"));
 console.log("Mails à traiter/Suivi : états, confirmation, refus, compteur, relecture et provenance vérifiés.");
