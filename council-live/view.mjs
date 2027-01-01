@@ -12,8 +12,8 @@ export const councilViewScript=String.raw`(function(){
  const log=$('messages'),status=$('status'),draft=$('draft'),send=$('send');
  const roles={maitre:0,axi:1,oni:2};
  const agents=[...document.querySelectorAll('.agent')];
- const name=['Maître Jedi','Axicron · Gemma','Onicron · Gemma'];
- const nativeLabels=['Maître Jedi','Axicron · agent natif','Onicron · agent natif'];
+ const name=['Maître Jedi','Axélia · Gemma','Onilya · Gemma'];
+ const nativeLabels=['Maître Jedi','Axélia · agent natif','Onilya · agent natif'];
  const nativeEnabled=document.body?.dataset?.councilNative==='on';
  const colors=['#e6b34c','#53caff','#b77bff'];
  const path='/api/council/live',headers={'Content-Type':'application/json'};
@@ -125,7 +125,8 @@ export function liveView({webCouncilEnabled=false,realEnabled=false,attachmentsE
  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
  const attrs=(realEnabled?' data-council-real="on"':'')+(nativeEnabled?' data-council-native="on"':'')+(github33Enabled?' data-council-github33="on"':'')+(exchangesEnabled?' data-council-exchanges="on"':'')+(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
  const identityShell=axiIdentityEnabled?shell.replace(/(<img class="avatar" src=")data:image\/jpeg;base64,[A-Za-z0-9+/=]+(" alt=""><span>Axicron<\/span>)/g,'$1/assets/agent-portrait/axi$2'):shell;const roleShell=nativeEnabled?identityShell.replace('Axicron et Onicron · réponses générées par Gemma','Connexion des agents natifs en cours de vérification'):identityShell;
- const webShell=webCouncilEnabled?roleShell.replace('<div id="messages"',webCouncilMarkup+'<div id="messages"'):roleShell;
+ const renamedShell=roleShell.replace('<span>Axicron</span>','<span>Axélia</span>').replace('<span>Onicron</span>','<span>Onilya</span>').replace('Axicron et Onicron · réponses générées par Gemma','Axélia et Onilya · réponses générées par Gemma');
+ const webShell=webCouncilEnabled?renamedShell.replace('<div id="messages"',webCouncilMarkup+'<div id="messages"'):renamedShell;
  const shellWithExchanges=exchangesEnabled?webShell.replace('<div id="messages"',exchangesMarkup+'<div id="messages"'):webShell;
  const withCommands=github33Enabled?shellWithExchanges.replace('<div id="messages"',github33Markup+'<div id="messages"'):shellWithExchanges;
  const withReal=realEnabled?withCommands.replace('<div id="messages"',realMarkup+'<div id="messages"'):withCommands;

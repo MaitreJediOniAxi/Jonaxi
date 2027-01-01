@@ -62,7 +62,7 @@ get('Marqueur seul').onclick();assert.ok(get('Date du mail : 30/12/2026'));get('
 get('Été fictif').onclick();
 assert.ok(get('Date du mail : 02/07/2026'));
 assert.ok(get('Consulter le mail'));
-assert.ok(get('Analyse Axicron'));
+assert.ok(get('Analyse Axélia'));
 assert.ok(get('Statut et suivi'));
 assert.ok(get('Donner une consigne'));
 const input=descend(panel,x=>x.tagName==='textarea')[0];input.value='exemple';

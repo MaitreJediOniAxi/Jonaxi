@@ -23,7 +23,7 @@ test('view code executes and displays provisional exact score, independent indiv
  const source={type:'registre-prive',ref:'FIXTURE'};
  const row={saison:'2026-2027',type:'score',id:'FIX-SCORE',date:'2026-12-01',revision:1,etat:'provisoire',maitre:42,ia:7,axi:null,oni:3,versionRegles:null,source};
  const items=[{type:'paragraph',text:PREFIX+JSON.stringify(row)}],d=await render({items,partial:false,season:projectChallenge(items)});
- assert.match(d.textContent,/Score provisoire/);assert.match(d.textContent,/Maître Jedi 42/);assert.match(d.textContent,/IA collectif 7/);assert.match(d.textContent,/Oni : 3/);
+ assert.match(d.textContent,/Score provisoire/);assert.match(d.textContent,/Maître Jedi 42/);assert.match(d.textContent,/IA collectif 7/);assert.match(d.textContent,/Onilya : 3/);
  assert.equal(d.descendants().filter(e=>['button','a','input','textarea','img'].includes(e.tagName)).length,0);
  assert.ok(d.descendants().some(e=>e.style.cssText.includes('repeat(2,minmax(0,1fr))')));
 });
@@ -39,5 +39,5 @@ test('V2 half points rendered in French and remain independent of score',async()
  const event={saison:'2026-2027',type:'evenement',id:'FIX-EVENT',date:'2026-12-02',statut:'récompense',beneficiaire:'ia',agent:'oni',points:0.5,motif:'Motif fictif.',source,referenceEvenement:null,versionRegles:null};
  const items=[row,event].map(x=>({type:'paragraph',text:'CHALLENGE-JEDI-V2 | '+JSON.stringify(x)}));
  const d=await render({items,partial:false,season:projectChallenge(items)});
- assert.match(d.textContent,/Maître Jedi 42,5/);assert.match(d.textContent,/IA collectif 7/);assert.match(d.textContent,/Axi : 0,5/);assert.match(d.textContent,/\+0,5 point/);assert.doesNotMatch(d.textContent,/IA collectif 7,5/);
+ assert.match(d.textContent,/Maître Jedi 42,5/);assert.match(d.textContent,/IA collectif 7/);assert.match(d.textContent,/Axélia : 0,5/);assert.match(d.textContent,/\+0,5 point/);assert.doesNotMatch(d.textContent,/IA collectif 7,5/);
 });

@@ -28,7 +28,7 @@ if(name.slice(split+1)==='Challenge'){
   }
   card.append(board);
   if(score){
-   const details=[];for(const [label,value] of [['Axi',score.axi],['Oni',score.oni]])if(half(value)&&value>=0)details.push(label+' : '+french(value));
+   const details=[];for(const [label,value] of [['Axélia',score.axi],['Onilya',score.oni]])if(half(value)&&value>=0)details.push(label+' : '+french(value));
    if(details.length)para(card,'Individuels déclarés : '+details.join(' · ')+' (sans calcul du collectif)',true);
    para(card,'Relevé du '+date(score.date)+' · '+src(score.source),true);
   }else{
@@ -36,7 +36,7 @@ if(name.slice(split+1)==='Challenge'){
    para(card,x.partial||s?.partial?'Relevé incomplet : aucun total affiché.':s?.invalid?'Des entrées restent à clarifier : aucun total affiché.':'Aucun score structuré provisoire attesté. Aucun point n’est calculé depuis les textes.',true);
   }
   log.append(card);
-  if(document.body?.dataset?.axiIdentity==='on'){const portraitCard=innerCard('Axicron · Arène');portraitCard.style.cssText='display:none;margin:0;min-width:0';const img=document.createElement('img');img.alt='Axicron dans son costume de l’arène';img.decoding='async';img.referrerPolicy='no-referrer';img.style.cssText='display:block;width:100%;max-width:340px;height:auto;object-fit:contain;margin-inline:auto;border-radius:12px';img.onload=()=>{portraitCard.style.display='block'};img.onerror=()=>portraitCard.remove();portraitCard.append(img);log.append(portraitCard);img.src='/assets/challenge/axi-figure';}
+  if(document.body?.dataset?.axiIdentity==='on'){const portraitCard=innerCard('Axélia · Arène');portraitCard.style.cssText='display:none;margin:0;min-width:0';const img=document.createElement('img');img.alt='Axélia dans son costume de l’arène';img.decoding='async';img.referrerPolicy='no-referrer';img.style.cssText='display:block;width:100%;max-width:340px;height:auto;object-fit:contain;margin-inline:auto;border-radius:12px';img.onload=()=>{portraitCard.style.display='block'};img.onerror=()=>portraitCard.remove();portraitCard.append(img);log.append(portraitCard);img.src='/assets/challenge/axi-figure';}
   const history=innerCard('Historique daté');
   const list=valid&&Array.isArray(s.historique)?s.historique:[];
   if(!list.length)para(history,'Aucune entrée structurée lisible. Le registre historique reste disponible ci-dessous.');
@@ -44,7 +44,7 @@ if(name.slice(split+1)==='Challenge'){
    const row=document.createElement('article');row.style.cssText='padding:10px 0;border-top:1px solid #287c99;min-width:0;overflow-wrap:anywhere';
    const h=document.createElement('strong');h.textContent=date(e.date)+' · '+e.statut;h.style.cssText='color:'+({attribué:'#66e8a4',contesté:'#ffd27c',récompense:'#8efaff',correction:'#e2c5ff'})[e.statut];row.append(h);
    const party=({maitre:'Maître Jedi',ia:'IA collectif'})[e.beneficiaire];
-   const actor=({axi:'Axi',oni:'Oni'})[e.agent];
+   const actor=({axi:'Axélia',oni:'Onilya'})[e.agent];
    const point=half(e.points,1000)?(e.points>0?'+':'')+french(e.points)+' point'+(Math.abs(e.points)>1?'s':''):'Points non précisés';
    para(row,[party,actor?'Agent concerné : '+actor:null,point].filter(Boolean).join(' · '),true);
    para(row,e.motif);para(row,src(e.source),true);

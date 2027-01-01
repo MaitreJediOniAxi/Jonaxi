@@ -29,7 +29,7 @@ const pos=w.indexOf('    if(r.dialoguePickup)');const end=w.indexOf('    if(r.so
 const helper='(r)=>{'+JSON.parse('"'+w.slice(pos,end)+'"')+'}';
 function render(r){const els=[];const make=(tag,text)=>({tag,text});vm.runInNewContext(helper,{make,area:{append:x=>els.push(x)}})(r);return els;}
 assert.match(render(just)[0].text,/non confirmée/);
-const ui=render(accepted);assert.match(ui[0].text,/consignée : Axicron/);assert.equal(ui[1].href,council);
+const ui=render(accepted);assert.match(ui[0].text,/consignée : Axélia/);assert.equal(ui[1].href,council);
 console.log('Prise en charge Dialogue : reçu distinct de l’attribution et de l’activité, preuve liée, récusations, isolement TEST et libellé de la fiche vérifiés.');
 const ref='AXI-DIALOGUE-PRISE-RECETTE-01', blockId='ce6207ad-9dae-4ae3-83ea-0ab83e44f114';
 const witness=(data={},t='2026-12-13T19:00:15Z')=>({...seg('DIALOGUE-PICKUP-V1',{ref,requestId:id,owner:'Axicron',...data},t),id:blockId});
@@ -56,7 +56,7 @@ assert.deepEqual(reads,['projects','council','council']);
 assert.equal(attested.dialoguePickup.at,'2026-12-13T19:00:15.000Z');
 assert.equal(attested.dialoguePickup.proof,council.split('#')[0]+'#'+blockId.replaceAll('-',''));
 assert.equal(attested.activity,null); assert.equal(attested.steps.length,0);
-assert.match(render(attested)[0].text,/consignée : Axicron/);
+assert.match(render(attested)[0].text,/consignée : Axélia/);
 assert.equal(render(attested)[1].href,attested.dialoguePickup.proof);
 paged=false;
 for(const list of [[witness({requestId:other})],[witness({owner:'Onicron'})],[witness({stage:'test'})],[witness({},'2026-12-13T19:02:00Z')],[witness(),witness({requestId:other})]]){
