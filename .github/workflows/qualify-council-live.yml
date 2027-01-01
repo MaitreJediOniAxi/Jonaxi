@@ -5,6 +5,10 @@ on:
       - 'council-live/**'
       - 'worker.js'
       - 'passkey-service.js'
+      - 'passkey-storage.js'
+      - 'pwa-other-gateway.mjs'
+      - 'pwa-navigation.mjs'
+      - 'test/owner-requalify.mjs'
       - 'wrangler.jsonc'
       - '.github/workflows/qualify-council-live.yml'
 permissions:
@@ -18,7 +22,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install --ignore-scripts --no-audit --no-fund
-      - run: node --test council-live/{journal,owner,service,view,real-thread,workers-ai}.test.mjs
+      - run: node --test council-live/{journal,owner,service,view,real-thread,workers-ai}.test.mjs test/owner-requalify.mjs
       - name: Execute the shipped Council script after the Wrangler bundle
         run: |
           npx --yes wrangler@4.175.0 deploy --dry-run --outdir /tmp/jonaxi-council-bundle
