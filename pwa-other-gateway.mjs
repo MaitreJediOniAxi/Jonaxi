@@ -3,9 +3,9 @@ import {embedEnabled,embedRequest,embedDestinationAllowed,readEmbedShell,embedUn
 import {navigationShell} from "./pwa-navigation.mjs";
 import {signature,hashBody} from './bridge-shared.mjs';
 const main='https://jonaxi-api.damiendethoor.workers.dev',MAX=5*1024*1024+65536;
-const services={conseil:{remote:'https://jonaxi-conseil-test.scentedivy65.chatgpt.site',key:'JONAXI_PWA_CONSEIL_KEY',service:'JONAXI_PWA_CONSEIL_SERVICE'},pilotage:{remote:'https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site',key:'JONAXI_PWA_PILOTAGE_KEY',service:'JONAXI_PWA_PILOTAGE_SERVICE'}};
+const services={conseil:{remote:'https://jonaxi-conseil-jedi.scentedivy65.chatgpt.site',key:'JONAXI_PWA_CONSEIL_KEY',service:'JONAXI_PWA_CONSEIL_SERVICE'},pilotage:{remote:'https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site',key:'JONAXI_PWA_PILOTAGE_KEY',service:'JONAXI_PWA_PILOTAGE_SERVICE'}};
 const error=(status=403)=>Response.json({error:'Accès privé indisponible'},{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
-export function ready(env,name){const s=Object.hasOwn(services,name)?services[name]:null;return !!s&&/^[a-f0-9]{64}$/.test(env[s.key]??'')&&typeof env[s.service]==='string'&&env[s.service].length>20}
+export function ready(env,name){const s=Object.hasOwn(services,name)?services[name]:null;return !!s&&(name!=='conseil'||env.JONAXI_COUNCIL_ORIGIN_VERIFIED==='true')&&/^[a-f0-9]{64}$/.test(env[s.key]??'')&&typeof env[s.service]==='string'&&env[s.service].length>20}
 function allowed(name,method,path,search){
  if(name==='pilotage')return method==='GET'&&['/','/api/pilotage','/style.css','/app.js','/data.js','/jonaxi-hologram.webp','/jonaxi-hologram-still.jpg'].includes(path)&&(!search||['/style.css','/app.js','/data.js'].includes(path)&&/^\?v=\d{1,4}$/.test(search));
  if(search)return false;return method==='GET'&&(['/','/api/fil','/api/fil/revision','/api/journal','/api/liaison','/api/agents-work','/api/agents-missions','/assets/jonaxi-hologram.webp','/assets/jonaxi-hologram-still.jpg'].includes(path)||/^\/api\/piece\/[a-f0-9]{32}$/.test(path))||method==='POST'&&['/api/fil','/api/relancer'].includes(path);

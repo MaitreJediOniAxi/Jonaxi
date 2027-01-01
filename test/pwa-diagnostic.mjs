@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {diagnostic} from '../pwa-diagnostic.mjs';
 import {signature,hashBody} from '../bridge-shared.mjs';
 import worker from '../worker.js';
-const host='https://jonaxi-api.damiendethoor.workers.dev',version='V1.49.156',names=['dialogue','conseil','pilotage'],titles={dialogue:'Dialogue privé · JONAXI',conseil:'JONAXI — Conseil Jedi',pilotage:'JONAXI — Cockpit de pilotage'},keys={dialogue:'a'.repeat(64),conseil:'b'.repeat(64),pilotage:'c'.repeat(64)};
-const env={JONAXI_PWA_ROUTING_ACTIVE:'true',AUTH_DB:{prepare(){throw Error('diagnostic must not access session DB')}}};
+const host='https://jonaxi-api.damiendethoor.workers.dev',version='V1.49.157',names=['dialogue','conseil','pilotage'],titles={dialogue:'Dialogue privé · JONAXI',conseil:'JONAXI — Conseil Jedi',pilotage:'JONAXI — Cockpit de pilotage'},keys={dialogue:'a'.repeat(64),conseil:'b'.repeat(64),pilotage:'c'.repeat(64)};
+const env={JONAXI_COUNCIL_ORIGIN_VERIFIED:'true',JONAXI_PWA_ROUTING_ACTIVE:'true',AUTH_DB:{prepare(){throw Error('diagnostic must not access session DB')}}};
 for(const n of names){env['JONAXI_PWA_'+n.toUpperCase()+'_KEY']=keys[n];env['JONAXI_PWA_'+n.toUpperCase()+'_SERVICE']='fixture-service-token-'+n;}
 const path=n=>'/api/pwa-diagnostic/'+n;
 const shell=n=>'<title>'+titles[n]+'</title><body><nav aria-label="'+(n==='conseil'?'Navigation JONAXI':'Raccourcis JONAXI')+'"></nav>PRIVATE_FIXTURE</body>';
@@ -70,4 +70,12 @@ test('Real 6s deadline covers frozen fetch, body read and non-resolving cancel',
  const start=performance.now();const [a,b]=await Promise.all([call('dialogue',await signed('dialogue'),f),call('conseil',await signed('conseil'),body)]);
  const ms=performance.now()-start;assert.ok(ms>=5800&&ms<6500,'deadline elapsed '+ms);assert.equal(cancellations,1);
  strict(await a.json(),'dialogue',false,null);strict(await b.json(),'conseil',false,200);
+});
+
+test('Unqualified Conseil origin is OFF for absent and false; strictly no upstream',async()=>{
+ let calls=0; const f=async()=>{calls++;throw Error('no upstream allowed')};
+ for(const value of [undefined,'false']){
+  const r=await call('conseil',await signed('conseil'),f,{JONAXI_COUNCIL_ORIGIN_VERIFIED:value});
+  assert.equal(r.status,200);strict(await r.json(),'conseil',false,null,false,true);
+ }assert.equal(calls,0);
 });
