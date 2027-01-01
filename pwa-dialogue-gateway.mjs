@@ -1,3 +1,4 @@
+import {rewritePortraitV2References} from './portrait-v2-paths.mjs';
 import {embedEnabled,embedRequest,embedDestinationAllowed,readEmbedShell,embedUnavailable,embedAwait,normalShellQualification} from './pwa-embed.mjs';
 import {navigationShell} from "./pwa-navigation.mjs";
 import {allowed,signature,hashBody} from './bridge-shared.mjs';
@@ -6,7 +7,7 @@ const error=(status=403)=>Response.json({error:'Accès privé indisponible'},{st
 export const bridgeReady=env=>/^[a-f0-9]{64}$/.test(env.JONAXI_PWA_DIALOGUE_KEY??'')&&typeof env.JONAXI_PWA_DIALOGUE_SERVICE==='string'&&env.JONAXI_PWA_DIALOGUE_SERVICE.length>20;
 export function adaptPage(html,embedded=false){
  const adapted=html.replaceAll("'/api/","'/app/dialogue/api/").replaceAll("url('/assets/","url('/app/dialogue/assets/").replaceAll('href="https://jonaxi-api.damiendethoor.workers.dev/retour"','href="/retour"').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/face','/face').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/modules/dialogue','/modules/dialogue').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/modules/actions','/modules/actions').replaceAll('https://jonaxi-api.damiendethoor.workers.dev/modules/conseil','/modules/conseil').replace(/href="https:\/\/jonaxi-conseil(?:-test|-jedi)\.scentedivy65\.chatgpt\.site\/?(?:#journal)?"/g,'href="/modules/conseil"');
- return navigationShell(adapted,'dialogue-private',embedded);
+ return navigationShell(rewritePortraitV2References(adapted),'dialogue-private',embedded);
 }
 export async function gateway(req,env,valid,fetcher=fetch,version){
  const url=new URL(req.url),path=url.pathname.slice(prefix.length)||'/',method=req.method;

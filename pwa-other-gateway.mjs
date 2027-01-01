@@ -2,6 +2,7 @@ import {oniReady,oniRemote,linkOniFromConseil} from './pwa-oni-gateway.mjs';
 import {embedEnabled,embedRequest,embedDestinationAllowed,readEmbedShell,embedUnavailable,embedAwait,normalShellQualification} from './pwa-embed.mjs';
 import {navigationShell} from "./pwa-navigation.mjs";
 import {signature,hashBody} from './bridge-shared.mjs';
+import {portraitV2BridgePath,portraitV2Enabled,rewritePortraitV2References} from './portrait-v2-paths.mjs';
 import {ownerRequalifyReady} from './council-live/owner-requalify.mjs';
 const main='https://jonaxi-api.damiendethoor.workers.dev',MAX=5*1024*1024+65536;
 const services={conseil:{remote:'https://jonaxi-conseil-jedi.scentedivy65.chatgpt.site',key:'JONAXI_PWA_CONSEIL_KEY',service:'JONAXI_PWA_CONSEIL_SERVICE'},pilotage:{remote:'https://jonaxi-cockpit-pilotage.scentedivy65.chatgpt.site',key:'JONAXI_PWA_PILOTAGE_KEY',service:'JONAXI_PWA_PILOTAGE_SERVICE'}};
@@ -16,7 +17,7 @@ export function adapt(name,html,embedded=false){
  const adapted=html.replaceAll("'/api/","'"+prefix+"/api/").replaceAll('"/api/','"'+prefix+'/api/').replaceAll("url('/assets/","url('"+prefix+"/assets/").replaceAll('https://jonaxi-api.damiendethoor.workers.dev/','/');
  // Council is the sole visible home shortcut; ensure its existing Axi anchor is same-origin even before the client script initializes.
  const local=name==='conseil'?adapted.replace(/(id="axiChat"[^>]*?href=")https:\/\/jonaxi-dialogue-prive-axi\.scentedivy65\.chatgpt\.site\/?"/g,'$1/app/dialogue/"'):adapted;
- return navigationShell(name==='conseil'?local.replaceAll("url('/app/conseil/assets/axi-identity-v1/portrait.webp')","url('/assets/agent-portrait/axi')"):local,slug,embedded);
+ return navigationShell(name==='conseil'?rewritePortraitV2References(local.replaceAll("url('/app/conseil/assets/axi-identity-v1/portrait.webp')","url('/assets/agent-portrait/axi')")):local,slug,embedded);
 }
 async function boundedTripBody(req){const r=req.body?.getReader();if(!r)throw Error();const chunks=[];let n=0;try{for(;;){const {done,value}=await r.read();if(done)break;n+=value.byteLength;if(n>4096){void r.cancel().catch(()=>{});throw Error()}chunks.push(value)}const bytes=new Uint8Array(n);let i=0;for(const c of chunks){bytes.set(c,i);i+=c.byteLength}return bytes.buffer}finally{r.releaseLock()}}
 export async function otherGateway(req,env,valid,fetcher=fetch,version,ownerValid=async()=>false){
@@ -59,3 +60,27 @@ export async function privateAxiAsset(req,env,owner,fetcher=fetch){
  }catch{return assetError(503)}
 }
 
+
+// V2 routes are independent of V1 portrait/figure storage. Any failure is an inert
+// image error; no legacy picture, redirect, remote URL, digest or provenance is returned.
+export async function privatePortraitV2(req,env,ownerValid,fetcher=fetch){
+ const u=new URL(req.url),path=portraitV2BridgePath(u.pathname);
+ if(!portraitV2Enabled(env)||!ready(env,'conseil')||u.origin!==main||!path||u.search||u.hash||req.method!=='GET'||(req.headers.has('Sec-Fetch-Site')&&!['same-origin','none'].includes(req.headers.get('Sec-Fetch-Site')))||(req.headers.has('Origin')&&req.headers.get('Origin')!==main)||req.headers.has('Range')||req.headers.has('Authorization')||req.headers.has('OAI-Sites-Authorization')||[...req.headers.keys()].some(h=>h.startsWith('x-jonaxi-bridge-'))||typeof ownerValid!=='function')return assetError();
+ try{
+  if(await ownerValid()!==true)return assetError();
+  const svc=services.conseil,stamp=Date.now(),nonce=crypto.randomUUID().replaceAll('-',''),mac=await signature(env[svc.key],'GET',path,stamp,nonce,'',await hashBody(new Uint8Array(0)));
+  const signal=AbortSignal.timeout(6000);
+  const r=await embedAwait(fetcher(svc.remote+'/pwa-bridge/conseil'+path,{method:'GET',headers:{'OAI-Sites-Authorization':'Bearer '+env[svc.service],'X-Jonaxi-Bridge-Time':String(stamp),'X-Jonaxi-Bridge-Nonce':nonce,'X-Jonaxi-Bridge-Mac':mac},redirect:'manual',signal}),signal);
+  const length=r.headers.get('Content-Length')??'',digest=r.headers.get('X-Jonaxi-Asset-SHA256')??'',cache=new Set((r.headers.get('Cache-Control')??'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean));
+  if(r.status!==200||r.headers.get('Content-Type')!=='image/webp'||!(/^[1-9]\d{0,5}$/).test(length)||Number(length)<12||Number(length)>524288||!/^[a-f0-9]{64}$/.test(digest)||cache.size!==2||!cache.has('private')||!cache.has('no-store')||r.headers.get('Cross-Origin-Resource-Policy')!=='same-origin'||r.headers.get('X-Content-Type-Options')!=='nosniff'||r.headers.get('Referrer-Policy')!=='no-referrer'||r.headers.has('Location')||r.headers.has('Content-Range')||(r.headers.has('Content-Encoding')&&r.headers.get('Content-Encoding')!=='identity')){
+   try{Promise.resolve(r.body?.cancel()).catch(()=>{})}catch{}return assetError(503);
+  }
+  const reader=r.body?.getReader();if(!reader)return assetError(503);
+  const bytes=new Uint8Array(Number(length));let n=0;let complete=false;
+  try{
+   for(;;){const {done,value}=await embedAwait(reader.read(),signal);if(done){complete=true;break}if(!(value instanceof Uint8Array)||n+value.byteLength>bytes.length)break;bytes.set(value,n);n+=value.byteLength}
+  }finally{if(!complete){try{Promise.resolve(reader.cancel()).catch(()=>{})}catch{}}try{reader.releaseLock()}catch{}}
+  if(!complete||n!==bytes.length||String.fromCharCode(...bytes.subarray(0,4))!=='RIFF'||String.fromCharCode(...bytes.subarray(8,12))!=='WEBP'||await hashBody(bytes)!==digest||signal.aborted||await ownerValid()!==true||signal.aborted)return assetError(503);
+  return new Response(bytes,{headers:{...assetHeaders,'Content-Type':'image/webp','Content-Length':String(bytes.length)}})
+ }catch{return assetError(503)}
+}
