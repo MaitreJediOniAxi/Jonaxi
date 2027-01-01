@@ -19,9 +19,9 @@ const headers={'Content-Type':'image/webp','Content-Length':String(fixture.lengt
 const req=(role='axi',options={},base=origin,tail='')=>new Request(base+'/assets/agent-portrait/'+role+tail,options);
 const answer=(over={},status=200,body=fixture)=>new Response(body,{status,headers:{...headers,...over}});
 const ok=async()=>true;
-test('exact roles, OFF config and narrow pin, no V1 figure route or asset metadata expansion',async()=>{
+test('exact roles, enabled release config with OFF guards and narrow pin, no V1 figure route or asset metadata expansion',async()=>{
  const cfg=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
- assert.equal(cfg.vars.JONAXI_PORTRAITS_V2_DISPLAY,'false');
+ assert.equal(cfg.vars.JONAXI_PORTRAITS_V2_DISPLAY,'true');
  assert.equal(portraitV2Enabled(env),true);
  assert.equal(portraitV2BridgePath('/assets/agent-portrait/axi'),'/assets/identity-portraits-v2/axi.webp');
  assert.equal(portraitV2BridgePath('/assets/agent-portrait/oni'),'/assets/identity-portraits-v2/oni.webp');
@@ -63,7 +63,7 @@ test('legacy direct shell V2 has both local portraits and initial fallback, OFF 
  assert.match(updated,/A<img class="avatar"[^>]+src="\/assets\/agent-portrait\/axi"/);assert.match(updated,/O<img class="avatar"[^>]+src="\/assets\/agent-portrait\/oni"/);
  assert.match(updated,/portrait-v2-frame img/);assert.match(updated,/img.complete&&!img.naturalWidth/);
  assert.match(cockpitMarkup(),/img\.replaceWith\(fallback\)/);assert.match(themeV8Css,/\.v8-portrait-row \.portrait-initial\[data-agent=axi\]/);assert.match(themeV8Css,/\.v8-portrait-row \.portrait-initial\[data-agent=oni\]/);
- const version=await (await worker.fetch(new Request(origin+'/health/version'),{})).json();assert.equal(version.portraitsV2Enabled,false);assert.equal(version.version,'V1.49.162');
+ const version=await (await worker.fetch(new Request(origin+'/health/version'),{})).json();assert.equal(version.portraitsV2Enabled,false);assert.equal(version.version,'V1.49.163');
 });
 test('Worker route rechecks actual pinned-session SQL before and after bounded transport; invalid pin or ordinary session never fetch',async()=>{
  const token='b'.repeat(64),old=globalThis.fetch;let calls=0,reads=0,pinned=true;
