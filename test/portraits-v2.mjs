@@ -63,7 +63,7 @@ test('legacy direct shell V2 has both local portraits and initial fallback, OFF 
  assert.match(updated,/A<img class="avatar"[^>]+src="\/assets\/agent-portrait\/axi"/);assert.match(updated,/O<img class="avatar"[^>]+src="\/assets\/agent-portrait\/oni"/);
  assert.match(updated,/portrait-v2-frame img/);assert.match(updated,/img.complete&&!img.naturalWidth/);
  assert.match(cockpitMarkup(),/img\.replaceWith\(fallback\)/);assert.match(themeV8Css,/\.v8-portrait-row \.portrait-initial\[data-agent=axi\]/);assert.match(themeV8Css,/\.v8-portrait-row \.portrait-initial\[data-agent=oni\]/);
- const version=await (await worker.fetch(new Request(origin+'/health/version'),{})).json();assert.equal(version.portraitsV2Enabled,false);assert.equal(version.version,'V1.49.163');
+ const version=await (await worker.fetch(new Request(origin+'/health/version'),{})).json();assert.equal(version.portraitsV2Enabled,false);assert.equal(version.version,'V1.49.164');
 });
 test('Worker route rechecks actual pinned-session SQL before and after bounded transport; invalid pin or ordinary session never fetch',async()=>{
  const token='b'.repeat(64),old=globalThis.fetch;let calls=0,reads=0,pinned=true;
