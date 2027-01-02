@@ -1,5 +1,6 @@
 const stickerRoute=(path,method)=>((path==='/api/stickers-v1/sheet'&&method==='GET')||((method==='GET'||method==='POST')&&/^\/api\/stickers-v1\/messages\/(?:general|module-[a-z]+|(?:project|divers)-[a-f0-9]{32})$/.test(path)));
-const stickersOn=env=>env.JONAXI_PWA_STICKERS_V1_ENABLED==='true'&&env.JONAXI_TEST_MODE!=='true'&&env.JONAXI_PWA_ROUTING_ACTIVE==='true';
+const STICKERS_RELEASE_ENABLED=false;
+const stickersOn=env=>STICKERS_RELEASE_ENABLED&&env.JONAXI_PWA_STICKERS_V1_ENABLED==='true'&&env.JONAXI_TEST_MODE!=='true'&&env.JONAXI_PWA_ROUTING_ACTIVE==='true';
 async function stickerBody(req){const reader=req.body?.getReader();if(!reader)throw Error();const out=new Uint8Array(256);let n=0;try{for(;;){const {done,value}=await reader.read();if(done)break;if(n+value.length>256){await reader.cancel();throw Error()}out.set(value,n);n+=value.length}return out.slice(0,n).buffer}finally{reader.releaseLock()}}
 import {rewritePortraitV2References} from './portrait-v2-paths.mjs';
 import {embedEnabled,embedRequest,embedDestinationAllowed,readEmbedShell,embedUnavailable,embedAwait,normalShellQualification} from './pwa-embed.mjs';
