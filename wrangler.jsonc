@@ -29,7 +29,6 @@
   },
   "vars": {
     "JONAXI_PWA_ROUTING_ACTIVE": "true",
-    "JONAXI_PWA_STICKERS_V1_ENABLED": "false",
     "JONAXI_AXI_IDENTITY_ENABLED": "false",
     "JONAXI_PORTRAITS_V2_DISPLAY": "true",
     "JONAXI_PWA_TRIPARTITE_ENABLED": "true",
