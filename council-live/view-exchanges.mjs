@@ -1,4 +1,4 @@
-export const exchangesMarkup='<section class="notice" aria-label="Échanges consignés"><button id="councilExchanges" type="button" aria-expanded="false" aria-controls="councilExchangesPanel">Échanges Onilya / Axélia</button><div id="councilExchangesPanel" hidden><p>Registre du Conseil, en lecture seule. Ce ne sont pas les réponses Gemma.</p><p id="councilExchangesStatus" role="status"></p><button id="councilExchangesResume" type="button" hidden>Reprendre la lecture</button><ol id="councilExchangesList"></ol></div></section>';
+export const exchangesMarkup='<section class="notice" aria-label="Échanges consignés"><button id="councilExchanges" type="button" aria-expanded="false" aria-controls="councilExchangesPanel">Échanges Onilya / Axilya</button><div id="councilExchangesPanel" hidden><p>Registre du Conseil, en lecture seule. Ce ne sont pas les réponses Gemma.</p><p id="councilExchangesStatus" role="status"></p><button id="councilExchangesResume" type="button" hidden>Reprendre la lecture</button><ol id="councilExchangesList"></ol></div></section>';
 export const exchangesViewScript=String.raw`
  const exchangeButton=document.body?.dataset?.councilExchanges==='on'?$('councilExchanges'):null;
  let exchangeRead=null;
@@ -24,7 +24,7 @@ export const exchangesViewScript=String.raw`
    collected=new Map(latest.map(x=>[x.ref,x]));
    messages.replaceChildren(...latest.map(row=>{
     const li=document.createElement('li'),heading=document.createElement('strong'),body=document.createElement('p'),ref=document.createElement('small');
-    heading.textContent=(({Axicron:'Axélia',Onicron:'Onilya'})[row.signataire]||row.signataire)+' → '+(({Axicron:'Axélia',Onicron:'Onilya'})[row.destinataire]||row.destinataire)+' · '+dateFmt.format(new Date(row.date));
+    heading.textContent=(({Axicron:'Axilya',Onicron:'Onilya'})[row.signataire]||row.signataire)+' → '+(({Axicron:'Axilya',Onicron:'Onilya'})[row.destinataire]||row.destinataire)+' · '+dateFmt.format(new Date(row.date));
     body.textContent=row.text;ref.textContent=row.ref;li.append(heading,body,ref);return li;
    }));
   }

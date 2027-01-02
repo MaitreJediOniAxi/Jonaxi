@@ -223,7 +223,7 @@ function installV8Layout(){
  const conversations=make('div',null,'v8-conversations v8-home-unified'),priorities=make('div',null,'v8-priority');
  const tile=(button,icon,title,sub,accent,badge)=>{const label=make('span',null,'v8-tile-label');label.append(make('span',title,'v8-tile-title'),make('span',sub,'v8-tile-sub'));if(badge)label.append(badge);button.setAttribute('style','--tile-accent:'+accent);button.replaceChildren(v8Icon(icon),label);return button;};
  board.classList.add('v8-board');
- const masterRow=make('div',null,'v8-portrait-row');masterRow.append(v8Portrait('maitre'),hello);jarvisBtn.replaceChildren(masterRow,...cardText('Dialogue privé','Parler à Axélia'));
+ const masterRow=make('div',null,'v8-portrait-row');masterRow.append(v8Portrait('maitre'),hello);jarvisBtn.replaceChildren(masterRow,...cardText('Dialogue privé','Parler à Axilya'));
  const teamRow=make('span',null,'v8-portrait-row');teamRow.append(v8Portrait('maitre'),v8Portrait('axi'),v8Portrait('oni'),make('span','Équipe','v8-team'));
  const command=make('span',null,'v8-home-command');command.append(teamRow,...cardText('Conseil Jedi','Centre de commandement'));
  councilBtn.replaceChildren(mast,command);conversations.append(councilBtn);

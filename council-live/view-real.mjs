@@ -14,10 +14,10 @@ export const realViewScript=String.raw`
     const i=roles[r.role],a=document.createElement('article');a.className='msg';a.style.setProperty('--c',colors[i]);
     const img=agents[i].querySelector('img').cloneNode();img.className='face';
     const section=document.createElement('section'),n=document.createElement('span'),body=document.createElement('div'),date=document.createElement('small');
-    n.className='name';n.textContent='● '+['Maître Jedi','Axélia · réponse consignée','Onilya · réponse consignée'][i];body.className='bubble';body.textContent=r.text;date.textContent=new Date(r.date).toLocaleString('fr-FR',{timeZone:'Europe/Paris'});
+    n.className='name';n.textContent='● '+['Maître Jedi','Axilya · réponse consignée','Onilya · réponse consignée'][i];body.className='bubble';body.textContent=r.text;date.textContent=new Date(r.date).toLocaleString('fr-FR',{timeZone:'Europe/Paris'});
     section.append(n,body,date);a.append(img,section);group.append(a);
    }
-   if(turn.replies.length<2){const wait=document.createElement('small');wait.textContent='En attente : '+['axi','oni'].filter(role=>!turn.replies.some(r=>r.agent===role)).map(x=>x==='axi'?'Axélia':'Onilya').join(', ')+'. Réponses différées.';group.append(wait);}
+   if(turn.replies.length<2){const wait=document.createElement('small');wait.textContent='En attente : '+['axi','oni'].filter(role=>!turn.replies.some(r=>r.agent===role)).map(x=>x==='axi'?'Axilya':'Onilya').join(', ')+'. Réponses différées.';group.append(wait);}
    return group;
   });
   log.replaceChildren(...nodes.reverse());
@@ -63,12 +63,12 @@ export const realViewScript=String.raw`
    stopVoice();stopReal();ready=false;log.replaceChildren();groups.clear();cursor=0;latestOwner=null;latestAxi=false;latestOni=false;
    realMode=!realMode;realSwitch.textContent=realMode?'Historique Gemma et pièces':'Revenir aux agents réels';
    $('realModeLabel').textContent=realMode?'Agents réels — réponses différées, aucun modèle de remplacement. Pièces jointes : historique séparé.':'Historique Gemma et pièces jointes — ce mode ne contacte pas les vrais agents.';
-   realRefresh.hidden=!realMode;const agentsNotice=document.querySelector('.notice');if(agentsNotice)agentsNotice.textContent=realMode?'Axélia et Onilya · réponses réelles consignées, différées':'Axélia et Onilya · réponses générées par Gemma';
+   realRefresh.hidden=!realMode;const agentsNotice=document.querySelector('.notice');if(agentsNotice)agentsNotice.textContent=realMode?'Axilya et Onilya · réponses réelles consignées, différées':'Axilya et Onilya · réponses générées par Gemma';
    if(realMode)await refreshReal();else await startup();
   };
   realRefresh.onclick=()=>refreshReal();
   window.addEventListener('pagehide',stopReal);
   $('back').addEventListener('click',stopReal);
-  const agentsNotice=document.querySelector('.notice');if(agentsNotice)agentsNotice.textContent='Axélia et Onilya · réponses réelles consignées, différées';
+  const agentsNotice=document.querySelector('.notice');if(agentsNotice)agentsNotice.textContent='Axilya et Onilya · réponses réelles consignées, différées';
  }
 `;

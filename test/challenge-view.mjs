@@ -39,5 +39,5 @@ test('V2 half points rendered in French and remain independent of score',async()
  const event={saison:'2026-2027',type:'evenement',id:'FIX-EVENT',date:'2026-12-02',statut:'récompense',beneficiaire:'ia',agent:'oni',points:0.5,motif:'Motif fictif.',source,referenceEvenement:null,versionRegles:null};
  const items=[row,event].map(x=>({type:'paragraph',text:'CHALLENGE-JEDI-V2 | '+JSON.stringify(x)}));
  const d=await render({items,partial:false,season:projectChallenge(items)});
- assert.match(d.textContent,/Maître Jedi 42,5/);assert.match(d.textContent,/IA collectif 7/);assert.match(d.textContent,/Axélia : 0,5/);assert.match(d.textContent,/\+0,5 point/);assert.doesNotMatch(d.textContent,/IA collectif 7,5/);
+ assert.match(d.textContent,/Maître Jedi 42,5/);assert.match(d.textContent,/IA collectif 7/);assert.match(d.textContent,/Axilya : 0,5/);assert.match(d.textContent,/\+0,5 point/);assert.doesNotMatch(d.textContent,/IA collectif 7,5/);
 });
