@@ -70,19 +70,48 @@ export function latestPilotageBriefing(blocks,now=Date.now()){
   return {...byTime.get(at),stale:now-at>=90*60*1000};
 }
 
+// Retry only a known, short Retry-After on an idempotent GET. One budget for the full listing.
+function waitForResumeRead(ms,signal){
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const stop=()=>{clearTimeout(timer);signal.removeEventListener('abort',stop);reject(signal.reason);};
+    const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve();},ms);
+    signal.addEventListener('abort',stop,{once:true});
+    if(signal.aborted)stop();
+  });
+}
+async function readResumePage(endpoint,headers,signal,budget){
+  let r=await fetch(endpoint,{headers,signal});
+  while(r.status===429&&budget.retries<2){
+    const delay=r.headers.get('Retry-After');
+    if(!/^[0-2]$/.test(delay??''))break;
+    budget.retries++;
+    if(r.body)void r.body.cancel().catch(()=>{});
+    await waitForResumeRead(Math.max(250,Number(delay)*1000),signal);
+    signal.throwIfAborted();
+    r=await fetch(endpoint,{headers,signal});
+  }
+  return r;
+}
+const resumeFailurePhase=status=>[401,403,404].includes(status)?'source-access':status===429?'source-rate-limit':'source-unavailable';
+
 // Independent read-only module; retains the existing sorted briefing contract.
-export async function resumeRoute(request,env,token,reply,{loadRegistry=readPilotageBriefing,registryBudget=9000}={}){
+export async function resumeRoute(request,env,token,reply,{loadRegistry=readPilotageBriefing,registryBudget=9000,listBudget=8000}={}){
       if(!await validSession(env.AUTH_DB,token))return reply({error:"Session non autorisée"},401);
       if(request.method!=="GET")return reply({error:"Méthode interdite"},405);
       if(!env.NOTION_TOKEN)return reply({error:"Connexion Notion absente"},503);
+      const deadline=AbortSignal.timeout(listBudget), signal=AbortSignal.any([request.signal,deadline]), budget={retries:0};
+      let phase='source-unavailable';
       try{
         let cursor="",items=[],blocks=[],pages=0,markerBlocks=[],paginationValid=true;const seenCursors=new Set();
         const intelligentEnabled=env.JONAXI_INTELLIGENT_BRIEFING_ENABLED==="true";
         do{
-          const res=await fetch("https://api.notion.com/v1/blocks/433c3da5-045b-81ba-9c17-fe68bffde748/children?page_size=100"+(cursor?"&start_cursor="+encodeURIComponent(cursor):""),{headers:{Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"}});
-          if(!res.ok)return reply({error:"Lecture Résumé indisponible"},502);
+          phase='source-unavailable';
+          const res=await readResumePage("https://api.notion.com/v1/blocks/433c3da5-045b-81ba-9c17-fe68bffde748/children?page_size=100"+(cursor?"&start_cursor="+encodeURIComponent(cursor):""),{Authorization:"Bearer "+env.NOTION_TOKEN.trim(),"Notion-Version":"2022-06-28"},signal,budget);
+          if(!res.ok)return reply({error:"Lecture Résumé indisponible",phase:resumeFailurePhase(res.status)},502);
+          phase='source-pagination';
           const x=await res.json();
-          if(!Array.isArray(x.results)||typeof x.has_more!=="boolean"){paginationValid=false;break;}
+          if(!x||!Array.isArray(x.results)||typeof x.has_more!=="boolean"){paginationValid=false;break;}
           for(const b of x.results){
             if(intelligentEnabled)markerBlocks.push(b);
             const text=(b[b.type]?.rich_text||[]).map(t=>t.plain_text||"").join("");
@@ -103,6 +132,6 @@ export async function resumeRoute(request,env,token,reply,{loadRegistry=readPilo
         // Re-use only the authenticated full page already read; no extra fetch,
         // new permissions, write, or feature activation. Marker is never returned.
         const intelligent=intelligentEnabled?readBriefingMarker(markerBlocks,{complete:paginationValid&&!cursor}):null;
-        return reply({items:items.slice(0,10),agents:latestAgentReports(blocks),pilotage,intelligent,partial:!!cursor||!paginationValid,source:"Synthèses Onilya / Axélia"});
-      }catch{return reply({error:"Lecture Résumé indisponible"},502);}
+        return reply({items:items.slice(0,10),agents:latestAgentReports(blocks),pilotage,intelligent,partial:!!cursor||!paginationValid,source:"Synthèses Onilya / Axélia",...((cursor||!paginationValid)?{phase:"source-pagination"}:{})});
+      }catch(error){return reply({error:"Lecture Résumé indisponible",phase:signal.aborted||["AbortError","TimeoutError"].includes(error?.name)?"source-deadline":phase},502);}
 }
