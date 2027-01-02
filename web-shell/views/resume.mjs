@@ -47,7 +47,7 @@ export const resumeLoadView=[
   "  const daily=make('section',null,'v8-resume-next');daily.append(make('h3','Ton briefing intelligent'));",
   "  if(intelligent){daily.append(make('small','Relevé : '+intelligent.stamp+(intelligent.partial?' · Données partielles':'')),make('p',intelligent.summary));d.append(daily);}else{daily.append(make('p','Synthèse intelligente non disponible ou à actualiser. Les relevés détaillés restent accessibles.'));d.append(daily);}attachBriefingVoice({parent:daily,briefing:intelligent,speak,make});",
   "  const agentSection=make('section',null,'v8-resume-list v8-agent-reports');const agentHeading=make('div',null,'v8-section-caption');agentHeading.append(make('h3','Comptes rendus par agent'));agentSection.append(agentHeading);",
-  "  const names={axi:'Axélia',oni:'Onilya',messagerie:'Hermicron',routines:'Chronocron',pilotage:'Orchicron',developpement:'Technicron',qualite:'Vigicron',polyvalent:'Omnicron'};",
+  "  const names={axi:'Axilya',oni:'Onilya',messagerie:'Hermicron',routines:'Chronocron',pilotage:'Orchicron',developpement:'Technicron',qualite:'Vigicron',polyvalent:'Omnicron'};",
   "  const rows=(Array.isArray(x.agents)?x.agents:[]).filter(row=>row&&Object.hasOwn(names,row.agent)&&['done','blocked'].includes(row.state)&&typeof row.at==='string'&&Number.isFinite(Date.parse(row.at))&&typeof row.mission==='string'&&typeof row.result==='string'&&typeof row.next==='string');",
   "  if(x.partial)agentSection.append(make('small','Lecture partielle : certains comptes rendus plus récents peuvent manquer.','v8-resume-note'));",
   "  if(!rows.length)agentSection.append(make('p','Aucun compte rendu d’agent enregistré dans les données lues.','v8-resume-note'));",

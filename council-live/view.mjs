@@ -12,8 +12,8 @@ export const councilViewScript=String.raw`(function(){
  const log=$('messages'),status=$('status'),draft=$('draft'),send=$('send');
  const roles={maitre:0,axi:1,oni:2};
  const agents=[...document.querySelectorAll('.agent')];
- const name=['Maître Jedi','Axélia · Gemma','Onilya · Gemma'];
- const nativeLabels=['Maître Jedi','Axélia · agent natif','Onilya · agent natif'];
+ const name=['Maître Jedi','Axilya · Gemma','Onilya · Gemma'];
+ const nativeLabels=['Maître Jedi','Axilya · agent natif','Onilya · agent natif'];
  const nativeEnabled=document.body?.dataset?.councilNative==='on';
  const colors=['#e6b34c','#53caff','#b77bff'];
  const path='/api/council/live',headers={'Content-Type':'application/json'};
@@ -126,7 +126,7 @@ export function liveView({webCouncilEnabled=false,realEnabled=false,attachmentsE
  const attrs=(realEnabled?' data-council-real="on"':'')+(nativeEnabled?' data-council-native="on"':'')+(github33Enabled?' data-council-github33="on"':'')+(exchangesEnabled?' data-council-exchanges="on"':'')+(attachmentsEnabled?' data-council-attachments="on"':'')+(dictationEnabled?' data-council-dictation="on"':'');
  const identityV2=portraitsV2Enabled?shell.replace(/<img class="avatar" src="data:image\/jpeg;base64,[A-Za-z0-9+/=]+" alt=""><span>(Axicron|Onicron)<\/span>/g,(_,name)=>{const role=name==='Axicron'?'axi':'oni',initial=role==='axi'?'A':'O';return '<span class="avatar portrait-v2-frame" aria-hidden="true" style="position:relative;display:grid;place-items:center;background:#082333;overflow:hidden;font-weight:750">'+initial+'<img class="avatar" style="position:absolute;inset:0;width:100%;height:100%;border:0" src="/assets/agent-portrait/'+role+'" alt=""></span><span>'+name+'</span>';}):null;
  const identityShell=identityV2??(axiIdentityEnabled?shell.replace(/(<img class="avatar" src=")data:image\/jpeg;base64,[A-Za-z0-9+/=]+(" alt=""><span>Axicron<\/span>)/g,'$1/assets/agent-portrait/axi$2'):shell);const roleShell=nativeEnabled?identityShell.replace('Axicron et Onicron · réponses générées par Gemma','Connexion des agents natifs en cours de vérification'):identityShell;
- const renamedShell=roleShell.replace('<span>Axicron</span>','<span>Axélia</span>').replace('<span>Onicron</span>','<span>Onilya</span>').replace('Axicron et Onicron · réponses générées par Gemma','Axélia et Onilya · réponses générées par Gemma');
+ const renamedShell=roleShell.replace('<span>Axicron</span>','<span>Axilya</span>').replace('<span>Onicron</span>','<span>Onilya</span>').replace('Axicron et Onicron · réponses générées par Gemma','Axilya et Onilya · réponses générées par Gemma');
  const webShell=webCouncilEnabled?renamedShell.replace('<div id="messages"',webCouncilMarkup+'<div id="messages"'):renamedShell;
  const shellWithExchanges=exchangesEnabled?webShell.replace('<div id="messages"',exchangesMarkup+'<div id="messages"'):webShell;
  const withCommands=github33Enabled?shellWithExchanges.replace('<div id="messages"',github33Markup+'<div id="messages"'):shellWithExchanges;
